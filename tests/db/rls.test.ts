@@ -240,7 +240,7 @@ describe('um dono = uma loja e criação pelo admin (050)', () => {
     expect(billing_mode).toBe('manual_contract');
     const mods = await t.sql(`SELECT module_key FROM store_modules WHERE store_id = $1 AND enabled ORDER BY 1`, [store_id]);
     expect(mods.map(m => m.module_key)).toEqual(
-      ['boletos', 'customers', 'dashboard', 'financial', 'inventory', 'orders', 'production', 'quotes', 'reports', 'sales', 'settings', 'suppliers']);
+      ['boletos', 'customers', 'dashboard', 'financial', 'inventory', 'orders', 'sales', 'settings', 'suppliers']);
     const [{ role }] = await t.sql(`SELECT role FROM store_members WHERE store_id = $1 AND user_id = $2`, [store_id, u]);
     expect(role).toBe('OWNER');
   });

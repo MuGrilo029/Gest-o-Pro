@@ -46,8 +46,8 @@ const PLAN_RANK: Record<string, number> = { inicio: 0, crescimento: 1, avancado:
 const CORE = new Set(['dashboard', 'sales', 'customers', 'inventory', 'settings']);
 const PLAN_MODULES: Record<string, string[]> = {
   inicio: [...CORE, 'financial'], // 065: Financeiro também no Início
-  crescimento: [...CORE, 'financial', 'boletos', 'reports', 'production', 'quotes', 'suppliers', 'orders'],
-  avancado: [...CORE, 'financial', 'boletos', 'reports', 'production', 'quotes', 'suppliers', 'orders', 'deliveries', 'push_notifications', 'custom_production', 'brand'],
+  crescimento: [...CORE, 'financial', 'boletos', 'suppliers', 'orders'],
+  avancado: [...CORE, 'financial', 'boletos', 'suppliers', 'orders', 'reports', 'production', 'quotes', 'deliveries', 'push_notifications', 'custom_production', 'brand'],
 };
 PLAN_MODULES.trial = PLAN_MODULES.avancado;
 

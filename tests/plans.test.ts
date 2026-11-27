@@ -83,6 +83,14 @@ describe('planos: decisões do dono (1, 2, 4, 14, 15)', () => {
     }
   });
 
+  it('Relatórios, Produção e Orçamentos exclusivos do Avançado (fora de Início e Crescimento)', () => {
+    for (const key of ['reports', 'production', 'quotes'] as const) {
+      expect(getPlan('inicio').modules).not.toContain(key);
+      expect(getPlan('crescimento').modules).not.toContain(key);
+      expect(getPlan('avancado').modules).toContain(key);
+    }
+  });
+
   it('core fixo: Dashboard, Vendas, Clientes, Estoque e Configurações em todo plano', () => {
     for (const plan of PLANS) {
       for (const key of ['dashboard', 'sales', 'customers', 'inventory', 'settings'] as const) expect(plan.modules).toContain(key);

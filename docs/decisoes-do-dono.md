@@ -146,10 +146,22 @@ Incorporar como decisões; não executar até aprovação.
 2. **Avançado = 6 vendedores** (confirma o que apareceu depois; "ilimitado" estava errado).
 3. **Trial = 7 dias com todos os módulos.** Trial não convertido guarda só o login do dono (052, já implementado).
 4. Prioridade continua: riscos do relatório (sw.js, edição de venda, entregas, módulos) primeiro; depois as pendências de lançamento (trial, MFA, SSO agora; o resto na próxima rodada).
-- Senha provisória 12345678 — recomendação: troca obrigatória no primeiro acesso (não implementada sem confirmação).
-- Impersonação sem log e sem limite de tempo.
-- Exportação/anonimização LGPD fora do lançamento.
-- Chave publicável antiga do Supabase ficou no histórico do git (migração 001): recomenda-se rotacionar.
+
+## Nova Distribuição Oficial de Planos e Módulos (27/11, via Tonny Stark)
+Implementada em `lib/plans.ts`, migração `073_reorganiza_modulos_planos.sql`, testes (`tests/plans.test.ts`, `tests/db/rls.test.ts`, E2E `supabaseMock.ts`, `financeiroInicio.spec.ts`) e páginas de vendas.
+
+1. **Início** — R$ 49/mês (anual R$ 490) — até 1 vendedor
+   - Módulos: core (Dashboard, Vendas/PDV, Clientes, Estoque, Configurações) + Financeiro (contas a pagar e a receber).
+2. **Crescimento** — R$ 99/mês (anual R$ 990) — até 3 vendedores (recomendado)
+   - Módulos: tudo do Início + Fornecedores, Encomendas, Boletos.
+   - Mudança: Relatórios, Orçamentos e Produção saíram do Crescimento e passaram exclusivamente para o Avançado.
+3. **Avançado** — R$ 199/mês (anual R$ 1.990) — até 6 vendedores
+   - Módulos: tudo do Crescimento + Relatórios, Produção, Orçamentos / Cotações, Entregas, Notificações no celular, Produção sob medida, Cor da marca.
+4. **Trial**:
+   - Mantido em 7 dias com todos os módulos (equivalente ao Avançado, 6 vendedores).
+5. **Dependências validadas:**
+   - Produção sob medida (`custom_production`) depende de Produção (`production`). Ambos no Avançado.
+   - Boletos (`boletos`) depende de Financeiro (`financial`). Financeiro em todos os planos; Boletos no Crescimento e Avançado.
 
 ## Ordem de execução
 1. **Fase 0 (feito):** branch `preparacao-lancamento`, baseline de segurança, este documento, landing separada.

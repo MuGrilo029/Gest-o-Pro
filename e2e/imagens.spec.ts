@@ -41,6 +41,7 @@ test.describe('imagens na pasta da loja', () => {
 
   test('orçamento: item avulso envia para {store_id}/ sem espaços no nome', async ({ page, db }) => {
     const mock = mustMock(db);
+    mock.stores[0].plan = 'avancado';
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Orçamentos');
     await page.getByText(/item avulso|item personalizado/i).first().click();

@@ -35,9 +35,9 @@ export const CORE_MODULES: PlanModuleKey[] = ['dashboard', 'sales', 'inventory',
 const BASE_MODULES: PlanModuleKey[] = CORE_MODULES;
 /** Financeiro está em todos os planos (decisão de 27/11, migração 065); não é core: o override pode desligar. */
 const START_EXTRA: PlanModuleKey[] = ['financial'];
-/** Boletos, Fornecedores e Encomendas entram a partir do Crescimento (decisão 15). */
-const GROWTH_EXTRA: PlanModuleKey[] = ['boletos', 'reports', 'production', 'quotes', 'suppliers', 'orders'];
-const ADVANCED_EXTRA: PlanModuleKey[] = ['deliveries', 'push_notifications', 'custom_production', 'brand'];
+/** Boletos, Fornecedores e Encomendas entram a partir do Crescimento. Relatórios, Produção e Orçamentos ficam no Avançado. */
+const GROWTH_EXTRA: PlanModuleKey[] = ['boletos', 'suppliers', 'orders'];
+const ADVANCED_EXTRA: PlanModuleKey[] = ['deliveries', 'push_notifications', 'custom_production', 'brand', 'reports', 'production', 'quotes'];
 
 export const PLANS: PlanDefinition[] = [
   {
@@ -66,9 +66,6 @@ export const PLANS: PlanDefinition[] = [
     recommended: true,
     features: [
       'Tudo do Início',
-      'Relatórios',
-      'Produção',
-      'Orçamentos / Cotações',
       'Fornecedores',
       'Encomendas',
       'Boletos',
@@ -83,6 +80,9 @@ export const PLANS: PlanDefinition[] = [
     maxSellers: 6,
     features: [
       'Tudo do Crescimento',
+      'Relatórios',
+      'Produção',
+      'Orçamentos / Cotações',
       'Entregas',
       'Cor da marca',
       'Sob medida (seção separada dentro de Produção)',
