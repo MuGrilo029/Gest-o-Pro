@@ -49,7 +49,7 @@ Autorização do dono (27/11, via Tonny Stark): avançar sem pedir permissão a 
 | 37 | Ações de risco sem motivo e sem aprovação em 2 etapas. | Tirar `MotivoDialog` das ações do admin. | F | feito na branch (F 17113fd); falta merge |
 | 38 | Sem KPIs no painel. | Remover cards de MRR/churn/totais do painel. | F | feito na branch (F 17113fd); falta merge |
 | 39 | Auditoria 5 anos é decisão interna; sem exportação. | Manter retenção; nenhuma tela de exportação. | — | pronto |
-| 40 | Admin cria usuários em qualquer loja; senha provisória 12345678, troca depois. | `manage-users` aceita senha padrão 12345678. Risco registrado; troca obrigatória no 1º acesso **só com confirmação**. | B, S | feito na branch (B `manage-users`); falta merge |
+| 40 | Admin cria usuários em qualquer loja; senha provisória 12345678, troca depois. Dono e gerente criando membro: senha provisória 12345678 (mantida pelo dono). | `manage-users` aceita senha padrão 12345678 para admin. Dono e gerente criam membros com 12345678 pelo `TeamPanel` (sem mudança). **Sem troca obrigatória no 1º acesso** (decisão do dono); a troca é feita depois, nas configurações. | B, S, F | feito na branch (B `manage-users`); falta merge; decisão registrada |
 | 41 | Painel atual (STORE_ADMIN, AdminDashboard, ClientesArea) será refeito. | Novo painel admin enxuto (assinaturas + ações da 34). | F, B | feito na branch (F 17113fd); falta merge |
 | 42 | Senha mínima 8, sem exigir números. | Alinhar `lib/utils.ts`, `SelfSignup`, `manage-users` e config do Auth em 8 sem regra de número. Auth do `gestao-pro-teste` já em 8 (27/11). Proteção contra senha vazada exige plano Pro. Risco registrado. | B, F, S | feito na branch (B `lib/utils.ts`, F ae422d0); Auth em 8 |
 | 43 | MFA (quem; app ou SMS): **sem resposta**. | Nada implementado. | Dono | bloqueado pelo dono |
@@ -73,6 +73,7 @@ Autorização do dono (27/11, via Tonny Stark): avançar sem pedir permissão a 
 | 60 | Landing sai do projeto e fica guardada à parte. | Landing (estava em `Shared/gestao-pro-sales`, fora do repositório) copiada para `Shared/Gestao-Pro-Landing`. Não entra no GitHub. | SD | pronto |
 | 61 | Não existe PRD. | Este arquivo serve de escopo. | SD | pronto |
 | 62 | Stack mantida: React/Vite + Supabase + Vercel. | — | — | pronto |
+| 63 | Plano Personalizado (código `customizado`): plano novo, não é o "Com Stillo" (044). Valor mensal por loja, zero aceito, sem anual; cobrança fora do Asaas (contrato manual). Módulos e limite de vendedores (1 a 6) por loja, na tela de plano da loja (não na criação). Cor da marca entra na lista; módulo com dependência marca o pai. Trial não aceita. Entrar e sair só pelo admin (fluxo comum recusa); sair apaga módulos e limite da loja. Lojas de teste em `custom` ficam como estão. | Migração 074 (aditiva), RPCs `admin_set_custom_plan` e `admin_clear_custom_plan`, tela `PlanChangePanel`. Testes: 14 de banco, 12 unitários, 4 E2E. Não aplicada. | SD, B, F | feito na branch (preparacao-lancamento); aguarda aprovação para aplicar |
 | — | Dados de demonstração: **sem resposta**. | Nada criado. | Dono | bloqueado pelo dono |
 
 ## Itens "o time resolve sozinho"
@@ -134,7 +135,7 @@ Não executar ainda: cada etapa pede aprovação do dono antes de aplicar. Incor
 
 ## Riscos registrados por Segurança (sem mudar a decisão)
 - Senha de 8 caracteres sem números.
-- Senha provisória 12345678 — recomendação: troca obrigatória no primeiro acesso (não implementada sem confirmação).
+- Senha provisória 12345678 — decisão do dono: sem troca obrigatória no primeiro acesso; o usuário troca depois, nas configurações. Risco aceito pelo dono para membros criados por dono ou gerente.
 - Impersonação sem log e sem limite de tempo.
 - Exportação/anonimização LGPD fora do lançamento.
 - Chave publicável antiga do Supabase ficou no histórico do git (migração 001): recomenda-se rotacionar.

@@ -94,3 +94,7 @@ Método: o banco local (PGlite) foi montado com `MASTER_SCHEMA.sql.example` + as
 - **Snapshot antes:** schema `snapshot_20261127_064` (`stores`, `sales`, `_functions`, `_grants`, `_policies`), sem acesso para anon e authenticated; cópia local em JSON fora do repositório.
 - **064_limite_desconto_vendedor** aplicada sem erro, antes da publicação do front. Coluna `stores.seller_max_discount_percent` (NOT NULL, padrão 10; as 6 lojas ficaram com 10); anon sem EXECUTE em `create_sale` e `set_seller_discount_limit`.
 - **Teste em transação desfeita, como vendedor real** (com a loja ativa marcada só dentro da transação): desconto de 20 e de 10,02 sobre 100 recusado; 10 e 5 aceitos; mudar o limite por RPC recusado; UPDATE direto alterou 0 linhas. Nada gravado.
+
+## Pendente de aprovação (SeniorDev, 2/12/2026)
+
+- **074_plano_customizado.sql**: NÃO aplicada. Depende da 073. Plano `customizado` (sem tabela de preço), módulos por loja como overrides, `stores.custom_seller_limit` (1 a 6), `subscriptions.plan_id` aceita `customizado`, RPCs `admin_set_custom_plan` e `admin_clear_custom_plan`; `admin_request_plan_change` recusa sair do Personalizado. Testes: `tests/db/plano_customizado.test.ts` (14/14) e `node tests/db/replay.mjs --twice` ok. Aplicar só com aprovação do dono e snapshot das tabelas afetadas antes.
