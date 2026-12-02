@@ -107,8 +107,7 @@ BEGIN
   PERFORM public._require_platform_admin();
   SELECT * INTO st FROM public.stores WHERE id = p_store FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Loja não encontrada.'; END IF;
-  -- Status efetivo: trial vencido (status cru 'trial') também está encerrado; sem isso a loja ficaria presa.
-  IF public.store_effective_status(st.status, st.trial_ends_at, st.valid_until) = 'expired' THEN RAISE EXCEPTION 'Loja encerrada: não há troca de plano.'; END IF;
+  IF st.status = 'expired' THEN RAISE EXCEPTION 'Loja encerrada: não há troca de plano.'; END IF;
   IF public.store_effective_status(st.status, st.trial_ends_at, st.valid_until) = 'trial' THEN
     RAISE EXCEPTION 'TESTE: o teste não aceita o plano Personalizado. Escolha um plano pago antes.';
   END IF;
@@ -182,7 +181,7 @@ BEGIN
   IF public._plan_rank(p_to_plan) IS NULL THEN RAISE EXCEPTION 'Plano inválido: %. Use inicio, crescimento ou avancado.', p_to_plan; END IF;
   SELECT * INTO st FROM public.stores WHERE id = p_store FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Loja não encontrada.'; END IF;
-  IF public.store_effective_status(st.status, st.trial_ends_at, st.valid_until) = 'expired' THEN RAISE EXCEPTION 'Loja encerrada: não há troca de plano.'; END IF;
+  IF st.status = 'expired' THEN RAISE EXCEPTION 'Loja encerrada: não há troca de plano.'; END IF;
 
   SELECT sb.plan_id INTO v_cur FROM public.subscriptions sb WHERE sb.store_id = p_store;
   IF v_cur IS DISTINCT FROM 'customizado' THEN RAISE EXCEPTION 'A loja não está no plano Personalizado.'; END IF;

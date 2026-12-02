@@ -50,4 +50,14 @@ describe('plano Personalizado: revisão da 074', () => {
     const [st] = await t.sql<{ plan: string }>('SELECT plan FROM stores WHERE id = $1', [paidStore]);
     expect(st.plan).toBe('crescimento');
   });
+
+  it('trial vencido não muda de plano pelo fluxo comum (planos padrão, 076)', async () => {
+    const owner3 = await t.createUser('dono-trial-vencido-2@teste.local');
+    const store3 = await t.createStore('Loja Trial Vencida Padrão', owner3, { plan: 'inicio', status: 'trial' });
+    await t.sql("UPDATE stores SET trial_ends_at = now() - interval '1 day' WHERE id = $1", [store3]);
+    const msg = await t.fails(admin, 'SELECT admin_request_plan_change($1, $2)', [store3, 'crescimento']);
+    expect(msg).toMatch(/encerrada/i);
+    const [row] = await t.sql<{ plan: string }>('SELECT plan FROM stores WHERE id = $1', [store3]);
+    expect(row.plan).toBe('inicio');
+  });
 });
