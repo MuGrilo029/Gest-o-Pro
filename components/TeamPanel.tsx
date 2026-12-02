@@ -12,7 +12,8 @@ import {
   StoreMember, countSellers, createStoreMember, listStoreMembers,
   removeStoreMember, setStoreMemberPassword, updateStoreMember,
 } from '../lib/teamApi';
-import { planForLimits, planSellersLabel } from '../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, planForLimits, planSellersLabel, storeSellerLimit } from '../lib/plans';
+import { supabase } from '../lib/supabase';
 import { displayEmail, memberLabel } from '../lib/privacy';
 
 const ROLE_HELP: Record<StoreRole, string> = {
@@ -81,8 +82,22 @@ export const TeamPanel: React.FC<{
   const legacyMode = store ? false : ctxLegacy;
   const storeId = store?.id ?? activeStore?.id ?? null;
   const storeName = store?.name ?? activeStore?.name ?? 'esta loja';
-  const limitPlan = planForLimits(store ? store.plan : subscription?.plan ?? null);
-  const sellerLimit = limitPlan?.maxSellers ?? null;
+  const planCode = store ? store.plan : subscription?.plan ?? null;
+  const isCustomPlan = planCode === CUSTOM_PLAN_CODE;
+  const limitPlan = isCustomPlan ? null : planForLimits(planCode);
+  // Personalizado: o limite está na própria loja (stores.custom_seller_limit). Membros leem a linha (stores_read).
+  const [customSellerLimit, setCustomSellerLimit] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isCustomPlan || !storeId) { setCustomSellerLimit(null); return; }
+    let cancelled = false;
+    supabase.from('stores').select('custom_seller_limit').eq('id', storeId).maybeSingle().then(({ data, error }) => {
+      if (!cancelled) setCustomSellerLimit(error ? null : ((data as any)?.custom_seller_limit ?? null));
+    });
+    return () => { cancelled = true; };
+  }, [isCustomPlan, storeId]);
+  const sellerLimit = storeSellerLimit(planCode, customSellerLimit);
+  const planLabel = isCustomPlan ? CUSTOM_PLAN_NAME : (limitPlan?.name ?? '');
+  const planRule = isCustomPlan ? 'limite definido para esta loja' : (limitPlan ? planSellersLabel(limitPlan).toLowerCase() : '');
   // No painel admin os módulos da outra loja não estão carregados: todas as telas ficam disponíveis.
   const moduleStates = store ? null : ctxModules;
 
@@ -106,7 +121,7 @@ export const TeamPanel: React.FC<{
   const sellers = countSellers(members);
   const sellerLimitReached = sellerLimit !== null && sellers >= sellerLimit;
   const creatingSellerBlocked = form.role === 'SELLER' && sellerLimitReached;
-  const limitMessage = `Limite de ${sellerLimit} vendedor(es) do plano ${limitPlan?.name ?? ''} atingido. Remova um vendedor ou troque de plano para criar outro.`;
+  const limitMessage = `Limite de ${sellerLimit} vendedor(es) do plano ${planLabel} atingido. Remova um vendedor ou troque de plano para criar outro.`;
 
   const requireStoreId = () => {
     if (legacyMode) throw new Error('Aplique a migração multi-loja para gerenciar a equipe.');
@@ -218,13 +233,13 @@ export const TeamPanel: React.FC<{
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       <Card title={`Pessoas em ${storeName}`} className="xl:col-span-2">
-        {sellerLimit !== null && limitPlan && !loading && (
+        {sellerLimit !== null && planLabel && !loading && (
           <p
             role="status"
             data-testid="seller-count"
             className={`text-sm mb-3 ${sellerLimitReached ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-wine-600 dark:text-slate-400'}`}
           >
-            Vendedores: {sellers} de {sellerLimit} (plano {limitPlan.name}: {planSellersLabel(limitPlan).toLowerCase()}).
+            Vendedores: {sellers} de {sellerLimit} (plano {planLabel}: {planRule}).
             {sellerLimitReached && ' Limite atingido: novos vendedores ficam bloqueados.'}
           </p>
         )}
