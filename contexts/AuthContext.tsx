@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { clearAppCaches, clearSessionData } from '../lib/cacheSecurity';
+import { signOutThisDevice } from '../lib/authSignOut';
 import { Session, User } from '@supabase/supabase-js';
 
 interface AuthContextType {
@@ -56,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.warn('Falha ao limpar caches no logout; seguindo com o logout:', err);
         }
         clearSessionData();
-        await supabase.auth.signOut();
+        await signOutThisDevice(supabase);
     };
 
     return (

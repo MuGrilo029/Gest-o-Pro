@@ -410,7 +410,7 @@ export const AdminPanel: React.FC = () => {
                   </section>
 
                   <p className="text-xs text-wine-500 dark:text-slate-400 pt-3 border-t border-wine-100 dark:border-slate-700">
-                    Pagamento manual e cobrança: adiados pelo dono (decisões 5–12).
+                    Cobrança automática e pagamento manual ainda não estão disponíveis nesta tela.
                   </p>
                 </>
               )}
@@ -420,7 +420,7 @@ export const AdminPanel: React.FC = () => {
                   key={selected.id}
                   storeId={selected.id}
                   storeName={selected.name}
-                  currentPlan={selected.plan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_CODE : isPlanCode(selected.plan) ? selected.plan : null}
+                  currentPlan={selected.plan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_CODE : selected.plan === 'trial' ? 'trial' : isPlanCode(selected.plan) ? selected.plan : null}
                   onChanged={load}
                 />
               )}

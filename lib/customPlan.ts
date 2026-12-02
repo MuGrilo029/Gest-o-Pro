@@ -103,6 +103,14 @@ export const validateCustomPlan = (input: CustomPlanInput): string | null => {
   return null;
 };
 
+/** Valor do select de limite: vazio = ainda não escolhido (null). Nunca pré-seleciona um número. */
+export const customLimitFromInput = (text: string): number | null => {
+  const s = text.trim();
+  if (s === '') return null;
+  const n = Number(s);
+  return Number.isInteger(n) ? n : null;
+};
+
 /** Só as chaves que o servidor recebe (sem os core). */
 export const optionalModuleKeys = (keys: string[]): string[] => {
   const core = new Set(CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key as string));

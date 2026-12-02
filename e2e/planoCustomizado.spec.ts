@@ -14,6 +14,23 @@ test.describe('plano Personalizado (admin)', () => {
     return drawer;
   };
 
+  test('sem limite escolhido, o limite não vem pré-selecionado e Salvar fica bloqueado com aviso', async ({ page, db }) => {
+    const drawer = await openPlanTab(page);
+    await drawer.getByLabel(/^Personalizado/).check();
+
+    const form = drawer.getByTestId('custom-plan-form');
+    await form.getByLabel(/valor mensal/i).fill('150,00');
+    const limit = form.getByLabel(/limite de vendedores/i);
+    await expect(limit).toHaveValue('');
+    await expect(form.getByText('Escolha o limite de vendedores para salvar.')).toBeVisible();
+    await expect(drawer.getByRole('button', { name: /salvar personalizado/i })).toBeDisabled();
+
+    // A loja do seed tem 3 vendedores: limite 3 cabe; limite 2 seria bloqueado pelo excedente.
+    await limit.selectOption('3');
+    await expect(form.getByText('Limite de 3 vendedor(es) para esta loja.')).toBeVisible();
+    await expect(drawer.getByRole('button', { name: /salvar personalizado/i })).toBeEnabled();
+  });
+
   test('entra no Personalizado com valor, limite e módulos; Boletos marca Financeiro', async ({ page, db }) => {
     const drawer = await openPlanTab(page);
     await drawer.getByLabel(/^Personalizado/).check();
