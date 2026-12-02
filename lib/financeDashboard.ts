@@ -6,9 +6,10 @@ import { Metric } from './financeDashboardModel';
 export const MANUAL_RECEIVED_NOTICE = 'Recebido registrado manualmente; cobrança automática não está ligada.';
 
 /** Textos da seção "Definições (Produto)" de gestao-pro-analise/plano-dashboard-financeiro.md. */
-export const CHURN_TEXT = 'Lojas pagantes que saíram no período, em % do total do início do período.';
+export const CHURN_TEXT = 'Pagantes que saíram no período, por encerramento ou exclusão, em % das pagantes que havia no início. Cada loja conta uma vez.';
 export const BASE_TEXT = 'Todas as lojas cadastradas, por situação atual.';
-export const EXCLUIDAS_TEXT = 'Lojas excluídas do sistema. Ficam fora da base e dos números.';
+export const EXCLUIDAS_TEXT = "Lojas excluídas pelo admin no período. Não entram na base. Excluir apaga a loja e os dados; não é cancelamento de assinatura. As pagantes excluídas estão no churn (ver 'Excluídas de pagantes').";
+export const EXCLUIDAS_DE_PAGANTES_TEXT = 'Pagantes que foram excluídas no período sem encerramento antes. Continuam no churn. Excluir remove a loja e os dados; não é cancelamento de assinatura, mas a receita dela deixa de entrar.';
 
 /** Centavos em reais com separador de milhar: 1234567 -> "R$ 12.345,67". */
 export const formatCentsBRL = (cents: number): string => {

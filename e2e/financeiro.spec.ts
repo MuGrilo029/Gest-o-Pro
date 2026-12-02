@@ -18,7 +18,9 @@ test.describe('dashboard financeiro (admin)', () => {
     await expect(dash.getByText('Base por situação', { exact: false })).toBeVisible();
     await expect(dash.getByText(/Total: 2 loja\(s\)/)).toBeVisible();
     // Definições do Produto: churn, base e o indicador Excluídas (campo da 079 ainda não existe no mock).
-    await expect(dash.getByText('Lojas pagantes que saíram no período, em % do total do início do período.')).toBeVisible();
+    await expect(dash.getByText('Pagantes que saíram no período, por encerramento ou exclusão, em % das pagantes que havia no início. Cada loja conta uma vez.')).toBeVisible();
+    await expect(dash.getByText('Excluídas de pagantes', { exact: true })).toBeVisible();
+    await expect(dash.getByText('Aguardando o Backend (migração 080).')).toBeVisible();
     await expect(dash.getByText('Todas as lojas cadastradas, por situação atual.')).toBeVisible();
     await expect(dash.getByText('Excluídas', { exact: true })).toBeVisible();
     await expect(dash.getByText('Aguardando o Backend (migração 079).')).toBeVisible();
