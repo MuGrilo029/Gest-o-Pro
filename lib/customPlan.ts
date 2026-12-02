@@ -111,6 +111,10 @@ export const customLimitFromInput = (text: string): number | null => {
   return Number.isInteger(n) ? n : null;
 };
 
+/** Aviso sob a opção Personalizado: só para loja em teste (trial). Loja paga não mostra aviso. null = sem aviso. */
+export const customPlanTrialNotice = (isTrial: boolean): string | null =>
+  isTrial ? 'Loja em teste não pode ter o plano Personalizado. Escolha um plano pago primeiro.' : null;
+
 /** Só as chaves que o servidor recebe (sem os core). */
 export const optionalModuleKeys = (keys: string[]): string[] => {
   const core = new Set(CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key as string));
