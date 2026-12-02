@@ -131,11 +131,24 @@ describe('indicador Excluídas (campo novo da 079)', () => {
     expect(metricText(d.lojasExcluidas)).toBe(EXCLUIDAS_PENDING);
   });
 
-  it('com o campo, mostra o número recebido', () => {
-    const raw = { ...exemplo, lojas_excluidas: { valor: 3, sem_dado: false } };
+  it('contrato: lojas_excluidas inteiro 17 mostra 17 (não "sem resposta")', () => {
+    const raw = { ...exemplo, lojas_excluidas: 17 };
     const d = parseFinanceDashboard(raw, 'rpc');
-    expect(d.lojasExcluidas.value).toBe(3);
-    expect(metricText(d.lojasExcluidas)).toBe('3');
+    expect(d.lojasExcluidas.semDado).toBe(false);
+    expect(d.lojasExcluidas.value).toBe(17);
+    expect(metricText(d.lojasExcluidas)).toBe('17');
+  });
+
+  it('contrato: lojas_excluidas inteiro 0 é valor real, não "sem dado"', () => {
+    const raw = { ...exemplo, lojas_excluidas: 0 };
+    const d = parseFinanceDashboard(raw, 'rpc');
+    expect(d.lojasExcluidas.semDado).toBe(false);
+    expect(metricText(d.lojasExcluidas)).toBe('0');
+  });
+
+  it('objeto {valor, sem_dado} continua aceito', () => {
+    const raw = { ...exemplo, lojas_excluidas: { valor: 3, sem_dado: false } };
+    expect(parseFinanceDashboard(raw, 'rpc').lojasExcluidas.value).toBe(3);
   });
 
   it('com o campo marcado sem dado, mostra o motivo do servidor', () => {
