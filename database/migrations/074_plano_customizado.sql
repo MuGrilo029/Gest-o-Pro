@@ -148,8 +148,10 @@ BEGIN
   INSERT INTO public.subscriptions (store_id, plan_id, status, price_cents, billing_cycle, current_period_start, current_period_end)
   VALUES (p_store, 'customizado', 'active', p_monthly_cents, 'monthly', now(),
           COALESCE(st.valid_until, st.trial_ends_at, now() + interval '30 days'))
+  -- Status da assinatura existente não muda aqui (revisão de 2/12): suspensa, em atraso ou cancelada
+  -- continua assim até o admin resolver a cobrança. Só a inclusão nova nasce 'active'.
   ON CONFLICT (store_id) DO UPDATE
-     SET plan_id = EXCLUDED.plan_id, price_cents = EXCLUDED.price_cents, status = 'active',
+     SET plan_id = EXCLUDED.plan_id, price_cents = EXCLUDED.price_cents,
          pending_plan = NULL, pending_plan_at = NULL, pending_kind = NULL, pending_amount_cents = NULL, updated_at = now();
 
   UPDATE public.stores SET plan = 'customizado', custom_seller_limit = p_seller_limit WHERE id = p_store;
