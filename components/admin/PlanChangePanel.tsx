@@ -7,7 +7,7 @@ import {
   PLANS, PlanCode, formatPlanPrice, getPlan, planSellersLabel,
 } from '../../lib/plans';
 import {
-  CUSTOM_MODULE_OPTIONS, customLimitFromInput, formatReais, optionalModuleKeys, parseReaisToCents,
+  CUSTOM_MODULE_OPTIONS, customLimitFromInput, customPlanTrialNotice, formatReais, optionalModuleKeys, parseReaisToCents,
   validateCustomPlan, withParents, withoutDependents,
 } from '../../lib/customPlan';
 import { fetchStoreModules } from '../../lib/adminApi';
@@ -31,6 +31,7 @@ export const PlanChangePanel: React.FC<{
 }> = ({ storeId, storeName, currentPlan, onChanged }) => {
   const isCustomNow = currentPlan === CUSTOM_PLAN_CODE;
   const isTrialNow = currentPlan === TRIAL;
+  const trialNotice = customPlanTrialNotice(isTrialNow);
   const [target, setTarget] = useState<PlanOrCustom>(
     isCustomNow ? CUSTOM_PLAN_CODE : (currentPlan === null || isTrialNow ? 'inicio' : currentPlan),
   );
@@ -172,13 +173,13 @@ export const PlanChangePanel: React.FC<{
           </label>
         ))}
         <label className={`flex items-start gap-2 p-3 rounded-lg border ${isTrialNow ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'} ${isCustomTarget ? 'border-wine-700 bg-wine-50 dark:bg-slate-700/50' : 'border-wine-100 dark:border-slate-700'}`}>
-          <input type="radio" name="novo-plano" checked={isCustomTarget} disabled={isTrialNow} onChange={() => setTarget(CUSTOM_PLAN_CODE)} aria-describedby="custom-plan-help" className="mt-1" />
+          <input type="radio" name="novo-plano" checked={isCustomTarget} disabled={isTrialNow} onChange={() => setTarget(CUSTOM_PLAN_CODE)} aria-describedby={trialNotice ? 'custom-plan-help' : undefined} className="mt-1" />
           <span>
             <span className="font-semibold">{CUSTOM_PLAN_NAME}</span> — valor, módulos e limite de vendedores definidos para esta loja
             {isCustomNow && <span className="ml-1 text-xs text-wine-500">(atual)</span>}
-            <span id="custom-plan-help" className="block text-xs text-wine-500 dark:text-slate-400">
-              {isTrialNow ? 'Loja em teste não pode ter o plano Personalizado. Escolha um plano pago primeiro.' : 'Lojas em teste não aceitam este plano.'}
-            </span>
+            {trialNotice && (
+              <span id="custom-plan-help" className="block text-xs text-wine-500 dark:text-slate-400">{trialNotice}</span>
+            )}
           </span>
         </label>
       </fieldset>
