@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { baseSum, formatCentsBRL, formatPct, metricText, FAIXA_LABEL, MANUAL_RECEIVED_NOTICE } from '../lib/financeDashboard';
-import { SAMPLE_RAW, parseFinanceDashboard, parseMetric, sampleDataAllowed, sampleFinanceData } from '../lib/financeDashboardModel';
+import { baseSum, formatCentsBRL, formatPct, metricText, FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, CHURN_TEXT, BASE_TEXT, EXCLUIDAS_TEXT } from '../lib/financeDashboard';
+import { EXCLUIDAS_PENDING, SAMPLE_RAW, parseFinanceDashboard, parseMetric, sampleDataAllowed, sampleFinanceData } from '../lib/financeDashboardModel';
 import exemplo from './fixtures/contrato-dashboard-financeiro-exemplo';
 
 describe('formatação', () => {
@@ -106,5 +106,41 @@ describe('dado de exemplo nunca em produção', () => {
 describe('texto fixo', () => {
   it('o aviso de recebido manual é o texto combinado', () => {
     expect(MANUAL_RECEIVED_NOTICE).toBe('Recebido registrado manualmente; cobrança automática não está ligada.');
+  });
+});
+
+describe('definições de churn, base e excluídas (Produto)', () => {
+  it('churn: pagantes que saíram, em % do início do período', () => {
+    expect(CHURN_TEXT).toBe('Lojas pagantes que saíram no período, em % do total do início do período.');
+  });
+
+  it('base: todas as lojas cadastradas, por situação atual', () => {
+    expect(BASE_TEXT).toBe('Todas as lojas cadastradas, por situação atual.');
+  });
+
+  it('excluídas: fora da base e dos números', () => {
+    expect(EXCLUIDAS_TEXT).toBe('Lojas excluídas do sistema. Ficam fora da base e dos números.');
+  });
+});
+
+describe('indicador Excluídas (campo novo da 079)', () => {
+  it('sem o campo no contrato, mostra "aguardando o Backend", nunca zero', () => {
+    const d = parseFinanceDashboard(exemplo, 'rpc');
+    expect(d.lojasExcluidas.semDado).toBe(true);
+    expect(d.lojasExcluidas.value).toBeNull();
+    expect(metricText(d.lojasExcluidas)).toBe(EXCLUIDAS_PENDING);
+  });
+
+  it('com o campo, mostra o número recebido', () => {
+    const raw = { ...exemplo, lojas_excluidas: { valor: 3, sem_dado: false } };
+    const d = parseFinanceDashboard(raw, 'rpc');
+    expect(d.lojasExcluidas.value).toBe(3);
+    expect(metricText(d.lojasExcluidas)).toBe('3');
+  });
+
+  it('com o campo marcado sem dado, mostra o motivo do servidor', () => {
+    const raw = { ...exemplo, lojas_excluidas: { sem_dado: true, motivo: 'Nenhuma loja excluída.' } };
+    const d = parseFinanceDashboard(raw, 'rpc');
+    expect(metricText(d.lojasExcluidas)).toBe('Nenhuma loja excluída.');
   });
 });

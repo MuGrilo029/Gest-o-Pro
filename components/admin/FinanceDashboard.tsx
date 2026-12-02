@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Loader2 } from 'lucide-react';
-import { FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, SITUACAO_LABEL, baseSum, formatCentsBRL, formatPct, metricText } from '../../lib/financeDashboard';
+import { BASE_TEXT, CHURN_TEXT, EXCLUIDAS_TEXT, FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, SITUACAO_LABEL, baseSum, formatCentsBRL, formatPct, metricText } from '../../lib/financeDashboard';
 import { FinanceDashboardData, SAMPLE_LABEL } from '../../lib/financeDashboardModel';
 import { loadFinanceDashboard } from '../../lib/financeDashboardData';
 import { useStore } from '../../contexts/StoreContext';
@@ -92,7 +92,9 @@ export const FinanceDashboard: React.FC = () => {
         <Indicator title="Recebido" value={metricText(data.recebido.total, money)} period={periodo} note={`Origem: ${data.recebido.origem.replace(/_/g, ' ')}.`} />
         <Indicator title="Novos pagantes" value={metricText(data.novosPagantes)} period={periodo} />
         <Indicator title="Conversão trial → pago" value={metricText(data.conversao.lojasConvertidas)} period={periodo} note={`Taxa: ${metricText(data.conversao.taxa, formatPct)}`} />
-        <Indicator title="Churn" value={metricText(data.churn.encerradas)} period={periodo} note={`Taxa: ${metricText(data.churn.taxa, formatPct)}`} />
+        <Indicator title="Churn" value={metricText(data.churn.taxa, formatPct)} period={periodo}
+          note={`${metricText(data.churn.encerradas)} loja(s) saíram. ${CHURN_TEXT}`} />
+        <Indicator title="Excluídas" value={metricText(data.lojasExcluidas)} period="agora" note={EXCLUIDAS_TEXT} />
         <Indicator title="Renovações em 30 dias" value={String(data.renovacoes30.quantidade)} period="próximos 30 dias" note={`MRR: ${money(data.renovacoes30.mrrCentavos)}`} />
         <Indicator title="Previsão do próximo mês" value={money(data.previsaoProximoMes.mrrCentavos)} period={data.previsaoProximoMes.mes} note={data.previsaoProximoMes.nota} />
         <Indicator title="No limite de vendedores" value={String(data.noLimiteDeVendedores)} period="agora" />
@@ -177,7 +179,7 @@ export const FinanceDashboard: React.FC = () => {
 
       <section className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700">
         <h3 className="font-semibold text-wine-950 dark:text-white">Base por situação</h3>
-        <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Total: {baseTotal} loja(s){baseOk ? '' : ' (a soma das situações não bate com o total)'}.</p>
+        <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">{BASE_TEXT} Total: {baseTotal} loja(s){baseOk ? '' : ' (a soma das situações não bate com o total)'}.</p>
         <ul className="text-sm grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
           {data.baseSituacao.itens.map(i => <li key={i.situacao}>{SITUACAO_LABEL[i.situacao] ?? i.situacao}: {i.quantidade}</li>)}
         </ul>
