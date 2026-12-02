@@ -11,6 +11,17 @@ import { ModuleKey } from './modules';
 
 export type PlanCode = 'inicio' | 'crescimento' | 'avancado';
 
+/**
+ * Plano Personalizado (migração 074, decisões do dono de 2/12): valor mensal e módulos por loja, definidos pelo admin.
+ * Não entra em PLANS (não tem tabela de preço) e não pode ser escolhido pelo fluxo comum.
+ */
+export const CUSTOM_PLAN_CODE = 'customizado' as const;
+export const CUSTOM_PLAN_NAME = 'Personalizado';
+export const CUSTOM_SELLER_MIN = 1;
+export const CUSTOM_SELLER_MAX = 6;
+/** Teto de segurança do valor mensal: R$ 1.000.000,00 (espelha a RPC admin_set_custom_plan). */
+export const CUSTOM_MAX_CENTS = 100_000_000;
+
 /** Chave especial: a cor da marca é do plano Avançado, mas não é um módulo de lib/modules.ts. */
 export type PlanModuleKey = ModuleKey | 'brand';
 

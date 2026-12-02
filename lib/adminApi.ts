@@ -76,7 +76,7 @@ export interface AdminStorePage {
 
 export interface AdminStoreFilters {
   status?: StoreStatus | '';
-  plan?: PlanCode | '';
+  plan?: PlanCode | 'customizado' | '';
   emTeste?: boolean;
   q?: string;
 }
@@ -210,6 +210,21 @@ export interface PlanChangeResult { kind?: string; status?: string; effective?: 
  */
 export const changePlan = (storeId: string, plan: PlanCode) =>
   requireAdminFunction<PlanChangeResult>('admin_request_plan_change', { p_store: storeId, p_plan: plan });
+
+export interface CustomPlanResult { plan?: string; monthly_cents?: number; seller_limit?: number; modules?: string[] }
+
+/**
+ * Entra ou ajusta o plano Personalizado (RPC 074). Valor em centavos, limite de 1 a 6, módulos sem os core.
+ * O banco confere dependências, cobrança manual e trial de novo.
+ */
+export const setCustomPlan = (storeId: string, monthlyCents: number, sellerLimit: number, modules: string[]) =>
+  requireAdminFunction<CustomPlanResult>('admin_set_custom_plan', {
+    p_store: storeId, p_monthly_cents: monthlyCents, p_seller_limit: sellerLimit, p_modules: modules,
+  });
+
+/** Sai do Personalizado para um plano padrão (RPC 074): apaga módulos e limite da loja. */
+export const clearCustomPlan = (storeId: string, toPlan: PlanCode) =>
+  requireAdminFunction<PlanChangeResult>('admin_clear_custom_plan', { p_store: storeId, p_to_plan: toPlan });
 
 // ---------------------------------------------------------------- módulos
 
