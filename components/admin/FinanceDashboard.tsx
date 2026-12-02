@@ -1,30 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Loader2 } from 'lucide-react';
-import {
-  DASHBOARD_PLANS, MANUAL_RECEIVED_NOTICE, OVERDUE_BUCKETS, averageTicketCents, delinquencyLabel,
-  formatCentsBRL, formatIndicatorCents, hasAnyReceived, lastMonths,
-} from '../../lib/financeDashboard';
+import { FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, SITUACAO_LABEL, baseSum, formatCentsBRL, formatPct, metricText } from '../../lib/financeDashboard';
 import { FinanceDashboardData, SAMPLE_LABEL } from '../../lib/financeDashboardModel';
 import { loadFinanceDashboard } from '../../lib/financeDashboardData';
 import { useStore } from '../../contexts/StoreContext';
 
 /**
- * Dashboard financeiro (só o dono do SaaS). Indicadores com valor, período e "sem dado" do plano.
- * Sem escrita no banco: só leitura da RPC (quando existir).
+ * Dashboard financeiro (só o dono do SaaS). Dados da RPC admin_financeiro_dashboard (078), leitura só.
+ * Cada indicador mostra o valor ou o motivo do "sem dado" que o servidor mandou.
  */
 
-const RECEIVED_MONTHS = 12;
+const BAR = '#7f1d1d';
 
-const Indicator: React.FC<{ title: string; value: string; period: string; emptyText?: string | null; help: string }> = ({ title, value, period, emptyText, help }) => (
+const Indicator: React.FC<{ title: string; value: string; period: string; note?: string | null }> = ({ title, value, period, note }) => (
   <div className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700">
     <p className="text-xs uppercase tracking-wide text-wine-600 dark:text-slate-400">{title}</p>
-    <p className="text-2xl font-bold text-wine-950 dark:text-white mt-1">{value}</p>
+    <p className="text-xl font-bold text-wine-950 dark:text-white mt-1 break-words">{value}</p>
     <p className="text-xs text-wine-600 dark:text-slate-400 mt-1">Período: {period}</p>
-    {emptyText && <p className="text-sm text-wine-600 dark:text-slate-400 mt-1">{emptyText}</p>}
-    <p className="text-xs text-wine-500 dark:text-slate-500 mt-2">{help}</p>
+    {note && <p className="text-xs text-wine-500 dark:text-slate-500 mt-1">{note}</p>}
   </div>
 );
+
+const money = (v: number) => formatCentsBRL(v);
 
 export const FinanceDashboard: React.FC = () => {
   const { isPlatformAdmin } = useStore();
@@ -35,9 +33,7 @@ export const FinanceDashboard: React.FC = () => {
   useEffect(() => {
     if (!isPlatformAdmin) return;
     let cancelled = false;
-    const now = new Date();
-    const months = lastMonths(now, RECEIVED_MONTHS);
-    loadFinanceDashboard({ from: `${months[0]}-01`, to: now.toISOString().slice(0, 10) })
+    loadFinanceDashboard()
       .then(res => {
         if (cancelled) return;
         if (res.kind === 'data') setData(res.data);
@@ -49,7 +45,8 @@ export const FinanceDashboard: React.FC = () => {
   }, [isPlatformAdmin]);
 
   if (!isPlatformAdmin) return null;
-  // Aviso fixo: aparece em todos os estados (carregando, indisponível e com dados).
+
+  // Aviso fixo: aparece em todos os estados.
   const notice = <div role="note" className="p-3 rounded-lg bg-wine-50 dark:bg-slate-800 text-sm text-wine-800 dark:text-slate-200">{MANUAL_RECEIVED_NOTICE}</div>;
   if (loading) return <div className="space-y-4">{notice}<p className="flex items-center gap-2 text-sm"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Carregando dashboard…</p></div>;
   if (unavailable || !data) {
@@ -63,12 +60,14 @@ export const FinanceDashboard: React.FC = () => {
     );
   }
 
-  const payers = DASHBOARD_PLANS.reduce((sum, p) => sum + data.paidByPlan[p.key], 0);
-  const mrr = DASHBOARD_PLANS.reduce((sum, p) => sum + data.mrrCentsByPlan[p.key], 0);
-  const ticket = averageTicketCents(mrr, payers);
-  const received = data.receivedByMonth;
-  const receivedHasData = hasAnyReceived(received);
-  const period = `últimos ${RECEIVED_MONTHS} meses`;
+  const periodo = `${data.periodo.de} a ${data.periodo.ate}`;
+  const pagantes = data.pagantes.quantidade;
+  const planos = data.pagantes.porPlano;
+  const mrrTotal = planos.reduce((s, p) => s + p.mrrCentavos, 0);
+  const atrasados = data.atrasados.quantidade;
+  const baseTotal = data.baseSituacao.total;
+  const baseOk = baseSum(data.baseSituacao.itens) === baseTotal;
+  const recebidoTem = data.recebido.porMes.some(m => m.centavos > 0);
 
   return (
     <div className="space-y-4" data-testid="finance-dashboard">
@@ -76,98 +75,114 @@ export const FinanceDashboard: React.FC = () => {
         <div role="status" className="p-3 rounded-lg bg-amber-100 dark:bg-amber-900/40 font-semibold text-amber-900 dark:text-amber-200">{SAMPLE_LABEL}: os números abaixo não são reais.</div>
       )}
       {notice}
+      <p className="text-xs text-wine-600 dark:text-slate-400">
+        Gerado em {data.geradoEm}. Lojas de teste excluídas dos números: {data.testesExcluidos}.
+        {data.pagantes.legadosForaDosNumeros > 0 && <> Planos legados fora dos números: {data.pagantes.legadosForaDosNumeros}.</>}
+      </p>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Indicadores">
-        <Indicator title="Pagantes" value={String(payers)} period="agora" help="Lojas pagantes ativas, por plano. Não inclui lojas em teste."
-          emptyText={payers === 0 ? 'Nenhuma loja paga.' : null} />
-        <Indicator title="MRR" value={formatCentsBRL(mrr)} period="agora" help="Quanto as lojas pagantes pagariam por mês. Não é o que entrou no caixa." />
-        <Indicator title="Ticket médio" value={formatIndicatorCents(ticket)} period="agora" help="Valor médio mensal por loja paga." />
-        <Indicator title="Inadimplência" value={delinquencyLabel(data.overdueTotal, payers)} period="agora" help="Percentual de lojas pagantes com prazo vencido." />
-        <Indicator title="Atrasados" value={String(data.overdueTotal)} period="agora" help="Lojas pagantes com o prazo vencido e ainda sem renovação."
-          emptyText={data.overdueTotal === 0 ? 'Nenhuma loja atrasada.' : null} />
-        <Indicator title="Suspensos" value={String(data.suspended)} period="agora" help="Lojas sem acesso agora: suspensas pelo admin ou vencidas."
-          emptyText={data.suspended === 0 ? 'Nenhuma loja suspensa.' : null} />
-        <Indicator title="Testes ativos" value={String(data.trialsActive)} period="agora" help="Lojas no período de teste que ainda têm acesso."
-          emptyText={data.trialsActive === 0 ? 'Nenhuma loja em teste agora.' : null} />
-        <Indicator title="Testes que vencem em 7 dias" value={String(data.trialsEndingIn7Days)} period="próximos 7 dias" help="Testes que acabam nos próximos 7 dias."
-          emptyText={data.trialsEndingIn7Days === 0 ? 'Nenhum teste vence nos próximos 7 dias.' : null} />
+        <Indicator title="Pagantes" value={metricText(pagantes)} period={periodo} note="Lojas pagantes agora, sem lojas em teste." />
+        <Indicator title="MRR" value={metricText(data.mrr, money)} period={periodo} note={data.mrr.nota} />
+        <Indicator title="Ticket médio" value={metricText(data.ticket, money)} period={periodo} note="Valor médio mensal por loja paga." />
+        <Indicator title="Inadimplência" value={metricText(data.atrasados.inadimplencia, formatPct)} period={periodo} note={data.atrasados.inadimplencia.nota} />
+        <Indicator title="Atrasados" value={metricText(atrasados)} period={periodo} note={`MRR em atraso: ${money(data.atrasados.mrrCentavos)}`} />
+        <Indicator title="Suspensos" value={String(data.suspensos.suspensasPeloAdmin + data.suspensos.encerradasOuVencidas)} period={periodo}
+          note={`Suspensas pelo admin: ${data.suspensos.suspensasPeloAdmin}. Encerradas ou vencidas: ${data.suspensos.encerradasOuVencidas}.`} />
+        <Indicator title="Testes ativos" value={String(data.trials.ativos)} period="agora" note={`Vencem em 7 dias: ${data.trials.vencemEm7Dias}.`} />
+        <Indicator title="Recebido" value={metricText(data.recebido.total, money)} period={periodo} note={`Origem: ${data.recebido.origem.replace(/_/g, ' ')}.`} />
+        <Indicator title="Novos pagantes" value={metricText(data.novosPagantes)} period={periodo} />
+        <Indicator title="Conversão trial → pago" value={metricText(data.conversao.lojasConvertidas)} period={periodo} note={`Taxa: ${metricText(data.conversao.taxa, formatPct)}`} />
+        <Indicator title="Churn" value={metricText(data.churn.encerradas)} period={periodo} note={`Taxa: ${metricText(data.churn.taxa, formatPct)}`} />
+        <Indicator title="Renovações em 30 dias" value={String(data.renovacoes30.quantidade)} period="próximos 30 dias" note={`MRR: ${money(data.renovacoes30.mrrCentavos)}`} />
+        <Indicator title="Previsão do próximo mês" value={money(data.previsaoProximoMes.mrrCentavos)} period={data.previsaoProximoMes.mes} note={data.previsaoProximoMes.nota} />
+        <Indicator title="No limite de vendedores" value={String(data.noLimiteDeVendedores)} period="agora" />
       </section>
 
       <section className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700">
         <h3 className="font-semibold text-wine-950 dark:text-white">Recebido por mês</h3>
-        <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Período: {period}. Recebido registrado manualmente.</p>
-        {receivedHasData ? (
+        <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Período: {periodo}. Recebido registrado manualmente.</p>
+        {recebidoTem ? (
           <div className="h-56" role="img" aria-label="Barras: recebido por mês">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={received.map(r => ({ name: r.month, valor: r.cents / 100 }))}>
+              <BarChart data={data.recebido.porMes.map(r => ({ name: r.mes, valor: r.centavos / 100 }))}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="name" />
                 <YAxis />
-                <Tooltip formatter={(v: number) => formatCentsBRL(v * 100)} />
-                <Bar dataKey="valor" fill="#7f1d1d" />
+                <Tooltip formatter={(v: number) => money(v * 100)} />
+                <Bar dataKey="valor" fill={BAR} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         ) : (
-          <p className="text-sm text-wine-600 dark:text-slate-400">Nenhum pagamento registrado neste período. Os pagamentos entram aqui quando você os registra.</p>
+          <p className="text-sm text-wine-600 dark:text-slate-400">{data.recebido.total.motivo ?? 'Nenhum pagamento registrado neste período.'}</p>
         )}
       </section>
 
       <section className="grid gap-4 lg:grid-cols-3">
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700 lg:col-span-1">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700">
           <h3 className="font-semibold text-wine-950 dark:text-white">Pagantes por plano</h3>
-          <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Período: agora. Lojas pagantes, por plano.</p>
-          {payers > 0 ? (
-            <div className="h-48" role="img" aria-label="Barras: pagantes por plano">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={DASHBOARD_PLANS.map(p => ({ name: p.label, lojas: data.paidByPlan[p.key] }))}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip />
-                  <Bar dataKey="lojas" fill="#7f1d1d" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : <p className="text-sm text-wine-600 dark:text-slate-400">Nenhuma loja paga neste plano.</p>}
+          <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Período: agora.</p>
+          <div className="h-48" role="img" aria-label="Barras: pagantes por plano">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={planos.map(p => ({ name: p.rotulo, lojas: p.quantidade }))}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="name" />
+                <YAxis allowDecimals={false} />
+                <Tooltip />
+                <Bar dataKey="lojas" fill={BAR} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <ul className="text-xs mt-2 space-y-1">
+            {planos.map(p => <li key={p.plano}>{p.rotulo}: {p.semDado ? (p.motivo ?? 'sem dado') : `${p.quantidade} loja(s)`}</li>)}
+          </ul>
         </div>
 
         <div className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700">
           <h3 className="font-semibold text-wine-950 dark:text-white">MRR por plano</h3>
-          <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Período: agora.</p>
-          {mrr > 0 ? (
-            <div className="h-48" role="img" aria-label="Barras: MRR por plano">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={DASHBOARD_PLANS.map(p => ({ name: p.label, valor: data.mrrCentsByPlan[p.key] / 100 }))}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip formatter={(v: number) => formatCentsBRL(v * 100)} />
-                  <Bar dataKey="valor" fill="#7f1d1d" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : <p className="text-sm text-wine-600 dark:text-slate-400">Sem pagantes: MRR zero.</p>}
+          <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Período: agora. Total: {money(mrrTotal)}.</p>
+          <div className="h-48" role="img" aria-label="Barras: MRR por plano">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={planos.map(p => ({ name: p.rotulo, valor: p.mrrCentavos / 100 }))}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="name" />
+                <YAxis />
+                <Tooltip formatter={(v: number) => money(v * 100)} />
+                <Bar dataKey="valor" fill={BAR} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
         <div className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700">
           <h3 className="font-semibold text-wine-950 dark:text-white">Atrasados por faixa</h3>
           <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Período: agora. Faixa = dias desde o vencimento.</p>
-          {data.overdueTotal > 0 ? (
+          {atrasados.semDado || (atrasados.value ?? 0) === 0 ? (
+            <p className="text-sm text-wine-600 dark:text-slate-400">{atrasados.motivo ?? 'Nenhuma loja atrasada.'}</p>
+          ) : (
             <div className="h-48" role="img" aria-label="Barras: atrasados por faixa">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={OVERDUE_BUCKETS.map(b => ({ name: b.label, lojas: data.overdue[b.key] }))}>
+                <BarChart data={data.atrasados.faixas.map(f => ({ name: FAIXA_LABEL[f.faixa] ?? f.faixa, lojas: f.quantidade }))}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="name" />
                   <YAxis allowDecimals={false} />
                   <Tooltip />
-                  <Bar dataKey="lojas" fill="#7f1d1d" />
+                  <Bar dataKey="lojas" fill={BAR} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          ) : <p className="text-sm text-wine-600 dark:text-slate-400">Nenhuma loja atrasada.</p>}
+          )}
         </div>
+      </section>
+
+      <section className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700">
+        <h3 className="font-semibold text-wine-950 dark:text-white">Base por situação</h3>
+        <p className="text-xs text-wine-600 dark:text-slate-400 mb-2">Total: {baseTotal} loja(s){baseOk ? '' : ' (a soma das situações não bate com o total)'}.</p>
+        <ul className="text-sm grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
+          {data.baseSituacao.itens.map(i => <li key={i.situacao}>{SITUACAO_LABEL[i.situacao] ?? i.situacao}: {i.quantidade}</li>)}
+        </ul>
       </section>
     </div>
   );
 };
+

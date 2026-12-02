@@ -1,93 +1,92 @@
 import { describe, expect, it } from 'vitest';
-import {
-  averageTicketCents, daysOverdue, delinquencyLabel, formatCentsBRL, formatIndicatorCents, hasAnyReceived,
-  indicatorEmptyText, lastMonths, overdueBucket, payersByPlan, receivedByMonth,
-} from '../lib/financeDashboard';
-import { parseFinanceDashboard, sampleDataAllowed, sampleFinanceData } from '../lib/financeDashboardModel';
+import { baseSum, formatCentsBRL, formatPct, metricText, FAIXA_LABEL, MANUAL_RECEIVED_NOTICE } from '../lib/financeDashboard';
+import { SAMPLE_RAW, parseFinanceDashboard, parseMetric, sampleDataAllowed, sampleFinanceData } from '../lib/financeDashboardModel';
+import exemplo from './fixtures/contrato-dashboard-financeiro-exemplo';
 
-describe('faixas de atraso', () => {
-  it('1 a 7, 8 a 30 e mais de 30 dias', () => {
-    expect(overdueBucket(1)).toBe('1-7');
-    expect(overdueBucket(7)).toBe('1-7');
-    expect(overdueBucket(8)).toBe('8-30');
-    expect(overdueBucket(30)).toBe('8-30');
-    expect(overdueBucket(31)).toBe('30+');
-  });
-
-  it('no dia do vencimento ou antes não conta como atraso', () => {
-    expect(overdueBucket(0)).toBeNull();
-    expect(overdueBucket(-3)).toBeNull();
-    expect(overdueBucket(Number.NaN)).toBeNull();
-  });
-
-  it('dias de atraso em dia inteiro (UTC), não por horas', () => {
-    const venc = new Date('2026-11-20T23:00:00Z');
-    expect(daysOverdue(venc, new Date('2026-11-21T01:00:00Z'))).toBe(1);
-    expect(daysOverdue(venc, new Date('2026-12-02T10:00:00Z'))).toBe(12);
-  });
-});
-
-describe('formatação e "sem dado"', () => {
-  it('formata centavos em reais com milhar', () => {
+describe('formatação', () => {
+  it('centavos em reais com milhar', () => {
     expect(formatCentsBRL(0)).toBe('R$ 0,00');
-    expect(formatCentsBRL(4990)).toBe('R$ 49,90');
+    expect(formatCentsBRL(4900)).toBe('R$ 49,00');
     expect(formatCentsBRL(123456789)).toBe('R$ 1.234.567,89');
   });
 
-  it('sem pagantes, ticket e inadimplência mostram "—", nunca zero', () => {
-    expect(averageTicketCents(0, 0)).toBeNull();
-    expect(formatIndicatorCents(averageTicketCents(0, 0))).toBe('—');
-    expect(delinquencyLabel(0, 0)).toBe('—');
+  it('percentual com uma casa decimal', () => {
+    expect(formatPct(50)).toBe('50,0%');
+    expect(formatPct(12.5)).toBe('12,5%');
   });
 
-  it('com pagantes, ticket arredonda e inadimplência tem uma casa', () => {
-    expect(averageTicketCents(10000, 3)).toBe(3333);
-    expect(delinquencyLabel(1, 8)).toBe('12,5%');
-  });
-
-  it('MRR zero é dado real, não "sem dado"', () => {
-    expect(indicatorEmptyText(0, 'Sem pagantes')).toBeNull();
-    expect(indicatorEmptyText(null, 'Sem pagantes')).toBe('Sem pagantes');
+  it('rótulos das faixas do contrato', () => {
+    expect(FAIXA_LABEL['1-7']).toBe('1 a 7 dias');
+    expect(FAIXA_LABEL['8-30']).toBe('8 a 30 dias');
+    expect(FAIXA_LABEL['mais de 30']).toBe('mais de 30 dias');
   });
 });
 
-describe('recebido por mês', () => {
-  it('soma por mês e preenche meses sem pagamento com zero', () => {
-    const months = ['2026-10', '2026-11', '2026-12'];
-    const series = receivedByMonth(
-      [
-        { paidAt: '2026-11-03T12:00:00Z', amountCents: 4990 },
-        { paidAt: '2026-11-20T08:00:00Z', amountCents: 9990 },
-        { paidAt: '2025-01-01T00:00:00Z', amountCents: 999 },
-      ],
-      months,
-    );
-    expect(series).toEqual([
-      { month: '2026-10', cents: 0 },
-      { month: '2026-11', cents: 14980 },
-      { month: '2026-12', cents: 0 },
-    ]);
-    expect(hasAnyReceived(series)).toBe(true);
+describe('indicador: número ou motivo, nunca número inventado', () => {
+  it('com número, mostra o número formatado', () => {
+    expect(metricText({ value: 4900, semDado: false, motivo: null }, formatCentsBRL)).toBe('R$ 49,00');
   });
 
-  it('sem pagamento no período, não há dado', () => {
-    expect(hasAnyReceived(receivedByMonth([], ['2026-12']))).toBe(false);
+  it('sem dado, mostra o motivo que o servidor mandou', () => {
+    expect(metricText({ value: null, semDado: true, motivo: 'Nenhuma loja atrasada.' })).toBe('Nenhuma loja atrasada.');
   });
 
-  it('últimos meses em ordem crescente, atravessando o ano', () => {
-    expect(lastMonths(new Date('2026-02-10T00:00:00Z'), 3)).toEqual(['2025-12', '2026-01', '2026-02']);
+  it('sem dado e sem motivo, mostra "—" (não zero)', () => {
+    expect(metricText({ value: null, semDado: true, motivo: null })).toBe('—');
+  });
+
+  it('zero com sem_dado false é dado real (zero), não "sem dado"', () => {
+    expect(metricText({ value: 0, semDado: false, motivo: null })).toBe('0');
+  });
+
+  it('parseMetric: resposta ausente vira sem dado com motivo técnico', () => {
+    const m = parseMetric(undefined);
+    expect(m.semDado).toBe(true);
+    expect(m.value).toBeNull();
+    expect(m.motivo).toMatch(/Sem resposta/);
+  });
+
+  it('parseMetric: sem_dado true ignora valor enviado', () => {
+    const m = parseMetric({ valor: 99, sem_dado: true, motivo: 'x' });
+    expect(m.value).toBeNull();
   });
 });
 
-describe('pagantes por plano', () => {
-  it('conta só lojas ativas em planos conhecidos (teste, suspensa e legado não entram)', () => {
-    expect(payersByPlan([
-      { planCode: 'inicio', status: 'active' },
-      { planCode: 'inicio', status: 'trial' },
-      { planCode: 'crescimento', status: 'suspended' },
-      { planCode: 'pro', status: 'active' },
-      { planCode: 'customizado', status: 'active' },
-    ])).toEqual({ inicio: 1, crescimento: 0, avancado: 0, customizado: 1 });
+describe('conversão do contrato (exemplo real da 078)', () => {
+  it('lê o exemplo inteiro sem perder planos nem faixas', () => {
+    const d = parseFinanceDashboard(exemplo, 'rpc');
+    expect(d.source).toBe('rpc');
+    expect(d.pagantes.porPlano.map(p => p.plano)).toEqual(['inicio', 'crescimento', 'avancado', 'customizado']);
+    expect(d.atrasados.faixas.map(f => f.faixa)).toEqual(['1-7', '8-30', 'mais de 30']);
+    expect(d.recebido.porMes.length).toBe(12);
+  });
+
+  it('valores do exemplo batem com o contrato', () => {
+    const d = parseFinanceDashboard(exemplo, 'rpc');
+    expect(d.pagantes.quantidade.value).toBe(1);
+    expect(d.mrr.value).toBe(4900);
+    expect(d.ticket.value).toBe(4900);
+    expect(d.recebido.total.semDado).toBe(true);
+    expect(d.recebido.total.motivo).toMatch(/Nenhum pagamento/);
+    expect(d.churn.taxa.semDado).toBe(true);
+  });
+
+  it('a soma da base por situação bate com o total (exemplo)', () => {
+    const d = parseFinanceDashboard(exemplo, 'rpc');
+    expect(baseSum(d.baseSituacao.itens)).toBe(d.baseSituacao.total);
+  });
+
+  it('o exemplo de desenvolvimento segue o mesmo formato', () => {
+    const d = sampleFinanceData();
+    expect(d.source).toBe('sample');
+    expect(baseSum(d.baseSituacao.itens)).toBe(d.baseSituacao.total);
+    expect(d.pagantes.porPlano.reduce((s, p) => s + p.quantidade, 0)).toBe(d.pagantes.quantidade.value);
+    expect(SAMPLE_RAW.mrr_centavos.valor).toBe(d.mrr.value);
+  });
+
+  it('o exemplo do desenvolvimento some a MRR por plano', () => {
+    const d = sampleFinanceData();
+    expect(d.pagantes.porPlano.reduce((s, p) => s + p.mrrCentavos, 0)).toBe(d.mrr.value);
   });
 });
 
@@ -99,33 +98,13 @@ describe('dado de exemplo nunca em produção', () => {
     expect(sampleDataAllowed({ PROD: false, flag: 'false' })).toBe(false);
   });
 
-  it('o exemplo vem marcado como exemplo na fonte', () => {
+  it('o exemplo vem marcado na fonte', () => {
     expect(sampleFinanceData().source).toBe('sample');
   });
 });
 
-describe('conversão da resposta da RPC (contrato provisório)', () => {
-  it('lê os campos e soma as faixas de atraso', () => {
-    const d = parseFinanceDashboard({
-      paid_by_plan: { inicio: 2, crescimento: 1 },
-      mrr_cents_by_plan: { inicio: 9980, crescimento: 9990 },
-      received_by_month: [{ month: '2026-11', cents: 4990 }],
-      overdue: { '1-7': 1, '8-30': 2, '30+': 0 },
-      suspended: 1,
-      trials_active: 3,
-      trials_ending_7d: 1,
-    });
-    expect(d.source).toBe('rpc');
-    expect(d.paidByPlan.inicio).toBe(2);
-    expect(d.paidByPlan.avancado).toBe(0);
-    expect(d.overdueTotal).toBe(3);
-    expect(d.receivedByMonth).toEqual([{ month: '2026-11', cents: 4990 }]);
-  });
-
-  it('campos ausentes ou inválidos viram zero, sem número inventado', () => {
-    const d = parseFinanceDashboard({ paid_by_plan: { inicio: 'x' } });
-    expect(d.paidByPlan.inicio).toBe(0);
-    expect(d.receivedByMonth).toEqual([]);
-    expect(d.overdueTotal).toBe(0);
+describe('texto fixo', () => {
+  it('o aviso de recebido manual é o texto combinado', () => {
+    expect(MANUAL_RECEIVED_NOTICE).toBe('Recebido registrado manualmente; cobrança automática não está ligada.');
   });
 });
