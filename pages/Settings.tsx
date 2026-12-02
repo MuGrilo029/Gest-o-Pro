@@ -12,6 +12,7 @@ import { formatCurrency, formatISO, getUUID } from '../lib/utils';
 import { DEFAULT_BRAND_COLOR } from '../lib/brand';
 import { PushNotificationStatus } from '../components/PushNotificationProvider';
 import { PlanChoice } from '../components/PlanChoice';
+import { ChangeOwnPassword } from '../components/ChangeOwnPassword';
 import { SellerDiscountLimitField } from '../components/SellerDiscountLimitField';
 import { storeFilePath } from '../lib/storagePath';
 
@@ -357,6 +358,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
       <div className="bg-white dark:bg-slate-800 rounded-b-xl shadow-sm border border-wine-100 dark:border-slate-700 p-6 min-h-[400px]">
 
         {/* TAB: GENERAL */}
+        {activeTab === 'GENERAL' && <ChangeOwnPassword />}
         {activeTab === 'GENERAL' && (
           <form onSubmit={handleSaveGeneral} className="max-w-2xl space-y-4 animate-fade-in">
             <h3 className="text-lg font-semibold text-wine-900 dark:text-white mb-4">Dados da Empresa</h3>

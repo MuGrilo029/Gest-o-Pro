@@ -125,6 +125,17 @@ export const planForLimits = (code: string | null | undefined): PlanDefinition |
 /** Limite de vendedores do plano da loja; null = sem limite conhecido no front (o banco decide). */
 export const sellerLimitFor = (code: string | null | undefined): number | null => planForLimits(code)?.maxSellers ?? null;
 
+/**
+ * Limite de vendedores da loja. No Personalizado o número vem da própria loja (stores.custom_seller_limit, migração 074),
+ * não de PLANS. Sem valor válido, devolve null (a tela não mostra o contador).
+ */
+export const storeSellerLimit = (code: string | null | undefined, customLimit: number | null | undefined): number | null => {
+  if (code !== CUSTOM_PLAN_CODE) return sellerLimitFor(code);
+  return Number.isInteger(customLimit) && customLimit! >= CUSTOM_SELLER_MIN && customLimit! <= CUSTOM_SELLER_MAX
+    ? customLimit!
+    : null;
+};
+
 /** Vendedores que precisam sair antes de trocar para `target` (0 = pode trocar). */
 export const sellersToRemoveFor = (target: PlanCode, currentSellers: number): number => {
   const limit = getPlan(target).maxSellers;
