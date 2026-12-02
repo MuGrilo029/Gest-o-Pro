@@ -57,6 +57,16 @@ export const parseMetric = (m: any): Metric => {
 
 const PLAN_KEYS = ['inicio', 'crescimento', 'avancado', 'customizado'];
 
+/**
+ * lojas_excluidas (contrato e 079): inteiro. Zero é valor real, não "sem dado".
+ * Ausente (undefined) = contrato antigo, "aguardando o Backend". Objeto {valor, sem_dado} também é aceito.
+ */
+export const parseLojasExcluidas = (v: unknown): Metric => {
+  if (v === undefined) return { value: null, semDado: true, motivo: EXCLUIDAS_PENDING };
+  if (typeof v === 'number' && Number.isInteger(v) && v >= 0) return { value: v, semDado: false, motivo: null };
+  return parseMetric(v);
+};
+
 /** Converte a resposta da RPC (snake_case) para o modelo da tela. */
 export const parseFinanceDashboard = (raw: any, source: 'rpc' | 'sample' = 'rpc'): FinanceDashboardData => {
   const porPlanoRaw: any[] = Array.isArray(raw?.pagantes?.por_plano) ? raw.pagantes.por_plano : [];
@@ -72,9 +82,7 @@ export const parseFinanceDashboard = (raw: any, source: 'rpc' | 'sample' = 'rpc'
     geradoEm: str(raw?.gerado_em) ?? '',
     periodo: { de: str(raw?.periodo?.de) ?? '', ate: str(raw?.periodo?.ate) ?? '' },
     testesExcluidos: num(raw?.lojas_de_teste_excluidas),
-    lojasExcluidas: raw?.lojas_excluidas === undefined
-      ? { value: null, semDado: true, motivo: EXCLUIDAS_PENDING }
-      : parseMetric(raw.lojas_excluidas),
+    lojasExcluidas: parseLojasExcluidas(raw?.lojas_excluidas),
     pagantes: { quantidade: parseMetric(raw?.pagantes?.quantidade), porPlano, legadosForaDosNumeros: num(raw?.pagantes?.planos_legados_fora_dos_numeros) },
     mrr: { ...parseMetric(raw?.mrr_centavos), nota: str(raw?.mrr_centavos?.nota) },
     ticket: parseMetric(raw?.ticket_medio_centavos),
