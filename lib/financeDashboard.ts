@@ -1,0 +1,48 @@
+/**
+ * Funções de exibição do dashboard financeiro (puras). Regras do plano: gestao-pro-analise/plano-dashboard-financeiro.md.
+ */
+import { Metric } from './financeDashboardModel';
+
+export const MANUAL_RECEIVED_NOTICE = 'Recebido registrado manualmente; cobrança automática não está ligada.';
+
+/** Centavos em reais com separador de milhar: 1234567 -> "R$ 12.345,67". */
+export const formatCentsBRL = (cents: number): string => {
+  const negative = cents < 0;
+  const abs = Math.abs(Math.round(cents));
+  const reais = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const centavos = (abs % 100).toString().padStart(2, '0');
+  return `${negative ? '-' : ''}R$ ${reais},${centavos}`;
+};
+
+/** Percentual com uma casa decimal: 50 -> "50,0%". */
+export const formatPct = (valor: number): string => `${valor.toFixed(1).replace('.', ',')}%`;
+
+/**
+ * Texto do indicador: o número formatado quando existe; senão o motivo que o servidor mandou.
+ * Sem motivo, "—". Nunca mostra zero no lugar de "sem dado".
+ */
+export const metricText = (m: Metric, fmt: (v: number) => string = String): string => {
+  if (m.semDado || m.value === null) return m.motivo ?? '—';
+  return fmt(m.value);
+};
+
+/** Rótulo da faixa de atraso, como aparece na tela. */
+export const FAIXA_LABEL: Record<string, string> = {
+  '1-7': '1 a 7 dias',
+  '8-30': '8 a 30 dias',
+  'mais de 30': 'mais de 30 dias',
+};
+
+/** Rótulo de situação da base (contrato base_por_situacao). */
+export const SITUACAO_LABEL: Record<string, string> = {
+  pagante: 'Pagantes',
+  atrasada: 'Atrasadas',
+  teste_ativo: 'Testes ativos',
+  teste_vencido: 'Testes vencidos',
+  suspensa: 'Suspensas',
+  encerrada: 'Encerradas',
+  outra: 'Outras',
+};
+
+/** Soma da base por situação, para conferir com o total do servidor. */
+export const baseSum = (itens: { quantidade: number }[]): number => itens.reduce((s, i) => s + i.quantidade, 0);

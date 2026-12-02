@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import financeiroExemplo from '../../tests/fixtures/contrato-dashboard-financeiro-exemplo';
 
 /**
  * Supabase falso, só em memória, para o E2E rodar sem banco (modo "mock").
@@ -205,6 +206,8 @@ const RPC: Record<string, RpcHandler> = {
     db.members = db.members.filter(m => !(m.storeId === a.p_store && m.userId === a.p_user));
     return { body: null };
   },
+  // Dashboard financeiro (078): contrato de exemplo, só admin de plataforma.
+  admin_financeiro_dashboard: (_a, db) => { const deny = requireAdmin(db); if (deny) return deny; return { body: financeiroExemplo }; },
   admin_list_stores: (a, db) => {
     const deny = requireAdmin(db); if (deny) return deny;
     const f = a.p_filters || {};
