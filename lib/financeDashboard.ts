@@ -5,6 +5,11 @@ import { Metric } from './financeDashboardModel';
 
 export const MANUAL_RECEIVED_NOTICE = 'Recebido registrado manualmente; cobrança automática não está ligada.';
 
+/** Textos da seção "Definições (Produto)" de gestao-pro-analise/plano-dashboard-financeiro.md. */
+export const CHURN_TEXT = 'Lojas pagantes que saíram no período, em % do total do início do período.';
+export const BASE_TEXT = 'Todas as lojas cadastradas, por situação atual.';
+export const EXCLUIDAS_TEXT = 'Lojas excluídas do sistema. Ficam fora da base e dos números.';
+
 /** Centavos em reais com separador de milhar: 1234567 -> "R$ 12.345,67". */
 export const formatCentsBRL = (cents: number): string => {
   const negative = cents < 0;

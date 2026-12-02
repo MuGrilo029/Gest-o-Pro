@@ -17,6 +17,11 @@ test.describe('dashboard financeiro (admin)', () => {
     await expect(dash.getByText(/Nenhum pagamento registrado neste período/).first()).toBeVisible();
     await expect(dash.getByText('Base por situação', { exact: false })).toBeVisible();
     await expect(dash.getByText(/Total: 2 loja\(s\)/)).toBeVisible();
+    // Definições do Produto: churn, base e o indicador Excluídas (campo da 079 ainda não existe no mock).
+    await expect(dash.getByText('Lojas pagantes que saíram no período, em % do total do início do período.')).toBeVisible();
+    await expect(dash.getByText('Todas as lojas cadastradas, por situação atual.')).toBeVisible();
+    await expect(dash.getByText('Excluídas', { exact: true })).toBeVisible();
+    await expect(dash.getByText('Aguardando o Backend (migração 079).')).toBeVisible();
     // Dado de exemplo do desenvolvimento nunca aparece com a RPC real.
     await expect(dash.getByText(/dado de exemplo/)).toHaveCount(0);
   });

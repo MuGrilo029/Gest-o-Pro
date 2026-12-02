@@ -24,6 +24,8 @@ export interface FinanceDashboardData {
   geradoEm: string;
   periodo: { de: string; ate: string };
   testesExcluidos: number;
+  /** Lojas excluídas do sistema, fora da base (campo novo da migração 079; ausente = aguardando o Backend). */
+  lojasExcluidas: Metric;
   pagantes: { quantidade: Metric; porPlano: PlanRow[]; legadosForaDosNumeros: number };
   mrr: Metric & { nota: string | null };
   ticket: Metric;
@@ -39,6 +41,9 @@ export interface FinanceDashboardData {
   noLimiteDeVendedores: number;
   baseSituacao: { total: number; itens: { situacao: string; quantidade: number }[] };
 }
+
+/** Motivo enquanto o Backend não manda o campo novo (079). */
+export const EXCLUIDAS_PENDING = 'Aguardando o Backend (migração 079).';
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
@@ -67,6 +72,9 @@ export const parseFinanceDashboard = (raw: any, source: 'rpc' | 'sample' = 'rpc'
     geradoEm: str(raw?.gerado_em) ?? '',
     periodo: { de: str(raw?.periodo?.de) ?? '', ate: str(raw?.periodo?.ate) ?? '' },
     testesExcluidos: num(raw?.lojas_de_teste_excluidas),
+    lojasExcluidas: raw?.lojas_excluidas === undefined
+      ? { value: null, semDado: true, motivo: EXCLUIDAS_PENDING }
+      : parseMetric(raw.lojas_excluidas),
     pagantes: { quantidade: parseMetric(raw?.pagantes?.quantidade), porPlano, legadosForaDosNumeros: num(raw?.pagantes?.planos_legados_fora_dos_numeros) },
     mrr: { ...parseMetric(raw?.mrr_centavos), nota: str(raw?.mrr_centavos?.nota) },
     ticket: parseMetric(raw?.ticket_medio_centavos),
