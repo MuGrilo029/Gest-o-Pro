@@ -7,7 +7,7 @@ import {
   PLANS, PlanCode, formatPlanPrice, getPlan, planSellersLabel,
 } from '../../lib/plans';
 import {
-  CUSTOM_MODULE_OPTIONS, formatReais, optionalModuleKeys, parseReaisToCents,
+  CUSTOM_MODULE_OPTIONS, customLimitFromInput, formatReais, optionalModuleKeys, parseReaisToCents,
   validateCustomPlan, withParents, withoutDependents,
 } from '../../lib/customPlan';
 import { fetchStoreModules } from '../../lib/adminApi';
@@ -41,7 +41,8 @@ export const PlanChangePanel: React.FC<{
   const [busy, setBusy] = useState(false);
   // Formulário do Personalizado. Os valores atuais da loja não são lidos aqui: confira antes de salvar.
   const [customModules, setCustomModules] = useState<string[]>([]);
-  const [customLimit, setCustomLimit] = useState<string>(String(CUSTOM_SELLER_MIN));
+  // Começa vazio: o formulário não lê o limite atual da loja, então não pré-seleciona um número (salvar sem escolher derrubaria a loja).
+  const [customLimit, setCustomLimit] = useState<string>('');
   const [customValue, setCustomValue] = useState<string>('');
   // Módulos que a loja já tem no Personalizado (overrides concedidos). Usados para carregar o formulário e avisar o que sai.
   const [previousModules, setPreviousModules] = useState<string[]>([]);
@@ -76,7 +77,7 @@ export const PlanChangePanel: React.FC<{
 
   const isCustomTarget = target === CUSTOM_PLAN_CODE;
   const standard = target === CUSTOM_PLAN_CODE ? null : getPlan(target);
-  const customLimitNum = Number(customLimit);
+  const customLimitNum = customLimitFromInput(customLimit);
   const customCents = parseReaisToCents(customValue);
   const customProblem = validateCustomPlan({
     monthlyCents: customCents,
@@ -109,7 +110,8 @@ export const PlanChangePanel: React.FC<{
 
   const apply = async () => {
     if (target === CUSTOM_PLAN_CODE) {
-      const cents = customCents ?? 0;
+      if (customLimitNum === null || customCents === null) return; // o botão já está desabilitado; guarda extra
+      const cents = customCents;
       const modules = optionalModuleKeys(customModules);
       const removed = previousModules.filter(k => !modules.includes(k));
       const removedText = removed.length
@@ -203,12 +205,18 @@ export const PlanChangePanel: React.FC<{
           </label>
           <p id="custom-value-help" className="text-xs text-wine-500 dark:text-slate-400">Zero é aceito. Cobrança fora do Asaas (contrato manual).</p>
           <label className="block">Limite de vendedores *
-            <select value={customLimit} onChange={e => setCustomLimit(e.target.value)} className="mt-1 w-full rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-900">
+            <select value={customLimit} onChange={e => setCustomLimit(e.target.value)} aria-describedby="custom-limit-help" className="mt-1 w-full rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-900">
+              <option value="" disabled>Escolha o limite</option>
               {Array.from({ length: CUSTOM_SELLER_MAX - CUSTOM_SELLER_MIN + 1 }, (_, i) => CUSTOM_SELLER_MIN + i).map(n => (
                 <option key={n} value={n}>{n} vendedor{n > 1 ? 'es' : ''}</option>
               ))}
             </select>
           </label>
+          <p id="custom-limit-help" className={`text-xs ${customLimitNum === null ? 'text-amber-800 dark:text-amber-200 font-semibold' : 'text-wine-500 dark:text-slate-400'}`}>
+            {customLimitNum === null
+              ? 'Escolha o limite de vendedores para salvar. A tela não mostra o limite atual da loja.'
+              : `Limite de ${customLimitNum} vendedor(es) para esta loja.`}
+          </p>
           <fieldset className="space-y-1">
             <legend className="font-medium">Módulos</legend>
             {CUSTOM_MODULE_OPTIONS.map(o => o.core ? (
