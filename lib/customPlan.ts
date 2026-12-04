@@ -115,6 +115,16 @@ export const customLimitFromInput = (text: string): number | null => {
 export const customPlanTrialNotice = (isTrial: boolean): string | null =>
   isTrial ? 'Loja em teste não pode ter o plano Personalizado. Escolha um plano pago primeiro.' : null;
 
+/**
+ * Chaves enviadas ao servidor: os opcionais, mais o Financeiro (essencial) quando alguma dependência o exige
+ * (ex.: Boletos exige Financeiro; o servidor confere a dependência na lista recebida).
+ */
+export const serverModuleKeys = (keys: string[]): string[] => {
+  const opt = optionalModuleKeys(keys);
+  const needsFinancial = opt.some(k => (CUSTOM_PARENTS[k as CustomModuleKey] ?? []).includes('financial'));
+  return needsFinancial && !opt.includes('financial') ? [...opt, 'financial'] : opt;
+};
+
 /** Só as chaves que o servidor recebe (sem os core). */
 export const optionalModuleKeys = (keys: string[]): string[] => {
   const core = new Set(CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key as string));

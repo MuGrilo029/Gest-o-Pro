@@ -43,13 +43,12 @@ test.describe('plano Personalizado (admin)', () => {
     await form.getByLabel(/valor mensal/i).fill('199,90');
     await form.getByLabel(/limite de vendedores/i).selectOption('3');
     await form.getByLabel('Boletos', { exact: true }).check();
-    await expect(form.getByLabel('Financeiro', { exact: true })).toBeChecked();
+    await expect(form.getByLabel('Financeiro (essencial)', { exact: true })).toBeChecked();
 
-    // Desmarcar o pai desmarca o filho.
-    await form.getByLabel('Financeiro', { exact: true }).uncheck();
-    await expect(form.getByLabel('Boletos', { exact: true })).not.toBeChecked();
-    await form.getByLabel('Financeiro', { exact: true }).check();
-    await form.getByLabel('Boletos', { exact: true }).check();
+    // Financeiro é essencial: marcado e travado (não dá para desmarcar).
+    await expect(form.getByLabel('Financeiro (essencial)', { exact: true })).toBeChecked();
+    await expect(form.getByLabel('Financeiro (essencial)', { exact: true })).toBeDisabled();
+    await expect(form.getByLabel('Boletos', { exact: true })).toBeChecked();
 
     await expect(save).toBeEnabled();
     await save.click();

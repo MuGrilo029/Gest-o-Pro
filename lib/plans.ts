@@ -41,11 +41,9 @@ export interface PlanDefinition {
   modules: PlanModuleKey[];
 }
 
-/** Core fixo em todos os planos (decisão 14): não desliga por plano nem por override. */
-export const CORE_MODULES: PlanModuleKey[] = ['dashboard', 'sales', 'inventory', 'customers', 'settings'];
+/** Core fixo em todos os planos (decisão 14): não desliga por plano nem por override. Financeiro é essencial (pedido do dono). */
+export const CORE_MODULES: PlanModuleKey[] = ['dashboard', 'sales', 'inventory', 'customers', 'settings', 'financial'];
 const BASE_MODULES: PlanModuleKey[] = CORE_MODULES;
-/** Financeiro está em todos os planos (decisão de 27/11, migração 065); não é core: o override pode desligar. */
-const START_EXTRA: PlanModuleKey[] = ['financial'];
 /** Boletos, Fornecedores e Encomendas entram a partir do Crescimento. Relatórios, Produção e Orçamentos ficam no Avançado. */
 const GROWTH_EXTRA: PlanModuleKey[] = ['boletos', 'suppliers', 'orders'];
 const ADVANCED_EXTRA: PlanModuleKey[] = ['deliveries', 'push_notifications', 'custom_production', 'brand', 'reports', 'production', 'quotes'];
@@ -66,7 +64,7 @@ export const PLANS: PlanDefinition[] = [
       'Financeiro (contas a pagar e a receber)',
       'Configurações',
     ],
-    modules: [...BASE_MODULES, ...START_EXTRA],
+    modules: [...BASE_MODULES],
   },
   {
     code: 'crescimento',
@@ -81,7 +79,7 @@ export const PLANS: PlanDefinition[] = [
       'Encomendas',
       'Boletos',
     ],
-    modules: [...BASE_MODULES, ...START_EXTRA, ...GROWTH_EXTRA],
+    modules: [...BASE_MODULES, ...GROWTH_EXTRA],
   },
   {
     code: 'avancado',
@@ -98,7 +96,7 @@ export const PLANS: PlanDefinition[] = [
       'Cor da marca',
       'Sob medida (seção separada dentro de Produção)',
     ],
-    modules: [...BASE_MODULES, ...START_EXTRA, ...GROWTH_EXTRA, ...ADVANCED_EXTRA],
+    modules: [...BASE_MODULES, ...GROWTH_EXTRA, ...ADVANCED_EXTRA],
   },
 ];
 

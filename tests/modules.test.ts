@@ -57,9 +57,10 @@ describe('resolveModuleStates', () => {
     expect(resolveModuleStates({ custom_production: true, production: false }).production).toBe(false);
   });
 
-  it('desligar financeiro derruba boletos (dependência)', () => {
+  it('Financeiro é essencial: pedido de desligar é ignorado, então Boletos continua ligado', () => {
     const s = resolveModuleStates({ financial: false, boletos: true });
-    expect(s.boletos).toBe(false);
+    expect(s.financial).toBe(true);
+    expect(s.boletos).toBe(true);
   });
 
   it('religar o módulo base não religa sozinho o dependente desligado', () => {

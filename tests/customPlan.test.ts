@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CUSTOM_MODULE_OPTIONS, formatCentsInput, formatReais, optionalModuleKeys, parseReaisToCents,
+  CUSTOM_MODULE_OPTIONS, formatCentsInput, formatReais, optionalModuleKeys, parseReaisToCents, serverModuleKeys,
   validateCustomPlan, withParents, withoutDependents,
 } from '../lib/customPlan';
 import { CUSTOM_PLAN_CODE, CUSTOM_SELLER_MAX, CUSTOM_SELLER_MIN, PLANS, isPlanCode } from '../lib/plans';
@@ -24,7 +24,7 @@ describe('módulos do Personalizado', () => {
     expect(keys).toContain('brand');
     expect(keys).toContain('boletos');
     const core = CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key).sort();
-    expect(core).toEqual(['customers', 'dashboard', 'inventory', 'sales', 'settings']);
+    expect(core).toEqual(['customers', 'dashboard', 'financial', 'inventory', 'sales', 'settings']);
   });
 
   it('marcar Boletos marca Financeiro; marcar Produção sob medida marca Produção', () => {
@@ -40,8 +40,13 @@ describe('módulos do Personalizado', () => {
       .toEqual(['boletos', 'financial']);
   });
 
+  it('serverModuleKeys manda Financeiro quando Boletos (dependente) está marcado', () => {
+    expect(serverModuleKeys(['boletos', 'financial', 'sales']).sort()).toEqual(['boletos', 'financial']);
+    expect(serverModuleKeys(['brand']).sort()).toEqual(['brand']);
+  });
+
   it('optionalModuleKeys devolve só os não essenciais', () => {
-    expect(optionalModuleKeys(['sales', 'financial', 'brand', 'dashboard']).sort()).toEqual(['brand', 'financial']);
+    expect(optionalModuleKeys(['sales', 'financial', 'brand', 'dashboard']).sort()).toEqual(['brand']);
   });
 });
 

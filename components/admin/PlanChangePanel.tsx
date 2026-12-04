@@ -7,7 +7,7 @@ import {
   PLANS, PlanCode, formatPlanPrice, getPlan, planSellersLabel,
 } from '../../lib/plans';
 import {
-  CUSTOM_MODULE_OPTIONS, customLimitFromInput, customPlanTrialNotice, formatReais, optionalModuleKeys, parseReaisToCents,
+  CUSTOM_MODULE_OPTIONS, customLimitFromInput, customPlanTrialNotice, formatReais, optionalModuleKeys, parseReaisToCents, serverModuleKeys,
   validateCustomPlan, withParents, withoutDependents,
 } from '../../lib/customPlan';
 import { fetchStoreModules } from '../../lib/adminApi';
@@ -83,7 +83,8 @@ export const PlanChangePanel: React.FC<{
   const customProblem = validateCustomPlan({
     monthlyCents: customCents,
     sellerLimit: customLimitNum,
-    modules: optionalModuleKeys(customModules),
+    // Os essenciais (ex.: Financeiro) contam para a dependência, mesmo sem ir ao servidor.
+    modules: withParents([...customModules, ...CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key as string)]),
   });
 
   const sellers = (members || []).filter(m => m.role === 'SELLER');
@@ -113,7 +114,7 @@ export const PlanChangePanel: React.FC<{
     if (target === CUSTOM_PLAN_CODE) {
       if (customLimitNum === null || customCents === null) return; // o botão já está desabilitado; guarda extra
       const cents = customCents;
-      const modules = optionalModuleKeys(customModules);
+      const modules = serverModuleKeys(customModules);
       const removed = previousModules.filter(k => !modules.includes(k));
       const removedText = removed.length
         ? ` Saem: ${removed.map(k => CUSTOM_MODULE_OPTIONS.find(o => o.key === k)?.name ?? k).join(', ')}.`

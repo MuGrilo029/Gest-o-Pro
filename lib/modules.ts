@@ -81,6 +81,7 @@ export const MODULES: ModuleDefinition[] = [
     name: 'Financeiro',
     description: 'Contas a pagar e a receber. As vendas geram lançamentos automaticamente.',
     category: 'financeiro',
+    core: true,
     defaultEnabled: true,
     views: [
       { view: 'PAYABLES', label: 'Contas a Pagar', inMenu: true },
