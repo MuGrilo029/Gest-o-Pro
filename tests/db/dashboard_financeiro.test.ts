@@ -62,7 +62,7 @@ describe('dashboard financeiro (078)', () => {
     await t.sql(`INSERT INTO subscription_payments (store_id, amount, period_days, paid_at) VALUES ($1, 500, 30, now())`, [stores.J]);
 
     stores.K = await t.createStore('K', await own('k'), { plan: 'crescimento' });
-    await t.as(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [stores.K, 150000, 2, ['financial']]);
+    await t.as(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [stores.K, 150000, 2, ['boletos']]);
     await t.sql(`UPDATE stores SET valid_until = ${days(400)} WHERE id = $1`, [stores.K]);
 
     stores.L = await t.createStore('L', await own('l'));
