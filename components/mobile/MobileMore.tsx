@@ -23,7 +23,7 @@ const MobileProduction = lazyPage(() => import('./MobileProduction'), 'MobilePro
 const MobileQuotes = lazyPage(() => import('./MobileQuotes'), 'MobileQuotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
-const SettingsPage = lazyPage(() => import('../../pages/Settings'), 'Settings');
+const MobileSettings = lazyPage(() => import('./MobileSettings'), 'MobileSettings');
 const Suppliers = lazyPage(() => import('../../pages/Suppliers'), 'Suppliers');
 const Orders = lazyPage(() => import('../../pages/Orders'), 'Orders');
 const Production = lazyPage(() => import('../../pages/Production'), 'Production');
@@ -59,7 +59,7 @@ const renderPage = (view: AppView) => {
     case 'PAYABLES': return <MobileFinancial type="PAYABLES" />;
     case 'RECEIVABLES': return <MobileFinancial type="RECEIVABLES" />;
     case 'BOLETOS': return <MobileBoletos />;
-    case 'SETTINGS': return <SettingsPage />;
+    case 'SETTINGS': return <MobileSettings />;
     case 'SUPPLIERS': return <MobileSuppliers />;
     case 'ORDERS': return <MobileOrders />;
     case 'PRODUCTION': return <MobileProduction />;
