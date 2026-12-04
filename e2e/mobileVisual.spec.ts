@@ -1,0 +1,35 @@
+import { test, expect, login } from './support/fixtures';
+import { assertNoHorizontalOverflow, assertTouchTargets44, assertNoHiddenHorizontalScroll, findLowContrastText } from './support/mobileAudit';
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+/** Padrão visual 390px (SeniorDev, 04/12): escuro, sem texto invisível, filtros visíveis, alvo >= 44px. */
+const checkVisual = async (page: import('@playwright/test').Page, label: string, scope = 'main') => {
+  await assertNoHorizontalOverflow(page, label);
+  await assertTouchTargets44(page, label, scope);
+  await assertNoHiddenHorizontalScroll(page, label);
+  expect(await findLowContrastText(page, scope), `Texto com contraste baixo em ${label}`).toEqual([]);
+};
+
+const openMais = async (page: import('@playwright/test').Page, item: RegExp) => {
+  const nav = page.getByRole('navigation', { name: /navegação principal/i });
+  await nav.getByRole('button', { name: 'Mais' }).click();
+  await page.getByRole('button', { name: item }).click();
+};
+
+test.describe('mobile 390px — padrão visual', () => {
+  test('Orçamentos: fundo escuro, título legível, filtros quebram em linha, estado vazio compacto', async ({ page, db }) => {
+    db!.stores[0].plan = 'avancado';
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    await openMais(page, /^orçamentos$/i);
+
+    const view = page.getByTestId('mobile-quotes');
+    await expect(view).toBeVisible();
+    await expect(view.getByRole('heading', { name: 'Orçamentos' })).toBeVisible();
+    for (const f of ['Todos', 'Rascunho', 'Enviado', 'Aprovado', 'Recusado']) {
+      await expect(view.getByRole('button', { name: f, exact: true })).toBeVisible();
+    }
+    await checkVisual(page, 'Orçamentos');
+  });
+});

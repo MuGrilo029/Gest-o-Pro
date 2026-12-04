@@ -126,7 +126,7 @@ export const MobileQuotes: React.FC = () => {
         />
       </label>
 
-      <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filtrar por situação">
+      <div className="flex flex-wrap gap-2 pb-1" role="group" aria-label="Filtrar por situação">
         {filters.map(f => (
           <button
             key={f.value}
@@ -141,7 +141,7 @@ export const MobileQuotes: React.FC = () => {
       </div>
 
       {list.length === 0 && (
-        <p className="text-sm text-slate-400 text-center py-8">Nenhum orçamento nesta situação.</p>
+        <p className="text-sm text-slate-400 text-center py-3">Nenhum orçamento nesta situação.</p>
       )}
 
       <ul className="space-y-2">

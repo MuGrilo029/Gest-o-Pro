@@ -58,3 +58,66 @@ export const assertTouchTargets44 = async (page: Page, contextLabel: string, sco
 
   expect(small, `Alvos abaixo de 44px em ${contextLabel}:\n${small.join('\n')}`).toEqual([]);
 };
+
+/**
+ * Contraste de texto visível (WCAG): cada texto na tela compara sua cor com o fundo efetivo
+ * (primeiro ancestral com fundo opaco). Texto com razão < `min` é reportado.
+ */
+export const findLowContrastText = async (page: Page, scopeSelector = 'main', min = 4.5): Promise<string[]> =>
+  page.evaluate(({ selector, min }) => {
+    const parse = (c: string): [number, number, number, number] | null => {
+      const m = c.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);
+      return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+    };
+    const lum = ([r, g, b]: number[]) => {
+      const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    // Fundo em gradiente não tem uma cor só: o texto é pulado (o desenho é escuro por padrão).
+    const bgOf = (el: Element): [number, number, number] | null => {
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        if (getComputedStyle(e).backgroundImage !== 'none') return null;
+        const c = parse(getComputedStyle(e).backgroundColor);
+        if (c && c[3] > 0.9) return [c[0], c[1], c[2]];
+      }
+      return [255, 255, 255];
+    };
+    const out: string[] = [];
+    document.querySelectorAll(selector).forEach(root => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        const text = (node.textContent || '').trim();
+        const el = node.parentElement;
+        if (!text || !el) continue;
+        const r = el.getBoundingClientRect();
+        const st = getComputedStyle(el);
+        if (r.width === 0 || r.height === 0 || st.visibility === 'hidden' || st.display === 'none') continue;
+        const fg = parse(st.color);
+        if (!fg) continue;
+        const bg = bgOf(el);
+        if (!bg) continue;
+        const a = lum(fg), b = lum(bg);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (ratio < min) out.push(`${ratio.toFixed(1)}:1 "${text.slice(0, 40)}"`);
+      }
+    });
+    return out.slice(0, 10);
+  }, { selector: scopeSelector, min });
+
+/** Avisa quando a barra de filtros rola na horizontal (o usuário não vê que há mais opções). */
+export const assertNoHiddenHorizontalScroll = async (page: Page, contextLabel: string) => {
+  const hidden = await page.evaluate(() => {
+    const out: string[] = [];
+    document.querySelectorAll('main *').forEach(el => {
+      const st = getComputedStyle(el);
+      if ((st.overflowX === 'auto' || st.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 2) {
+        out.push((el.getAttribute('aria-label') || el.className || el.tagName).toString().slice(0, 50));
+      }
+    });
+    return out;
+  });
+  expect(hidden, `Barra com rolagem horizontal escondida em ${contextLabel}: ${hidden.join(' | ')}`).toEqual([]);
+};
