@@ -14,6 +14,7 @@ const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name:
   React.lazy(() => loader().then(m => ({ default: m[name] as React.ComponentType<any> })));
 
 const MobileCustomers = lazyPage(() => import('./MobileCustomers'), 'MobileCustomers');
+const MobileFinancial = lazyPage(() => import('./MobileFinancial'), 'MobileFinancial');
 const Quotes = lazyPage(() => import('../../pages/Quotes'), 'Quotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
@@ -50,8 +51,8 @@ const renderPage = (view: AppView) => {
     case 'CUSTOMERS': return <MobileCustomers />;
     case 'QUOTES': return <Quotes />;
     case 'DELIVERIES': return <Deliveries />;
-    case 'PAYABLES': return <Financial type="PAYABLES" />;
-    case 'RECEIVABLES': return <Financial type="RECEIVABLES" />;
+    case 'PAYABLES': return <MobileFinancial type="PAYABLES" />;
+    case 'RECEIVABLES': return <MobileFinancial type="RECEIVABLES" />;
     case 'BOLETOS': return <Financial type="BOLETOS" />;
     case 'SETTINGS': return <SettingsPage />;
     case 'SUPPLIERS': return <Suppliers />;
