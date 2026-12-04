@@ -21,8 +21,14 @@ const openPdv = async (page: Page) => {
   await page.getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
 };
 
+/** Carrinho → "Continuar": só leva à tela de dados, entrega e pagamento. */
+const irParaPreenchimento = async (page: Page) => {
+  await page.getByRole('button', { name: /^continuar$/i }).click();
+};
+
+/** Tela de preenchimento → "Revisar Pedido" → confirmação. */
 const finish = async (page: Page) => {
-  await page.getByRole('button', { name: /finalizar venda/i }).click();
+  await page.getByRole('button', { name: /revisar pedido/i }).click();
   const confirm = page.getByRole('button', { name: /confirmar lançamento|confirmar venda|finalizar/i }).last();
   if (await confirm.isVisible().catch(() => false)) await confirm.click();
 };
@@ -37,7 +43,8 @@ test.describe('desconto do vendedor (D4)', () => {
     const mock = mustMock(db);
     await asSeller(page);
     await openPdv(page);
-    await page.getByLabel('Desconto (R$)').fill('150');
+    await irParaPreenchimento(page);
+    await page.getByLabel('Desconto', { exact: true }).fill('150');
     await expect(page.getByTestId('discount-limit')).toHaveCount(0);
     await finish(page);
     await expect.poll(() => mock.table('sales').length).toBe(1);
@@ -48,10 +55,10 @@ test.describe('desconto do vendedor (D4)', () => {
     const mock = mustMock(db);
     await asSeller(page);
     await openPdv(page);
-    await page.getByLabel('Desconto (R$)').fill('150.01');
+    await irParaPreenchimento(page);
+    await page.getByLabel('Desconto', { exact: true }).fill('150.01');
     await expect(page.getByTestId('discount-limit')).toContainText('R$ 150,00');
-    await expect(page.getByRole('button', { name: /finalizar venda/i })).toBeDisabled();
-    await expect(page.getByRole('button', { name: /^continuar$/i })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /revisar pedido/i })).toBeDisabled();
     expect(mock.calls.some(c => c.name === 'create_sale')).toBe(false);
   });
 
@@ -60,7 +67,8 @@ test.describe('desconto do vendedor (D4)', () => {
     mock.members.find(m => m.email === 'vendedor1@e2e.test')!.role = 'MANAGER';
     await asSeller(page);
     await openPdv(page);
-    await page.getByLabel('Desconto (R$)').fill('600');
+    await irParaPreenchimento(page);
+    await page.getByLabel('Desconto', { exact: true }).fill('600');
     await expect(page.getByTestId('discount-limit')).toHaveCount(0);
     await finish(page);
     await expect.poll(() => mock.table('sales').length).toBe(1);
@@ -94,9 +102,10 @@ test.describe('limite configurado pelo dono (064)', () => {
     await expect(page.getByRole('button', { name: /^entrar no sistema$/i })).toBeVisible();
     await asSeller(page);
     await openPdv(page);
-    await page.getByLabel('Desconto (R$)').fill('301');
+    await irParaPreenchimento(page);
+    await page.getByLabel('Desconto', { exact: true }).fill('301');
     await expect(page.getByTestId('discount-limit')).toContainText('R$ 300,00');
-    await page.getByLabel('Desconto (R$)').fill('300');
+    await page.getByLabel('Desconto', { exact: true }).fill('300');
     await finish(page);
     await expect.poll(() => mock.table('sales').length).toBe(1);
   });
@@ -114,7 +123,8 @@ test.describe('limite configurado pelo dono (064)', () => {
     const mock = mustMock(db);
     await asSeller(page);
     await openPdv(page);
-    await page.getByLabel('Desconto (R$)').fill('100');
+    await irParaPreenchimento(page);
+    await page.getByLabel('Desconto', { exact: true }).fill('100');
     mock.stores[0].maxDiscount = 5; // dono reduziu o limite; a tela ainda tem 10
     await finish(page);
     await expect(page.getByText(/máximo 75\.00/).first()).toBeVisible();

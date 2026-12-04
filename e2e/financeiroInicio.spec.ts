@@ -46,7 +46,10 @@ test.describe('Início com Financeiro e sem Boletos', () => {
     setup(mustMock(db), 'inicio');
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Vendas / PDV');
-    const select = page.getByLabel('Pagamento', { exact: true });
+    await page.getByPlaceholder('Buscar produtos...').fill('Sofá E2E');
+    await page.getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
+    await page.getByRole('button', { name: /^continuar$/i }).click();
+    const select = page.getByLabel('Método de Pagamento', { exact: true });
     await expect(select).toBeVisible();
     await expect(select.locator('option', { hasText: 'Boleto' })).toHaveCount(0);
     await expect(select.locator('option', { hasText: 'PIX' })).toHaveCount(1);
@@ -56,7 +59,10 @@ test.describe('Início com Financeiro e sem Boletos', () => {
     setup(mustMock(db), 'crescimento');
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Vendas / PDV');
-    await expect(page.getByLabel('Pagamento', { exact: true }).locator('option', { hasText: 'Boleto' })).toHaveCount(1);
+    await page.getByPlaceholder('Buscar produtos...').fill('Sofá E2E');
+    await page.getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
+    await page.getByRole('button', { name: /^continuar$/i }).click();
+    await expect(page.getByLabel('Método de Pagamento', { exact: true }).locator('option', { hasText: 'Boleto' })).toHaveCount(1);
     await goTo(page, 'Contas a Pagar');
     await expect(page.getByRole('main').getByRole('button', { name: /relatórios/i })).toHaveCount(0);
     await expect(page.getByText('Conta com boleto E2E')).toHaveCount(0);
