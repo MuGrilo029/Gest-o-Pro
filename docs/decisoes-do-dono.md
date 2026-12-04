@@ -85,6 +85,7 @@ Autorização do dono (27/11, via Tonny Stark): avançar sem pedir permissão a 
 | 72 | Anexos e fotos de produção pelo celular: não para o vendedor; só dono e gerente. Dono, 04/12 via Tonny (ponto 6 da 70). | No mobile, anexos e fotos de produção só para dono e gerente. | F, B | a fazer |
 | 73 | Módulos de plano pago somem do menu nos planos que não os têm. Dono, 04/12 via Tonny (ponto 7 da 70). | Menu (desktop e mobile) não mostra módulos que o plano da loja não tem. | F | a fazer |
 | 74 | Papel entregador (complementa a 71): entregador não lê a linha da loja (fica recusado; a tela de entrega funciona sem esse dado). Quem cria entregador: dono e gerente, pela tela de equipe. Cancelar entrega (CANCELED): só dono e gerente, como a 69. Dono, 04/12 via Tonny. | Migração 083 (df46057): stores_read continua recusada ao entregador. Edge manage-users aceita o papel ENTREGADOR, criado por dono e gerente. Cancelar entrega só dono e gerente. | B, F | em andamento |
+| 75 | Dono e gerente podem redefinir a senha de entregador (o set_password passa a aceitar entregador, além de vendedor). Dono, 04/12 via Tonny (ponto em aberto da 74). | Backend: set_password aceita entregador; teste. | B | em andamento |
 | — | Dados de demonstração: **sem resposta**. | Nada criado. | Dono | bloqueado pelo dono |
 
 ## Itens "o time resolve sozinho"
