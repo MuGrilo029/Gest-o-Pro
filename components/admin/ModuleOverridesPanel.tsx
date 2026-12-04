@@ -79,7 +79,7 @@ export const ModuleOverridesPanel: React.FC<{ storeId: string }> = ({ storeId })
               data-testid={`module-toggle-${m.key}`}
               disabled={locked || busyKey === m.key}
               onClick={() => act(m, !on)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${on ? 'bg-wine-900' : 'bg-wine-200 dark:bg-slate-600'}`}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${on ? 'bg-[#6366F1]' : 'bg-wine-200 dark:bg-slate-600'}`}
             >
               <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : 'translate-x-0.5'}`} aria-hidden="true" />
             </button>

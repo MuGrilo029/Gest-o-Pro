@@ -293,7 +293,15 @@ const AppContent: React.FC = () => {
   const NavItem: React.FC<{ view: AppView, icon: React.ReactNode, label: string }> = ({ view, icon, label }) => (
     <button
       onClick={() => handleNavigate(view)}
-      className={`w-full flex items-center ${isSidebarOpen ? 'gap-2 sm:gap-3 px-3 sm:px-4' : 'justify-center px-0'} py-2 sm:py-3 rounded-lg transition-colors text-sm sm:text-base ${currentView === view ? 'bg-wine-800 text-white shadow-lg' : 'text-wine-100 hover:bg-wine-800/50'}`}
+      className={`w-full flex items-center ${isSidebarOpen ? 'gap-2 sm:gap-3 px-3 sm:px-4' : 'justify-center px-0'} py-2 sm:py-3 rounded-lg transition-colors text-sm sm:text-base ${
+        isSuperAdminMode
+          ? currentView === view
+            ? 'bg-[#6366F1]/15 text-white border-l-2 border-[#6366F1] shadow-[0_0_20px_rgba(99,102,241,0.18)]'
+            : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+          : currentView === view
+            ? 'bg-wine-800 text-white shadow-lg'
+            : 'text-wine-100 hover:bg-wine-800/50'
+      }`}
       title={!isSidebarOpen ? label : undefined}
     >
       <div className="shrink-0 w-5 h-5 sm:w-6 sm:h-6">{icon}</div>
@@ -304,7 +312,9 @@ const AppContent: React.FC = () => {
   const NavCategoryBtn = ({ title, isOpen, onClick }: { title: string, isOpen: boolean, onClick: () => void }) => (
     <button
       onClick={onClick}
-      className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3 sm:px-4' : 'justify-center'} py-2 text-xs font-semibold text-wine-300 uppercase tracking-wider hover:text-white transition-colors focus:outline-none mb-1 mt-3 sm:mt-4 first:mt-2`}
+      className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3 sm:px-4' : 'justify-center'} py-2 text-xs font-semibold uppercase tracking-wider transition-colors focus:outline-none mb-1 mt-3 sm:mt-4 first:mt-2 ${
+        isSuperAdminMode ? 'text-[#64748B] hover:text-slate-200' : 'text-wine-300 hover:text-white'
+      }`}
       title={!isSidebarOpen ? title : undefined}
     >
       {isSidebarOpen ? (
@@ -313,7 +323,7 @@ const AppContent: React.FC = () => {
           {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </>
       ) : (
-        <div className="w-3 h-px bg-wine-700 rounded-full" />
+        <div className={`w-3 h-px rounded-full ${isSuperAdminMode ? 'bg-white/15' : 'bg-wine-700'}`} />
       )}
     </button>
   );
@@ -348,15 +358,23 @@ const AppContent: React.FC = () => {
       <DialogHost />
       {/* Sidebar */}
       <aside
-        className={`${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full md:translate-x-0 w-64 md:w-20'} fixed md:relative z-30 h-full bg-wine-900 text-white transition-all duration-300 ease-in-out flex flex-col shadow-xl print:hidden overflow-hidden`}
+        className={`${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full md:translate-x-0 w-64 md:w-20'} fixed md:relative z-30 h-full ${isSuperAdminMode ? 'bg-[#0D111C] border-r border-white/[0.06] text-slate-100' : 'bg-wine-900 text-white'} transition-all duration-300 ease-in-out flex flex-col shadow-xl print:hidden overflow-hidden`}
       >
         <button
           onClick={() => navigateTo('DASHBOARD')}
-          className={`p-4 sm:p-6 border-b border-wine-800 flex items-center ${isSidebarOpen ? 'gap-3 justify-start' : 'justify-center'} hover:bg-wine-800 transition-colors text-left w-full focus:outline-none flex-shrink-0`}
+          className={`p-4 sm:p-6 border-b flex items-center ${isSidebarOpen ? 'gap-3 justify-start' : 'justify-center'} transition-colors text-left w-full focus:outline-none flex-shrink-0 ${
+            isSuperAdminMode ? 'border-white/[0.06] hover:bg-white/[0.04]' : 'border-wine-800 hover:bg-wine-800'
+          }`}
         >
-          <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8 text-white shrink-0" />
+          {isSuperAdminMode ? (
+            <div className="w-8 h-8 rounded-lg bg-[#6366F1] text-white flex items-center justify-center font-bold text-base shrink-0 shadow-[0_0_16px_rgba(99,102,241,0.4)]">
+              G
+            </div>
+          ) : (
+            <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8 text-white shrink-0" />
+          )}
           {isSidebarOpen && (
-            <span className="text-base sm:text-xl font-bold tracking-tight truncate" title={isSuperAdminMode ? 'Gestão Pro Admin' : companySettings.name}>
+            <span className="text-base sm:text-xl font-bold tracking-tight truncate text-white" title={isSuperAdminMode ? 'Gestão Pro Admin' : companySettings.name}>
               {isSuperAdminMode ? 'Gestão Pro Admin' : companySettings.name}
             </span>
           )}
@@ -365,7 +383,7 @@ const AppContent: React.FC = () => {
         <nav className="flex-1 overflow-y-auto p-3 sm:p-4 custom-scrollbar">
           {isSidebarOpen && (
             <div className="relative mb-2">
-              <Search size={14} className="absolute left-2.5 top-2.5 text-wine-300" aria-hidden />
+              <Search size={14} className={`absolute left-2.5 top-2.5 ${isSuperAdminMode ? 'text-slate-500' : 'text-wine-300'}`} aria-hidden />
               <input
                 ref={searchRef}
                 type="search"
@@ -382,7 +400,11 @@ const AppContent: React.FC = () => {
                 }}
                 placeholder="Buscar tela (Ctrl+K)"
                 aria-label="Buscar tela no menu"
-                className="w-full pl-8 pr-2 py-1.5 rounded-lg bg-wine-800/60 text-sm text-white placeholder-wine-300 outline-none focus:ring-2 focus:ring-wine-400"
+                className={`w-full pl-8 pr-2 py-1.5 rounded-lg text-sm outline-none ${
+                  isSuperAdminMode
+                    ? 'bg-[#131826] border border-white/[0.08] text-slate-200 placeholder-slate-500 focus:ring-2 focus:ring-[#6366F1]/50'
+                    : 'bg-wine-800/60 text-white placeholder-wine-300 focus:ring-2 focus:ring-wine-400'
+                }`}
               />
             </div>
           )}
@@ -407,9 +429,9 @@ const AppContent: React.FC = () => {
           ))}
         </nav>
 
-        <div className="p-3 sm:p-4 border-t border-wine-800">
+        <div className={`p-3 sm:p-4 border-t ${isSuperAdminMode ? 'border-white/[0.06]' : 'border-wine-800'}`}>
           {isSidebarOpen && (
-            <div className="px-3 sm:px-4 py-2 mb-2 text-xs text-wine-300">
+            <div className={`px-3 sm:px-4 py-2 mb-2 text-xs ${isSuperAdminMode ? 'text-[#64748B]' : 'text-wine-300'}`}>
               <span className="opacity-75">Acesso: </span>
               <span className="font-bold text-white uppercase">{role ? ROLE_LABELS[role] : 'Sem acesso'}</span>
             </div>
@@ -418,7 +440,9 @@ const AppContent: React.FC = () => {
             onClick={() => {
               signOut();
             }}
-            className={`flex items-center ${isSidebarOpen ? 'gap-2 sm:gap-3 px-3 sm:px-4' : 'justify-center px-0'} py-2 sm:py-2 text-wine-200 hover:text-white hover:bg-wine-800 rounded-lg transition-colors w-full text-sm sm:text-base`}
+            className={`flex items-center ${isSidebarOpen ? 'gap-2 sm:gap-3 px-3 sm:px-4' : 'justify-center px-0'} py-2 sm:py-2 rounded-lg transition-colors w-full text-sm sm:text-base ${
+              isSuperAdminMode ? 'text-slate-400 hover:text-white hover:bg-white/[0.04]' : 'text-wine-200 hover:text-white hover:bg-wine-800'
+            }`}
             title={!isSidebarOpen ? 'Sair' : undefined}
           >
             <LogOut size={18} className="shrink-0 sm:w-5 sm:h-5" />
@@ -448,8 +472,18 @@ const AppContent: React.FC = () => {
         )}
         <SubscriptionBanner />
         {/* Topbar */}
-        <header className="h-14 sm:h-16 bg-white dark:bg-slate-800 border-b border-wine-100 dark:border-slate-700 flex items-center justify-between px-3 sm:px-6 shadow-sm z-20 transition-colors duration-200 print:hidden gap-2 sm:gap-4">
-          <button onClick={() => setSidebarOpen(!isSidebarOpen)} className="text-wine-600 dark:text-wine-100 hover:text-wine-900 transition-colors focus:outline-none p-2 -ml-2 sm:-ml-4" title="Alternar Menu">
+        <header className={`h-14 sm:h-16 border-b flex items-center justify-between px-3 sm:px-6 shadow-sm z-20 transition-colors duration-200 print:hidden gap-2 sm:gap-4 ${
+          isSuperAdminMode
+            ? 'bg-[#0D111C] border-white/[0.06] text-slate-200'
+            : 'bg-white dark:bg-slate-800 border-wine-100 dark:border-slate-700'
+        }`}>
+          <button
+            onClick={() => setSidebarOpen(!isSidebarOpen)}
+            className={`transition-colors focus:outline-none p-2 -ml-2 sm:-ml-4 ${
+              isSuperAdminMode ? 'text-slate-300 hover:text-white' : 'text-wine-600 dark:text-wine-100 hover:text-wine-900'
+            }`}
+            title="Alternar Menu"
+          >
             <Menu size={20} className="sm:w-6 sm:h-6" />
           </button>
 
@@ -513,8 +547,8 @@ const AppContent: React.FC = () => {
         </header>
 
         {/* View Area */}
-        <main className={`flex-1 overflow-y-auto transition-colors duration-200 print:overflow-visible print:h-auto print:p-0 ${isSuperAdminMode && currentView === 'ADMIN_FINANCE' ? 'bg-[#0B0E17] p-0' : 'p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900'}`}>
-          <div className={isSuperAdminMode && currentView === 'ADMIN_FINANCE' ? 'w-full min-h-full animate-fade-in' : 'w-full max-w-screen-2xl mx-auto animate-fade-in'}>
+        <main className={`flex-1 overflow-y-auto transition-colors duration-200 print:overflow-visible print:h-auto print:p-0 ${isSuperAdminMode ? 'bg-[#0B0E17] p-0' : 'p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900'}`}>
+          <div className={isSuperAdminMode ? 'w-full min-h-full animate-fade-in' : 'w-full max-w-screen-2xl mx-auto animate-fade-in'}>
             <Suspense fallback={<LoadingScreen message="Carregando tela..." />}>
               {renderView()}
             </Suspense>
