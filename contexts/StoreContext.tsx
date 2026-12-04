@@ -77,7 +77,8 @@ interface StoreContextValue {
   /** Desconto máximo do vendedor na loja ativa, em % (D4). */
   sellerDiscountLimit: number;
   saveSellerDiscountLimit: (percent: number) => Promise<void>;
-  isModuleEnabled: (key: ModuleKey) => boolean;
+  /** 'brand' (Cor da marca) não está em ModuleKey: vem de store_module_enabled, separado. */
+  isModuleEnabled: (key: ModuleKey | 'brand') => boolean;
   canAccessView: (view: AppView) => boolean;
   switchStore: (storeId: string) => Promise<void>;
   createStore: (name: string, enabledModules?: ModuleKey[]) => Promise<string | null>;
@@ -116,6 +117,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [brandColor, setBrandColorState] = useState<string | null>(null);
+  const [brandEnabled, setBrandEnabled] = useState(false);
   // Guardado junto com a loja: o valor de uma loja nunca vale para outra (troca de loja ou de conta).
   const [discountLimit, setDiscountLimit] = useState<{ storeId: string; percent: number } | null>(null);
   const [storedModules, setStoredModules] = useState<Partial<Record<ModuleKey, boolean>>>({});
@@ -135,9 +137,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // Cor da marca: acesso ('brand') por store_module_enabled e valor pela RPC store_brand_color (migração 047).
     const { data: brandOn, error: brandErr } = await supabase.rpc('store_module_enabled', { p_store: storeId, p_module: BRAND_ROW_KEY });
     if (brandErr || !brandOn) {
+      setBrandEnabled(false);
       setBrandColorState(null);
       return;
     }
+    setBrandEnabled(true);
     const { data: colorData, error: colorErr } = await supabase.rpc('store_brand_color', { p_store: storeId });
     setBrandColorState(!colorErr && colorData ? normalizeHex(String(colorData)) : null);
   }, []);
@@ -158,6 +162,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setStores([legacyStore]);
     setActiveStoreId(LEGACY_STORE_ID);
     setStoredModules({});
+    setBrandEnabled(false);
     setSubscription(null);
     setStatus('ready');
   }, [user]);
@@ -258,6 +263,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (acc && acc.access_ok === false) {
       setStoredModules({});
+      setBrandEnabled(false);
       setBrandColorState(null);
     } else {
       await loadModules(active);
@@ -281,7 +287,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ? discountLimit.percent
     : DEFAULT_SELLER_DISCOUNT_PERCENT;
 
-  const isModuleEnabled = useCallback((key: ModuleKey) => !!moduleStates[key], [moduleStates]);
+  const isModuleEnabled = useCallback(
+    (key: ModuleKey | 'brand') => (key === 'brand' ? brandEnabled : !!moduleStates[key]),
+    [moduleStates, brandEnabled],
+  );
 
   const canAccessView = useCallback((view: AppView) => canAccessViewFor(view, {
     role,
