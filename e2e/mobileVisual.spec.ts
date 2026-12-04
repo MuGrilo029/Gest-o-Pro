@@ -142,4 +142,13 @@ test.describe('mobile 390px — padrão visual', () => {
     await checkVisual(page, 'Configurações');
 
   });
+  test('visual 390: Mais', async ({ page, db }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    db!.stores[0].plan = 'avancado';
+    await login(page, 'owner');
+    await page.getByRole('navigation', { name: /navegação principal/i }).getByRole('button', { name: 'Mais' }).click();
+    await expect(page.getByRole('heading', { name: 'Mais' })).toBeVisible();
+    await checkVisual(page, 'Mais');
+
+  });
 });
