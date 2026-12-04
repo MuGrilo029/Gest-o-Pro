@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { confirmDialog } from '../UI';
 import { ManagerOnly } from '../ManagerOnly';
+import { useStore } from '../../contexts/StoreContext';
 import { Delivery } from '../../types';
 import { formatCurrency, formatDisplayDate } from '../../lib/utils';
 import {
@@ -48,7 +49,12 @@ export const MobileDeliveries: React.FC = () => {
       .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   }, [deliveries, filterStatus, searchTerm]);
 
+  // Entregador não lê vendas nem lançamentos da loja (decisão 74): a tela funciona sem o saldo.
+  const { role } = useStore();
+  const canSeeBalance = role !== 'ENTREGADOR';
+
   const pendingBalanceFor = (d: Delivery) => {
+    if (!canSeeBalance) return 0;
     const linkedSale = d.saleId ? sales.find(s => s.id === d.saleId) : undefined;
     if (!linkedSale) return 0;
     const paid = transactions
