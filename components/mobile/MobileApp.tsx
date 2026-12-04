@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { MobileTab, MobileCartItem } from './types';
 import { MobileLayout } from './MobileLayout';
 import { MobileDashboard } from './MobileDashboard';
@@ -13,6 +13,7 @@ import { ROLE_LABELS } from '../../lib/modules';
 import { MobileDelivererApp } from './MobileDelivererApp';
 import { useRealtimeSales } from '../../hooks/useRealtimeSales';
 import { Product, Sale } from '../../types';
+import { getUUID } from '../../lib/utils';
 import { CheckCircle2, AlertCircle, Info, X, TrendingUp } from 'lucide-react';
 
 interface MobileAppProps {
@@ -29,6 +30,29 @@ export const MobileApp: React.FC<MobileAppProps> = ({
   const auth = useAuth();
 
   const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
+  // Orçamento convertido em venda: a venda salva é vinculada a ele (decisão do orçamento → venda).
+  const [quoteLink, setQuoteLink] = useState<{ quoteId: string; customerName: string; customerPhone?: string } | null>(null);
+
+  // Orçamento enviado para conversão (tela Orçamentos): carrega o carrinho no PDV e abre a aba PDV.
+  useEffect(() => {
+    const ps = store?.pendingSale;
+    if (!ps || !store) return;
+    setCart((ps.items || []).map((it) => ({
+      id: it.id || getUUID(),
+      productId: it.productId || '',
+      name: it.productName || '',
+      unitPrice: Number(it.unitPrice) || 0,
+      quantity: Number(it.quantity) || 1,
+      category: it.category,
+      variantId: it.variantId,
+      variantName: it.variantName,
+    })));
+    setQuoteLink(ps.quoteId ? { quoteId: ps.quoteId, customerName: ps.customerName || '', customerPhone: ps.customerPhone } : null);
+    store.setPendingSale(null);
+    setActiveTab('POS');
+    store.addNotification('Orçamento carregado no PDV. Confira e finalize a venda.', 'info');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store?.pendingSale]);
   const [filterCriticalInStock, setFilterCriticalInStock] = useState(false);
 
   // Cart State for PDV
@@ -110,8 +134,8 @@ export const MobileApp: React.FC<MobileAppProps> = ({
     if (store && store.addSale) {
       const newSale: Sale = {
         id: saleData.id,
-        customerName: saleData.customerName,
-        customerPhone: saleData.customerPhone || '',
+        customerName: quoteLink?.customerName || saleData.customerName,
+        customerPhone: quoteLink?.customerPhone || saleData.customerPhone || '',
         customerAddress: saleData.customerAddress || '',
         deliveryType: saleData.deliveryType || 'PICKUP',
         date: saleData.date,
@@ -147,6 +171,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
       if (!saved) {
         addToast(reason || 'Não foi possível salvar a venda.', 'error');
         return false;
+      }
+      if (quoteLink) {
+        await store.linkQuoteToSale(quoteLink.quoteId, newSale.id);
+        setQuoteLink(null);
       }
     }
 

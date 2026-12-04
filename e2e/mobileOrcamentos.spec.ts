@@ -65,4 +65,38 @@ test.describe('mobile 390px — Orçamentos (redesenho)', () => {
     await expect(view.getByText('Cliente Orçamento B')).toHaveCount(0);
     await expect(view.getByText('Cliente Orçamento A')).toBeVisible();
   });
+
+  test('converter orçamento aprovado leva o item ao PDV; duplicar cria cópia em rascunho; 390px', async ({ page, db }) => {
+    db!.stores[0].plan = 'avancado';
+    db!.table('quotes').push(
+      quoteRow('q-a', 'ORC-010', 'enviado', 'Cliente Duplica', 300, 'Mesa de jantar'),
+      quoteRow('q-b', 'ORC-011', 'aprovado', 'Cliente Converte', 150, 'Cadeira estofada'),
+    );
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+
+    const nav = page.getByRole('navigation', { name: /navegação principal/i });
+    await nav.getByRole('button', { name: 'Mais' }).click();
+    await page.getByRole('button', { name: /^orçamentos$/i }).click();
+    const view = page.getByTestId('mobile-quotes');
+
+    // Duplicar: o orçamento enviado vira cópia em rascunho.
+    await view.getByText('Cliente Duplica').click();
+    const dialogA = page.getByRole('dialog', { name: /orçamento ORC-010/i });
+    await dialogA.getByRole('button', { name: /^duplicar$/i }).click();
+    await expect(dialogA).toBeHidden();
+    await expect(view.getByText('Cliente Duplica')).toHaveCount(2);
+    await assertTouchTargets44(page, 'Orçamentos (duplicar)', '[data-testid="mobile-quotes"]');
+
+    // Converter: o aprovado vai para o PDV com o item no carrinho.
+    await view.getByRole('button', { name: /^aprovado$/i }).click();
+    await view.getByText('Cliente Converte').click();
+    const dialogB = page.getByRole('dialog', { name: /orçamento ORC-011/i });
+    await dialogB.getByRole('button', { name: /converter em venda/i }).click();
+    await page.getByRole('button', { name: /^converter$/i }).last().click();
+
+    await expect(page.getByText('Cadeira estofada').first()).toBeVisible();
+    await assertNoHorizontalOverflow(page, 'PDV (orçamento convertido)');
+    await assertTouchTargets44(page, 'PDV (orçamento convertido)', 'main');
+  });
 });

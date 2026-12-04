@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Search, X, Trash2, FileSpreadsheet } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { confirmDialog } from '../UI';
+import { getUUID } from '../../lib/utils';
 import { ManagerOnly } from '../ManagerOnly';
 import { Quote, QuoteStatus } from '../../types';
 import { formatCurrency, formatDisplayDate } from '../../lib/utils';
@@ -33,7 +34,7 @@ const isExpired = (q: Quote) =>
 type Filter = 'TODOS' | QuoteStatus;
 
 export const MobileQuotes: React.FC = () => {
-  const { quotes, updateQuote, deleteQuote } = useAppStore();
+  const { quotes, updateQuote, deleteQuote, addQuote, setPendingSale, addNotification } = useAppStore();
   const [filter, setFilter] = useState<Filter>('TODOS');
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -49,6 +50,49 @@ export const MobileQuotes: React.FC = () => {
   const open = (quotes || []).find(q => q.id === openId) || null;
 
   const setStatus = (q: Quote, status: QuoteStatus) => updateQuote({ ...q, status });
+
+  /** Converter: só orçamento aprovado e ainda não convertido. Com desconto, fica no PDV desktop (o PDV mobile ainda não aplica desconto do orçamento). */
+  const convert = async (q: Quote) => {
+    if (statusOf(q) !== 'aprovado') { addNotification('Só é possível converter orçamento aprovado.', 'error'); return; }
+    if (q.convertedSaleId) { addNotification('Este orçamento já foi convertido em venda.', 'info'); return; }
+    if (q.discount > 0) { addNotification('Orçamento com desconto: converta pelo PDV desktop.', 'error'); return; }
+    if (!(await confirmDialog(`Converter o orçamento ${q.quoteNumber} em venda? Você vai para o PDV para conferir e finalizar.`, { confirmLabel: 'Converter' }))) return;
+    setPendingSale({
+      quoteId: q.id,
+      customerName: q.clientName,
+      customerPhone: q.clientPhone,
+      deliveryType: 'PICKUP',
+      discount: 0,
+      observations: q.observations,
+      items: q.items.map(i => ({
+        productId: i.productId,
+        variantId: i.variantId,
+        variantName: i.variantName,
+        productName: i.productName,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        category: i.category,
+        id: getUUID(),
+      })) as any,
+    });
+    setOpenId(null);
+  };
+
+  /** Duplicar: cópia em rascunho, com data e validade de hoje e sem vínculo com venda. */
+  const duplicate = (q: Quote) => {
+    const newId = getUUID();
+    addQuote({
+      ...q,
+      id: newId,
+      quoteNumber: `#${Date.now().toString().slice(-6)}`,
+      status: 'rascunho',
+      convertedSaleId: undefined,
+      date: new Date().toISOString(),
+      items: q.items.map(i => ({ ...i, id: getUUID(), quoteId: newId })),
+    });
+    addNotification('Orçamento duplicado como rascunho', 'success');
+    setOpenId(null);
+  };
 
   const remove = async (q: Quote) => {
     if (await confirmDialog(`Excluir o orçamento ${q.quoteNumber}?`, { danger: true, confirmLabel: 'Excluir' })) {
@@ -165,6 +209,28 @@ export const MobileQuotes: React.FC = () => {
             {open.observations && (
               <p className="text-sm text-slate-300 rounded-2xl bg-[#111827]/80 border border-white/10 p-4">{open.observations}</p>
             )}
+
+            <section aria-label="Ações do orçamento" className="space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ações</p>
+              {open.convertedSaleId ? (
+                <p className="text-sm text-emerald-300 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">Já convertido em venda.</p>
+              ) : statusOf(open) === 'aprovado' && open.discount > 0 ? (
+                <p className="text-sm text-amber-300 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">Orçamento com desconto: converta pelo PDV desktop.</p>
+              ) : null}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={statusOf(open) !== 'aprovado' || !!open.convertedSaleId || open.discount > 0}
+                  onClick={() => convert(open)}
+                  className="min-h-[44px] rounded-xl bg-emerald-600 text-white text-sm font-bold disabled:opacity-40"
+                >
+                  Converter em venda
+                </button>
+                <button type="button" onClick={() => duplicate(open)} className="min-h-[44px] rounded-xl border border-white/15 text-slate-100 text-sm font-bold">
+                  Duplicar
+                </button>
+              </div>
+            </section>
 
             <section aria-label="Situação do orçamento" className="space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Situação</p>
