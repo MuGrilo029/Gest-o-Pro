@@ -20,7 +20,7 @@ const MobileDeliveries = lazyPage(() => import('./MobileDeliveries'), 'MobileDel
 const MobileOrders = lazyPage(() => import('./MobileOrders'), 'MobileOrders');
 const MobileSuppliers = lazyPage(() => import('./MobileSuppliers'), 'MobileSuppliers');
 const MobileProduction = lazyPage(() => import('./MobileProduction'), 'MobileProduction');
-const Quotes = lazyPage(() => import('../../pages/Quotes'), 'Quotes');
+const MobileQuotes = lazyPage(() => import('./MobileQuotes'), 'MobileQuotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
 const SettingsPage = lazyPage(() => import('../../pages/Settings'), 'Settings');
@@ -54,7 +54,7 @@ const NATIVE_TABS: AppView[] = ['DASHBOARD', 'SALES', 'SALES_HISTORY', 'INVENTOR
 const renderPage = (view: AppView) => {
   switch (view) {
     case 'CUSTOMERS': return <MobileCustomers />;
-    case 'QUOTES': return <Quotes />;
+    case 'QUOTES': return <MobileQuotes />;
     case 'DELIVERIES': return <MobileDeliveries />;
     case 'PAYABLES': return <MobileFinancial type="PAYABLES" />;
     case 'RECEIVABLES': return <MobileFinancial type="RECEIVABLES" />;
