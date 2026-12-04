@@ -30,6 +30,8 @@ test.describe('loja', () => {
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
 
     await expect(page.getByText(/venda (realizada|registrada|finalizada|concluída)/i).first()).toBeVisible();
+    // Depois de gravar, o total da tela é o da venda (o carrinho já foi limpo), não R$ 0,00.
+    await expect(page.getByText('Total Final', { exact: true }).locator('xpath=..')).toContainText('R$ 1500.00');
     if (db) {
       await expect.poll(() => db.table('sales').length).toBe(1);
       expect(db.calls.some(c => c.name === 'create_sale')).toBe(true);
