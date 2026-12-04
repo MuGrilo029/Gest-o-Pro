@@ -153,7 +153,7 @@ export const MobileSettings: React.FC = () => {
         <h2 className="text-lg font-bold text-white">Configurações</h2>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Seções de configurações">
+      <div className="flex flex-wrap gap-2 pb-1" role="tablist" aria-label="Seções de configurações">
         {SECTIONS.map(s => (
           <button key={s.id} type="button" role="tab" aria-selected={section === s.id} onClick={() => setSection(s.id)}
             className={`min-h-[44px] shrink-0 px-3.5 rounded-full border text-xs font-bold flex items-center gap-1.5 ${section === s.id ? 'bg-rose-600 border-rose-500 text-white' : 'bg-[#111827]/80 border-white/10 text-slate-300'}`}>
@@ -182,7 +182,7 @@ export const MobileSettings: React.FC = () => {
 
       {section === 'CATEGORIAS' && (
         <div className="space-y-3">
-          <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Tipo de categoria">
+          <div className="flex flex-wrap gap-2 pb-1" role="group" aria-label="Tipo de categoria">
             {CATEGORY_TYPES.map(t => (
               <button key={t.id} type="button" aria-pressed={catType === t.id} onClick={() => { setCatType(t.id); setEditCat(null); }}
                 className={`min-h-[44px] shrink-0 px-3.5 rounded-full border text-xs font-bold ${catType === t.id ? 'bg-rose-600 border-rose-500 text-white' : 'bg-[#111827]/80 border-white/10 text-slate-300'}`}>
