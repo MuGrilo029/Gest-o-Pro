@@ -336,7 +336,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
           <button
             key={pm.id}
             onClick={() => onChange(pm.id)}
-            className={`flex flex-col items-center justify-center p-2 rounded-xl border text-[10px] font-bold transition-all gap-1 ${
+            className={`min-h-[44px] min-w-[44px] flex flex-col items-center justify-center p-2 rounded-xl border text-[10px] font-bold transition-all gap-1 ${
               isSelected
                 ? 'bg-rose-900/80 border-rose-500 text-white shadow-sm shadow-rose-950'
                 : 'bg-[#111827] border-white/5 text-slate-400 hover:border-white/20 hover:text-white'
@@ -369,17 +369,18 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                 placeholder="Buscar produto ou SKU..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50 transition-all shadow-inner"
+                className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50 transition-all shadow-inner"
               />
               {searchTerm && (
-                <button onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5">
+                <button onClick={() => setSearchTerm('')} aria-label="Limpar busca" className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white">
                   <X size={15} />
                 </button>
               )}
             </div>
             <button
               onClick={() => setIsCatalogOpen(true)}
-              className="p-2.5 rounded-2xl bg-gradient-to-br from-red-900 to-rose-900 border border-rose-600/40 text-white hover:from-red-800 hover:to-rose-800 active:scale-95 shadow-md shadow-red-950/50 flex items-center justify-center gap-1.5 text-xs font-bold shrink-0"
+              aria-label="Abrir catálogo de produtos"
+              className="min-w-[44px] min-h-[44px] p-2.5 rounded-2xl bg-gradient-to-br from-red-900 to-rose-900 border border-rose-600/40 text-white hover:from-red-800 hover:to-rose-800 active:scale-95 shadow-md shadow-red-950/50 flex items-center justify-center gap-1.5 text-xs font-bold shrink-0"
             >
               <Layers size={17} />
               <span className="hidden sm:inline">Catálogo</span>
@@ -392,7 +393,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+                className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
                   selectedCategory === cat
                     ? 'bg-rose-900 text-white border border-rose-500/40 shadow-sm shadow-rose-950/50'
                     : 'bg-[#182234] text-slate-300 border border-white/5 hover:text-white hover:bg-[#1e2c42]'
@@ -451,7 +452,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               </h3>
             </div>
             {cart.length > 0 && (
-              <button onClick={onClearCart} className="text-[11px] font-bold text-rose-400 hover:text-rose-300 flex items-center gap-1 hover:underline">
+              <button onClick={onClearCart} className="min-h-[44px] min-w-[44px] px-2 text-[11px] font-bold text-rose-400 hover:text-rose-300 flex items-center justify-center gap-1 hover:underline">
                 <Trash2 size={12} /> Limpar
               </button>
             )}
@@ -471,7 +472,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               </div>
               <button
                 onClick={() => setIsCatalogOpen(true)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-red-900 to-rose-900 text-white text-xs font-bold shadow-md shadow-red-950/50 hover:from-red-800 hover:to-rose-800 active:scale-95 transition-all mt-1 flex items-center gap-1.5"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-r from-red-900 to-rose-900 text-white text-xs font-bold shadow-md shadow-red-950/50 hover:from-red-800 hover:to-rose-800 active:scale-95 transition-all mt-1 flex items-center gap-1.5"
               >
                 <Plus size={14} /> Adicionar Produtos
               </button>
@@ -504,18 +505,20 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                     <div className="flex items-center bg-[#0B0F19] rounded-xl p-0.5 border border-white/10">
                       <button
                         onClick={() => onUpdateCartItemQty(item.id, item.quantity - 1)}
-                        className="w-6 h-6 rounded-lg bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center active:scale-90"
+                        aria-label={`Diminuir quantidade de ${item.name}`}
+                        className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center active:scale-90"
                       >
-                        <Minus size={12} />
+                        <Minus size={14} />
                       </button>
                       <span className="w-7 text-center text-xs font-black text-white font-mono">
                         {item.quantity}
                       </span>
                       <button
                         onClick={() => onUpdateCartItemQty(item.id, item.quantity + 1)}
-                        className="w-6 h-6 rounded-lg bg-wine-900 text-white flex items-center justify-center active:scale-90"
+                        aria-label={`Aumentar quantidade de ${item.name}`}
+                        className="min-w-[44px] min-h-[44px] rounded-lg bg-wine-900 text-white flex items-center justify-center active:scale-90"
                       >
-                        <Plus size={12} />
+                        <Plus size={14} />
                       </button>
                     </div>
                     <div className="flex items-center gap-2">
@@ -524,9 +527,10 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                       </span>
                       <button
                         onClick={() => onRemoveCartItem(item.id)}
-                        className="w-5 h-5 rounded-lg text-slate-500 hover:text-rose-400 flex items-center justify-center transition-colors"
+                        aria-label={`Remover ${item.name}`}
+                        className="min-w-[44px] min-h-[44px] rounded-lg text-slate-400 hover:text-rose-400 flex items-center justify-center transition-colors"
                       >
-                        <X size={12} />
+                        <X size={14} />
                       </button>
                     </div>
                   </div>
@@ -543,7 +547,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
           {/* Back Button */}
           <button
             onClick={() => setCheckoutStep('CART')}
-            className="flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors"
+            className="min-h-[44px] flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors self-start px-1"
           >
             <ArrowLeft size={15} /> Voltar ao Carrinho
           </button>
@@ -799,7 +803,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
       {checkoutStep === 'PAYMENT' && (
         <div className="flex flex-col gap-4 animate-fade-in-fast">
           {/* Back */}
-          <button onClick={() => setCheckoutStep('CUSTOMER')} className="flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors">
+          <button onClick={() => setCheckoutStep('CUSTOMER')} className="min-h-[44px] flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors self-start px-1">
             <ArrowLeft size={15} /> Voltar para Cliente
           </button>
 
@@ -1069,7 +1073,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
       {checkoutStep === 'REVIEW' && (
         <div className="flex flex-col gap-4 animate-fade-in-fast">
           {/* Back */}
-          <button onClick={() => setCheckoutStep('PAYMENT')} className="flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors">
+          <button onClick={() => setCheckoutStep('PAYMENT')} className="min-h-[44px] flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors self-start px-1">
             <ArrowLeft size={15} /> Voltar para Pagamento
           </button>
 
@@ -1277,6 +1281,9 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
           onClick={() => setIsCatalogOpen(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Catálogo de Produtos"
             className="w-full max-w-md bg-[#182234] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-slide-up flex flex-col gap-3 text-slate-100 max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >
@@ -1290,7 +1297,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                   <p className="text-[10px] text-slate-400">Toque no item para incluir na venda</p>
                 </div>
               </div>
-              <button onClick={() => setIsCatalogOpen(false)} className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white">
+              <button onClick={() => setIsCatalogOpen(false)} aria-label="Fechar" className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white">
                 <X size={16} />
               </button>
             </div>
@@ -1331,7 +1338,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               })}
             </div>
 
-            <button onClick={() => setIsCatalogOpen(false)} className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-colors mt-1">
+            <button onClick={() => setIsCatalogOpen(false)} className="w-full min-h-[44px] py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-colors mt-1">
               Concluir Seleção ({totalItemsCount} no carrinho)
             </button>
           </div>
@@ -1388,7 +1395,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
 
             <button
               onClick={() => { setIsSuccessModalOpen(false); }}
-              className="w-full py-3 rounded-2xl bg-wine-900 hover:bg-wine-800 text-white font-bold text-xs shadow-md shadow-wine-950 transition-all active:scale-95"
+              className="w-full min-h-[44px] py-3 rounded-2xl bg-wine-900 hover:bg-wine-800 text-white font-bold text-xs shadow-md shadow-wine-950 transition-all active:scale-95"
             >
               Iniciar Nova Venda
             </button>
