@@ -575,7 +575,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                 onChange={(e) => { setCustomerSearch(e.target.value); setShowCustomerDropdown(true); }}
                 onFocus={() => setShowCustomerDropdown(true)}
                 placeholder="Pesquisar por nome, CPF ou telefone..."
-                className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
               />
               {customerSearch && (
                 <button onClick={() => { setCustomerSearch(''); setShowCustomerDropdown(false); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
@@ -622,7 +622,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Ex: João Silva"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
             />
           </div>
 
@@ -636,7 +636,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="(00) 00000-0000"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
             />
           </div>
 
@@ -650,7 +650,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               value={customerCpfCnpj}
               onChange={(e) => setCustomerCpfCnpj(e.target.value)}
               placeholder="000.000.000-00 ou 00.000.000/0000-00"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
             />
           </div>
 
@@ -664,7 +664,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               value={customerEmail}
               onChange={(e) => setCustomerEmail(e.target.value)}
               placeholder="cliente@email.com"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
             />
           </div>
 
@@ -705,7 +705,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                 value={customerAddress}
                 onChange={(e) => setCustomerAddress(e.target.value)}
                 placeholder="Rua e Bairro..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
               />
 
               <div className="grid grid-cols-3 gap-2">
@@ -714,14 +714,14 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                   value={customerNumber}
                   onChange={(e) => setCustomerNumber(e.target.value)}
                   placeholder="Número"
-                  className="px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
                 />
                 <input
                   type="text"
                   value={customerComplement}
                   onChange={(e) => setCustomerComplement(e.target.value)}
                   placeholder="Complemento"
-                  className="col-span-2 px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                  className="col-span-2 px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
                 />
               </div>
 
@@ -730,7 +730,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                 value={customerCity}
                 onChange={(e) => setCustomerCity(e.target.value)}
                 placeholder="Cidade"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
               />
             </div>
           )}
@@ -745,14 +745,14 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                 type="date"
                 value={deliveryDate}
                 onChange={(e) => setDeliveryDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
               />
               <input
                 type="time"
                 value={deliveryTime}
                 onChange={(e) => setDeliveryTime(e.target.value)}
                 placeholder="Horário"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
               />
             </div>
           </div>
@@ -768,7 +768,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                 onChange={(e) => setDeliveryObservations(e.target.value)}
                 placeholder="Ex: Portão destravado, entregar entre 8h-17h, deixar com porteiro..."
                 rows={2}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none"
               />
             </div>
           )}
@@ -783,7 +783,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               onChange={(e) => setObservations(e.target.value)}
               placeholder="Informações adicionais sobre o pedido..."
               rows={3}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500 resize-none"
             />
           </div>
 
@@ -835,7 +835,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               placeholder="0,00"
               min="0"
               max={subtotal}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
             />
             {discountProblem && (
               <p role="alert" data-testid="discount-limit" className="text-[11px] font-bold text-amber-300 bg-amber-950/50 border border-amber-500/40 rounded-xl px-3 py-2">
@@ -936,7 +936,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
                     placeholder="0,00"
                     min="0"
                     max={total}
-                    className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
                 <div>

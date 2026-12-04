@@ -397,7 +397,7 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
                   value={adjustmentReason}
                   onChange={(e) => setAdjustmentReason(e.target.value)}
                   placeholder="Motivo (ex: Contagem física, Devolução)"
-                  className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-white/10 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                  className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-white/10 text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
                 />
               </div>
             </div>

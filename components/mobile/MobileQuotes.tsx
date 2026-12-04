@@ -122,7 +122,7 @@ export const MobileQuotes: React.FC = () => {
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder="Cliente ou número"
-          className="flex-1 min-h-[44px] bg-transparent text-sm text-white outline-none placeholder:text-slate-500"
+          className="flex-1 min-h-[44px] bg-transparent text-sm text-white outline-none placeholder:text-slate-400"
         />
       </label>
 

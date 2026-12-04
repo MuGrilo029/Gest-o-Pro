@@ -121,3 +121,38 @@ export const assertNoHiddenHorizontalScroll = async (page: Page, contextLabel: s
   });
   expect(hidden, `Barra com rolagem horizontal escondida em ${contextLabel}: ${hidden.join(' | ')}`).toEqual([]);
 };
+
+/** Contraste do texto de dica (placeholder) de cada campo visível, WCAG >= `min`. */
+export const findLowContrastPlaceholders = async (page: Page, scopeSelector = 'main', min = 4.5): Promise<string[]> =>
+  page.evaluate(({ selector, min }) => {
+    const parse = (c: string): number[] | null => {
+      const m = c.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      return m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);
+    };
+    const lum = ([r, g, b]: number[]) => {
+      const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const bgOf = (el: Element): number[] => {
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const c = parse(getComputedStyle(e).backgroundColor);
+        if (c && (c[3] ?? 1) > 0.9) return c;
+      }
+      return [255, 255, 255];
+    };
+    const out: string[] = [];
+    document.querySelectorAll(selector).forEach(root => {
+      root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        const ph = parse(getComputedStyle(el, '::placeholder').color);
+        if (!ph) return;
+        const bg = bgOf(el);
+        const a = lum(ph), b = lum(bg);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (ratio < min) out.push(`${ratio.toFixed(1)}:1 "${(el.getAttribute('placeholder') || '').slice(0, 40)}"`);
+      });
+    });
+    return out.slice(0, 10);
+  }, { selector: scopeSelector, min });

@@ -189,7 +189,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   };
 
   const inputClass =
-    'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500/50';
+    'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50';
 
   return (
     <div className="space-y-4" data-testid="mobile-financial">
@@ -277,7 +277,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
           onChange={e => setSearchTerm(e.target.value)}
           placeholder="Buscar por descrição..."
           aria-label="Buscar por descrição"
-          className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
+          className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
         />
         {searchTerm && (
           <button

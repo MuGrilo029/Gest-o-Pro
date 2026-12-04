@@ -147,7 +147,7 @@ export const MobileDeliveries: React.FC = () => {
           onChange={e => setSearchTerm(e.target.value)}
           placeholder="Buscar por cliente ou endereço..."
           aria-label="Buscar por cliente ou endereço"
-          className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
+          className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
         />
         {searchTerm && (
           <button
