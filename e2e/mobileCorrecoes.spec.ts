@@ -64,4 +64,20 @@ test.describe('mobile 390px — correções da revisão visual', () => {
     await expect(taxa.getByRole('alert')).toHaveText(/não foi possível salvar a taxa/i);
     await assertNoHorizontalOverflow(page, 'Configurações (erro de taxa)');
   });
+
+  test('erro de renderização em uma tela mostra o limite de erro mobile com "Tentar de novo"', async ({ page, db }) => {
+    db!.stores[0].plan = 'avancado';
+    db!.table('deliveries').push({ id: 'd-quebra-e2e', customer_name: null, address: 'Rua sem nome, 0', date: '2026-12-04', status: 'PENDING' });
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    const nav = page.getByRole('navigation', { name: /navegação principal/i });
+    await nav.getByRole('button', { name: 'Mais' }).click();
+    await page.getByRole('button', { name: /^entregas$/i }).click();
+    await page.getByPlaceholder(/buscar/i).first().fill('a');
+    const boundary = page.getByTestId('mobile-error-boundary');
+    await expect(boundary).toBeVisible();
+    await expect(boundary).toContainText(/algo deu errado nesta tela/i);
+    await expect(boundary.getByRole('button', { name: 'Tentar de novo' })).toBeVisible();
+    await assertNoHorizontalOverflow(page, 'limite de erro mobile');
+  });
 });

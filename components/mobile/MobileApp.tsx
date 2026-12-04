@@ -11,6 +11,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useStore } from '../../contexts/StoreContext';
 import { ROLE_LABELS } from '../../lib/modules';
 import { MobileDelivererApp } from './MobileDelivererApp';
+import { MobileErrorBoundary } from './MobileErrorBoundary';
 import { useRealtimeSales } from '../../hooks/useRealtimeSales';
 import { Product, Sale } from '../../types';
 import { getUUID } from '../../lib/utils';
@@ -21,7 +22,7 @@ interface MobileAppProps {
   onSwitchToDesktop?: () => void;
 }
 
-export const MobileApp: React.FC<MobileAppProps> = ({
+const MobileAppInner: React.FC<MobileAppProps> = ({
   initialTab = 'DASHBOARD',
   onSwitchToDesktop
 }) => {
@@ -321,3 +322,9 @@ export const MobileApp: React.FC<MobileAppProps> = ({
     </MobileLayout>
   );
 };
+
+export const MobileApp: React.FC<MobileAppProps> = props => (
+  <MobileErrorBoundary>
+    <MobileAppInner {...props} />
+  </MobileErrorBoundary>
+);
