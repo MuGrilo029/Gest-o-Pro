@@ -16,6 +16,7 @@ const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name:
 const MobileCustomers = lazyPage(() => import('./MobileCustomers'), 'MobileCustomers');
 const MobileFinancial = lazyPage(() => import('./MobileFinancial'), 'MobileFinancial');
 const MobileBoletos = lazyPage(() => import('./MobileBoletos'), 'MobileBoletos');
+const MobileDeliveries = lazyPage(() => import('./MobileDeliveries'), 'MobileDeliveries');
 const Quotes = lazyPage(() => import('../../pages/Quotes'), 'Quotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
@@ -51,7 +52,7 @@ const renderPage = (view: AppView) => {
   switch (view) {
     case 'CUSTOMERS': return <MobileCustomers />;
     case 'QUOTES': return <Quotes />;
-    case 'DELIVERIES': return <Deliveries />;
+    case 'DELIVERIES': return <MobileDeliveries />;
     case 'PAYABLES': return <MobileFinancial type="PAYABLES" />;
     case 'RECEIVABLES': return <MobileFinancial type="RECEIVABLES" />;
     case 'BOLETOS': return <MobileBoletos />;
