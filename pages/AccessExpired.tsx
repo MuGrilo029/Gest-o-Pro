@@ -3,6 +3,7 @@ import { Clock, LogOut, RefreshCcw } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../contexts/StoreContext';
 import { PlanChoice } from '../components/PlanChoice';
+import { blockedAccessText } from '../lib/accessText';
 
 /**
  * Tela exibida quando a loja ativa está com o teste encerrado, a validade
@@ -15,9 +16,9 @@ export const AccessExpired: React.FC = () => {
 
   const suspended = subscription?.status === 'suspended';
   const wasTrial = subscription?.status === 'expired' && subscription.plan === 'trial';
-  const title = suspended ? 'Acesso suspenso' : wasTrial ? 'Seu teste grátis terminou' : 'Seu acesso expirou';
+  const title = suspended ? 'Acesso bloqueado' : wasTrial ? 'Seu teste grátis terminou' : 'Seu acesso expirou';
   const text = suspended
-    ? 'O acesso desta loja foi suspenso. Fale com o suporte para regularizar.'
+    ? blockedAccessText(subscription?.endsAt ?? null)
     : wasTrial
       ? 'O período de teste desta loja chegou ao fim. Seus dados continuam guardados: assim que o plano for ativado, tudo volta ao normal.'
       : 'O tempo de uso contratado desta loja acabou. Seus dados continuam guardados: assim que o acesso for renovado, tudo volta ao normal.';
