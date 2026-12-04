@@ -80,4 +80,19 @@ test.describe('mobile 390px — correções da revisão visual', () => {
     await expect(boundary.getByRole('button', { name: 'Tentar de novo' })).toBeVisible();
     await assertNoHorizontalOverflow(page, 'limite de erro mobile');
   });
+
+  test('falha ao trocar de loja no menu Mais mostra erro visível', async ({ page, db }) => {
+    const dono = db!.members.find(m => m.storeId === db!.stores[0].id && m.role === 'OWNER')!;
+    db!.members.push({ ...dono, storeId: 'loja-2-e2e' });
+    db!.stores.push({ id: 'loja-2-e2e', name: 'Outra Loja E2E', status: 'active', plan: 'inicio', ownerEmail: 'o@e2e.test', endsAt: null, createdAt: new Date().toISOString() });
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    await page.getByRole('navigation', { name: /navegação principal/i }).getByRole('button', { name: 'Mais' }).click();
+    await page.route('**/rest/v1/rpc/set_active_store**', route =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'falha simulada' }) }),
+    );
+    await page.getByRole('combobox').first().selectOption('loja-2-e2e');
+    await expect(page.getByRole('alert')).toHaveText(/não foi possível trocar de loja/i);
+    await assertNoHorizontalOverflow(page, 'Mais (erro ao trocar loja)');
+  });
 });

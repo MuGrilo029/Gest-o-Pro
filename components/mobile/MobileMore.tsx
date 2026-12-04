@@ -79,6 +79,15 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
   const { navigateTo, darkMode } = useAppStore();
   const { canAccessView, stores, activeStore, switchStore } = useStore();
   const [openView, setOpenView] = useState<AppView | null>(null);
+  const [storeError, setStoreError] = useState<string | null>(null);
+
+  const changeStore = (storeId: string) => {
+    setStoreError(null);
+    switchStore(storeId).catch(err => {
+      console.error(err instanceof Error ? err.message : 'erro desconhecido');
+      setStoreError('Não foi possível trocar de loja. Tente de novo.');
+    });
+  };
 
   const sections = MODULE_CATEGORIES.map(cat => ({
     ...cat,
@@ -129,11 +138,12 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
           </span>
           <select
             value={activeStore.id}
-            onChange={e => { switchStore(e.target.value).catch(() => undefined); }}
+            onChange={e => changeStore(e.target.value)}
             className="w-full min-h-[44px] bg-slate-800 text-white text-sm rounded-xl px-3 py-2 border border-white/10 outline-none focus:ring-2 focus:ring-wine-500"
           >
             {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+          {storeError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-200 bg-rose-950/60 border border-rose-500/40 rounded-xl p-2.5">{storeError}</p>}
         </label>
       )}
 
