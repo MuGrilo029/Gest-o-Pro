@@ -49,4 +49,12 @@ test.describe('mobile 390px — padrão visual', () => {
     await checkVisual(page, 'Histórico');
 
   });
+  test('visual 390: Estoque', async ({ page, db }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    db!.stores[0].plan = 'avancado';
+    await login(page, 'owner');
+    await page.getByRole('navigation', { name: /navegação principal/i }).getByRole('button', { name: 'Estoque', exact: true }).click();
+    await checkVisual(page, 'Estoque');
+
+  });
 });
