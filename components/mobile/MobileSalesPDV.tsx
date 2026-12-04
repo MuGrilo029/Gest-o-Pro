@@ -388,7 +388,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
           </div>
 
           {/* Category Filter Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-1 px-1">
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -1264,7 +1264,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               className={`flex-1 py-3 px-4 rounded-2xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-lg transition-all ${
                 cart.length > 0
                   ? 'bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 hover:from-red-800 hover:to-rose-800 text-white shadow-red-950/60 active:scale-95'
-                  : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-white/5'
+                  : 'bg-slate-800 text-slate-400 cursor-not-allowed border border-white/5'
               }`}
             >
               <CheckCircle2 size={18} />

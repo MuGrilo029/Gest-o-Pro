@@ -32,4 +32,13 @@ test.describe('mobile 390px — padrão visual', () => {
     }
     await checkVisual(page, 'Orçamentos');
   });
+  test('PDV: fundo escuro, categorias quebram em linha, botão desabilitado legível (390px)', async ({ page, db }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    const nav = page.getByRole('navigation', { name: /navegação principal/i });
+    await nav.getByRole('button', { name: 'PDV', exact: true }).click();
+    await expect(page.getByRole('button', { name: /finalizar venda/i })).toBeVisible();
+    await checkVisual(page, 'PDV');
+
+  });
 });
