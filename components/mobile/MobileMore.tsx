@@ -13,7 +13,7 @@ import { ResponsiveTables } from '../ResponsiveTables';
 const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
   React.lazy(() => loader().then(m => ({ default: m[name] as React.ComponentType<any> })));
 
-const Customers = lazyPage(() => import('../../pages/Customers'), 'Customers');
+const MobileCustomers = lazyPage(() => import('./MobileCustomers'), 'MobileCustomers');
 const Quotes = lazyPage(() => import('../../pages/Quotes'), 'Quotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
@@ -47,7 +47,7 @@ const NATIVE_TABS: AppView[] = ['DASHBOARD', 'SALES', 'SALES_HISTORY', 'INVENTOR
 
 const renderPage = (view: AppView) => {
   switch (view) {
-    case 'CUSTOMERS': return <Customers />;
+    case 'CUSTOMERS': return <MobileCustomers />;
     case 'QUOTES': return <Quotes />;
     case 'DELIVERIES': return <Deliveries />;
     case 'PAYABLES': return <Financial type="PAYABLES" />;
@@ -94,7 +94,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
       <div className="space-y-3">
         <button
           onClick={() => setOpenView(null)}
-          className="flex items-center gap-2 text-sm font-semibold text-slate-200 px-1 py-1"
+          className="min-h-[44px] min-w-[44px] flex items-center gap-2 text-sm font-semibold text-slate-200 px-2 py-2"
           aria-label="Voltar para Mais"
         >
           <ArrowLeft size={18} /> {label}
