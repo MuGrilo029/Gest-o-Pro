@@ -117,7 +117,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
             {onRefresh && (
               <button
                 onClick={handleRefreshClick}
-                className="w-9 h-9 rounded-full bg-slate-800/80 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700/80 active:scale-95 transition-all"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800/80 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700/80 active:scale-95 transition-all"
                 title="Sincronizar"
                 aria-label="Sincronizar dados"
               >
@@ -127,7 +127,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
 
             <button
               onClick={() => setIsProfileOpen(true)}
-              className="relative p-0.5 rounded-full bg-gradient-to-r from-red-800 to-rose-700 hover:from-red-700 hover:to-rose-600 active:scale-95 transition-transform shadow-sm focus:outline-none"
+              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center p-0.5 rounded-full bg-gradient-to-r from-red-800 to-rose-700 hover:from-red-700 hover:to-rose-600 active:scale-95 transition-transform shadow-sm focus:outline-none"
               aria-label="Menu de perfil do usuário"
             >
               <div className="w-8 h-8 rounded-full bg-[#182234] border border-white/20 flex items-center justify-center text-white text-xs font-bold uppercase overflow-hidden">
@@ -203,6 +203,9 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
           onClick={() => setIsProfileOpen(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Perfil do usuário"
             className="w-full max-w-md bg-[#182234] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-slide-up flex flex-col gap-4 text-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
@@ -226,7 +229,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
               </div>
               <button
                 onClick={() => setIsProfileOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
                 aria-label="Fechar"
               >
                 <X size={18} />
@@ -248,7 +251,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                 {onToggleDarkMode && (
                   <button
                     onClick={onToggleDarkMode}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-white/10"
+                    className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-white/10"
                   >
                     Alternar
                   </button>
@@ -276,7 +279,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                     setIsProfileOpen(false);
                     onSwitchToDesktop();
                   }}
-                  className="p-3 rounded-2xl bg-[#111827]/80 hover:bg-[#1e2c42] border border-white/10 flex items-center justify-between text-xs font-bold text-slate-200 transition-colors"
+                  className="min-h-[44px] p-3 rounded-2xl bg-[#111827]/80 hover:bg-[#1e2c42] border border-white/10 flex items-center justify-between text-xs font-bold text-slate-200 transition-colors"
                 >
                   <span className="flex items-center gap-2">
                     <ChevronRight size={14} className="text-rose-400" />
@@ -294,7 +297,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                   setIsProfileOpen(false);
                   onLogout();
                 }}
-                className="w-full py-3 px-4 rounded-2xl bg-red-950/40 hover:bg-red-900/60 text-red-300 font-semibold border border-red-800/40 flex items-center justify-center gap-2 active:scale-95 transition-all mt-1"
+                className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-red-950/40 hover:bg-red-900/60 text-red-300 font-semibold border border-red-800/40 flex items-center justify-center gap-2 active:scale-95 transition-all mt-1"
               >
                 <LogOut size={16} />
                 Sair da Conta
