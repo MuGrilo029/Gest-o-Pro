@@ -8,6 +8,8 @@ import { MobileInventory } from './MobileInventory';
 import { MobileMore } from './MobileMore';
 import { useAppStore } from '../../store';
 import { useAuth } from '../../contexts/AuthContext';
+import { useStore } from '../../contexts/StoreContext';
+import { MobileDelivererApp } from './MobileDelivererApp';
 import { useRealtimeSales } from '../../hooks/useRealtimeSales';
 import { Product, Sale } from '../../types';
 import { CheckCircle2, AlertCircle, Info, X, TrendingUp } from 'lucide-react';
@@ -167,6 +169,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
 
   const currentUserEmail = auth?.user?.email || 'usuario@loja.com';
   const currentUserName = currentUserEmail.split('@')[0].toUpperCase();
+  const { role: storeRole } = useStore();
+  if (storeRole === 'ENTREGADOR') {
+    return <MobileDelivererApp userName={currentUserName} darkMode={store?.darkMode ?? true} onLogout={auth?.signOut} />;
+  }
 
   return (
     <MobileLayout

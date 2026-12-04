@@ -30,7 +30,7 @@ export type ModuleKey =
   | 'deliveries'
   | 'push_notifications';
 
-export type StoreRole = 'OWNER' | 'MANAGER' | 'SELLER';
+export type StoreRole = 'OWNER' | 'MANAGER' | 'SELLER' | 'ENTREGADOR';
 
 export type ModuleCategory = 'geral' | 'financeiro' | 'comercial' | 'operacao' | 'sistema';
 
@@ -216,6 +216,7 @@ export const ROLE_LABELS: Record<StoreRole, string> = {
   OWNER: 'Dono',
   MANAGER: 'Gerente',
   SELLER: 'Vendedor',
+  ENTREGADOR: 'Entregador',
 };
 
 /**
@@ -309,6 +310,8 @@ export const canAccessViewFor = (
   const mod = moduleForView(view);
   if (mod && !ctx.moduleStates[mod.key]) return false;
   if (!ctx.role) return false;
+  // Entregador (decisão 71): só a tela de entregas, no celular.
+  if (ctx.role === 'ENTREGADOR') return view === 'DELIVERIES';
   if (ctx.role === 'OWNER' || ctx.role === 'MANAGER') return true;
   if (MANAGER_ONLY_VIEWS.includes(view)) return false;
   const allowed = ctx.permissions?.length ? ctx.permissions : SELLER_DEFAULT_VIEWS;

@@ -196,7 +196,8 @@ const AppContent: React.FC = () => {
   if (subscription && !subscription.accessOk) return <AccessExpired />;
   if (!isInitialized) return <LoadingScreen message="Carregando dados da loja..." />;
 
-  if (isMobileMode) {
+  // Entregador (decisão 71) usa só a tela de entregas no celular, sem a versão desktop.
+  if (isMobileMode || role === 'ENTREGADOR') {
     return (
       <>
         <SubscriptionBanner floating />

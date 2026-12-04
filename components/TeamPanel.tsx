@@ -20,6 +20,7 @@ const ROLE_HELP: Record<StoreRole, string> = {
   OWNER: 'Acesso a todas as telas da loja e cadastra vendedores. Não cria lojas nem mexe em módulos.',
   MANAGER: 'Mesmo acesso do dono dentro da loja.',
   SELLER: 'Vê só as próprias vendas e orçamentos e as telas marcadas.',
+  ENTREGADOR: 'Vê só a tela de entregas, no celular. Não lê os dados da loja.',
 };
 
 const PASSWORD_HINT = `${PASSWORD_RULE_LABEL}; vazio = provisória ${DEFAULT_TEMP_PASSWORD}`;

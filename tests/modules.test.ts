@@ -82,6 +82,20 @@ describe('dependentsOf', () => {
   });
 });
 
+describe('papel ENTREGADOR (decisão 71)', () => {
+  const on = all(true);
+  it('acessa só a tela de entregas, mesmo com permissões marcadas', () => {
+    for (const { view } of MODULES.flatMap(m => m.views)) {
+      const expected = view === 'DELIVERIES';
+      expect(canAccessViewFor(view, { role: 'ENTREGADOR', isPlatformAdmin: false, moduleStates: on, permissions: [view] })).toBe(expected);
+    }
+  });
+  it('fica sem entregas se o módulo estiver desligado na loja', () => {
+    const off = { ...on, deliveries: false } as Record<ModuleKey, boolean>;
+    expect(canAccessViewFor('DELIVERIES', { role: 'ENTREGADOR', isPlatformAdmin: false, moduleStates: off })).toBe(false);
+  });
+});
+
 describe('papéis OWNER / MANAGER / SELLER', () => {
   const on = all(true);
 
