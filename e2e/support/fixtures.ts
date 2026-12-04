@@ -35,8 +35,9 @@ export const test = base.extend<{ db: MockDb | null }>({
 
 export { expect };
 
-export const login = async (page: Page, who: 'admin' | 'owner') => {
-  const acc: Account = accounts()[who];
+export const login = async (page: Page, who: 'admin' | 'owner' | 'seller') => {
+  const acc: Account | undefined = accounts()[who];
+  if (!acc) throw new Error(`Conta de teste "${who}" não configurada.`);
   await page.goto('/');
   await page.getByLabel(/e-?mail/i).first().fill(acc.email);
   await page.getByLabel(/senha/i).first().fill(acc.password);
