@@ -73,4 +73,17 @@ test.describe('mobile 390px — padrão visual', () => {
     await checkVisual(page, 'Clientes');
 
   });
+  test('visual 390: Financeiro pagar e receber', async ({ page, db }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    db!.stores[0].plan = 'avancado';
+    await login(page, 'owner');
+    await openMais(page, /^contas a pagar$/i);
+    await expect(page.getByTestId('mobile-financial')).toBeVisible();
+    await checkVisual(page, 'Financeiro (pagar)');
+    await page.getByRole('navigation', { name: /navegação principal/i }).getByRole('button', { name: 'Mais' }).click();
+    await page.getByRole('button', { name: /voltar para mais/i }).click();
+    await openMais(page, /^contas a receber$/i);
+    await checkVisual(page, 'Financeiro-receber');
+
+  });
 });
