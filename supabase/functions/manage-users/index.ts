@@ -227,7 +227,10 @@ Deno.serve(async (req: Request) => {
     if (!member) return fail('Pessoa não encontrada nesta loja.', 404);
 
     if (!isAdmin) {
-      if (member.role !== 'SELLER') return fail('Dono e gerente só trocam a senha de vendedores.', 403);
+      // Decisão 75: dono e gerente redefinem senha de vendedor e de entregador (o gate acima já recusa vendedor e entregador como chamadores).
+      if (!['SELLER', 'ENTREGADOR'].includes(member.role)) {
+        return fail('Dono e gerente só trocam a senha de vendedores e entregadores.', 403);
+      }
 
       // Anti-sequestro de conta: dono/gerente só troca senha de quem pertence
       // SOMENTE a esta loja e não é administrador da plataforma.
