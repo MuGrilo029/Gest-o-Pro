@@ -173,7 +173,8 @@ export const MobileSalesHistory: React.FC<MobileSalesHistoryProps> = ({
       downloadLink.click();
       URL.revokeObjectURL(downloadUrl);
     } catch (err) {
-      console.error('Erro ao gerar PDF:', err);
+      // Só a mensagem: o objeto de erro pode conter o payload da venda.
+      console.error('Erro ao gerar PDF:', err instanceof Error ? err.message : 'erro desconhecido');
     } finally {
       setIsGeneratingPdf(false);
     }

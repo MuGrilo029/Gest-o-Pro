@@ -9,6 +9,7 @@ import { MobileMore } from './MobileMore';
 import { useAppStore } from '../../store';
 import { useAuth } from '../../contexts/AuthContext';
 import { useStore } from '../../contexts/StoreContext';
+import { ROLE_LABELS } from '../../lib/modules';
 import { MobileDelivererApp } from './MobileDelivererApp';
 import { useRealtimeSales } from '../../hooks/useRealtimeSales';
 import { Product, Sale } from '../../types';
@@ -183,7 +184,7 @@ export const MobileApp: React.FC<MobileAppProps> = ({
       }}
       cartCount={cartItemsCount}
       userName={currentUserName}
-      userRole={store?.companySettings?.name ? 'ADMIN' : 'GERÊNCIA'}
+      userRole={storeRole ? ROLE_LABELS[storeRole] : 'Sem acesso'}
       onLogout={auth?.signOut}
       onRefresh={store?.refreshData}
       darkMode={store?.darkMode ?? true}
