@@ -3,6 +3,7 @@ import { useAppStore } from '../store';
 import { Product } from '../types';
 import { Card, Button, Input, Modal } from '../components/UI';
 import { formatISO, parseISO, isInRange as utilsIsInRange, formatDisplayDate } from '../lib/utils';
+import { isDirectCost, matchCategory } from '../lib/reportRules';
 
 import {
     TrendingUp,
@@ -41,35 +42,12 @@ type ReportTab = 'FINANCIAL' | 'SALES' | 'STOCK' | 'EXPENSES' | 'CUSTOMERS' | 'B
 
 const CHART_COLORS = ['#881337', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#8b5cf6', '#f97316', '#14b8a6', '#f43f5e'];
 
-const COST_KEYWORDS = ['matéria prima', 'insumo', 'produção', 'custo variável', 'cmv', 'frete de compra'];
 
 const formatCurrency = (value: number) => {
     return Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-const isDirectCost = (catObject: any, categoryName: string, groupName?: string) => {
-    if (catObject?.isCmv) return true;
-    const cat = (categoryName || '').toLowerCase();
-    const grp = (groupName || '').toLowerCase();
-    return COST_KEYWORDS.some(kw => cat.includes(kw) || grp.includes(kw));
-};
 
-const matchCategory = (catName: string, categories: any[]) => {
-    if (!catName) return undefined;
-    
-    // Suporte a match por ID (caso a categoria tenha sido salva pelo UUID no banco novo)
-    const exactIdMatch = categories.find(c => c.id === catName);
-    if (exactIdMatch) return exactIdMatch;
-
-    const normalizedTarget = catName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-    if (!normalizedTarget) return undefined;
-    
-    const matches = categories.filter(c => 
-        (c.name || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() === normalizedTarget
-    );
-    
-    return matches.find(c => c.type === 'EXPENSE') || matches[0];
-};
 // --- HELPER COMPONENTS ---
 const DRERow = ({ label, value, isNegative, isBold, highlight, onClick }: any) => (
     <div 
