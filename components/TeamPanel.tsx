@@ -102,8 +102,9 @@ export const TeamPanel: React.FC<{
   // No painel admin os módulos da outra loja não estão carregados: todas as telas ficam disponíveis.
   const moduleStates = store ? null : ctxModules;
 
-  const assignableRoles: StoreRole[] = isPlatformAdmin ? ['SELLER', 'MANAGER', 'OWNER'] : ['SELLER'];
-  const canManage = (m: StoreMember) => isPlatformAdmin || m.role === 'SELLER';
+  // Dono e gerente criam vendedor e entregador (decisão 74); o admin da plataforma cria qualquer papel.
+  const assignableRoles: StoreRole[] = isPlatformAdmin ? ['SELLER', 'MANAGER', 'OWNER'] : ['SELLER', 'ENTREGADOR'];
+  const canManage = (m: StoreMember) => isPlatformAdmin || m.role === 'SELLER' || m.role === 'ENTREGADOR';
 
   /** E-mail de outra pessoa como aparece na tela. */
   const shownEmail = (email: string) => displayEmail(email, isPlatformAdmin);
@@ -334,7 +335,7 @@ export const TeamPanel: React.FC<{
 
       {tempCred && <TempPasswordNotice email={tempCred.email} password={tempCred.password} onClose={() => setTempCred(null)} />}
 
-      <Card title={isPlatformAdmin ? 'Criar acesso' : 'Criar acesso de vendedor'}>
+      <Card title={isPlatformAdmin ? 'Criar acesso' : 'Criar acesso de vendedor ou entregador'}>
         <form onSubmit={handleCreate} className="space-y-4">
           <Input label="Nome" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} disabled={legacyMode} />
           <Input
