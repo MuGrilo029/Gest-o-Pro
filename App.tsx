@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { AppProvider, useAppStore } from './store';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { readClosedSections, writeClosedSections, toggleClosed } from './lib/sidebarSections';
 import { StoreProvider, useStore } from './contexts/StoreContext';
 import { PushNotificationProvider } from './components/PushNotificationProvider';
 import { AppView } from './types';
@@ -139,18 +140,16 @@ const AppContent: React.FC = () => {
   } = useStore();
   const [isSidebarOpen, setSidebarOpen] = useState(true);
 
-  const [expandedSections, setExpandedSections] = useState<Partial<Record<ModuleCategory, boolean>>>(() => {
-    const cat = MODULES.find(m => m.views.some(v => v.view === currentView))?.category;
-    return cat ? { [cat]: true } : { geral: true };
-  });
+  // Seções abertas por padrão; guardamos só as que o usuário fechou (por usuário, no navegador).
+  const sidebarStorage = typeof window !== 'undefined' ? window.localStorage : null;
+  const [closedSections, setClosedSections] = useState<string[]>([]);
   const [menuQuery, setMenuQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Abre a categoria da tela atual quando a navegação muda.
+  // O usuário chega depois do primeiro render: relê as seções fechadas dele quando ele muda.
   useEffect(() => {
-    const cat = MODULES.find(m => m.views.some(v => v.view === currentView))?.category;
-    if (cat) setExpandedSections(prev => (prev[cat] ? prev : { ...prev, [cat]: true }));
-  }, [currentView]);
+    setClosedSections(readClosedSections(sidebarStorage, user?.id));
+  }, [user?.id]);
 
   // Ctrl+K / Cmd+K: foca a busca do menu.
   useEffect(() => {
@@ -207,7 +206,9 @@ const AppContent: React.FC = () => {
   }
 
   const toggleSection = (section: ModuleCategory) => {
-    setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
+    const next = toggleClosed(closedSections, section);
+    setClosedSections(next);
+    writeClosedSections(sidebarStorage, user?.id, next);
   };
 
   const handleNavigate = (view: AppView) => {
@@ -387,10 +388,10 @@ const AppContent: React.FC = () => {
             <div key={section.key}>
               <NavCategoryBtn
                 title={section.label}
-                isOpen={!!expandedSections[section.key] || !!normalizedQuery}
+                isOpen={!closedSections.includes(section.key) || !!normalizedQuery}
                 onClick={() => toggleSection(section.key)}
               />
-              {(expandedSections[section.key] || !!normalizedQuery || !isSidebarOpen) && (
+              {(!closedSections.includes(section.key) || !!normalizedQuery || !isSidebarOpen) && (
                 <div className="space-y-0.5 sm:space-y-1 animate-fade-in-down">
                   {section.items.map(item => (
                     <NavItem key={item.view} view={item.view} icon={VIEW_ICONS[item.view]} label={item.label} />
