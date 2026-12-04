@@ -151,7 +151,7 @@ export const MobileReports: React.FC = () => {
         ))}
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Relatório">
+      <div className="flex flex-wrap gap-2 pb-1" role="tablist" aria-label="Relatório">
         {TABS.map(t => (
           <button key={t.value} type="button" role="tab" aria-selected={tab === t.value} onClick={() => setTab(t.value)}
             className={`min-h-[44px] shrink-0 px-4 rounded-full border text-xs font-bold ${tab === t.value ? 'bg-rose-600 border-rose-500 text-white' : 'bg-[#111827]/80 border-white/10 text-slate-300'}`}>
