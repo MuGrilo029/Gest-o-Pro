@@ -181,7 +181,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
         <div className="relative">
           <button
             onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#182234] border border-white/10 text-xs font-bold text-slate-200 hover:text-white hover:bg-[#1e2c42] active:scale-95 transition-all shadow-sm"
+            className="min-h-[44px] min-w-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-[#182234] border border-white/10 text-xs font-bold text-slate-200 hover:text-white hover:bg-[#1e2c42] active:scale-95 transition-all shadow-sm"
           >
             <Calendar size={13} className="text-rose-400" />
             <span>{filterLabels[timeFilter]}</span>
@@ -202,7 +202,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
                       setTimeFilter(option);
                       setIsFilterDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-3 py-2 rounded-xl font-medium transition-colors flex items-center justify-between ${
+                    className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl font-medium transition-colors flex items-center justify-between ${
                       timeFilter === option
                         ? 'bg-wine-900 text-white font-bold'
                         : 'text-slate-300 hover:bg-slate-700/60 hover:text-white'

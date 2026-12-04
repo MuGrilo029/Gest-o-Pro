@@ -205,9 +205,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
             </div>
             <button
               onClick={() => setMobileToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-              className="p-1 text-slate-400 hover:text-white"
+              aria-label="Fechar notificação"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white shrink-0"
             >
-              <X size={13} />
+              <X size={15} />
             </button>
           </div>
         ))}
@@ -228,9 +229,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
             </div>
             <button
               onClick={() => setSaleNotifications((prev) => prev.slice(1))}
-              className="p-1.5 text-emerald-300 hover:text-white rounded-full hover:bg-emerald-800/50 shrink-0"
+              aria-label="Fechar aviso de venda"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-emerald-300 hover:text-white rounded-full hover:bg-emerald-800/50 shrink-0"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         </div>

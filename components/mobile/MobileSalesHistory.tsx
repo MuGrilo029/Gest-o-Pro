@@ -203,12 +203,13 @@ export const MobileSalesHistory: React.FC<MobileSalesHistoryProps> = ({
           placeholder="Buscar por cliente..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
+          className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
         />
         {searchTerm && (
           <button
             onClick={() => setSearchTerm('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+            aria-label="Limpar busca"
+            className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white"
           >
             <X size={14} />
           </button>
@@ -227,7 +228,7 @@ export const MobileSalesHistory: React.FC<MobileSalesHistoryProps> = ({
           <button
             key={f.id}
             onClick={() => setStatusFilter(f.id as any)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+            className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
               statusFilter === f.id
                 ? 'bg-rose-900 text-white border border-rose-500/40 shadow-sm shadow-rose-950/50'
                 : 'bg-[#182234] text-slate-300 border border-white/5 hover:text-white hover:bg-[#1e2c42]'
@@ -309,6 +310,9 @@ export const MobileSalesHistory: React.FC<MobileSalesHistoryProps> = ({
           onClick={() => setSelectedSaleDetail(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Detalhes da venda ${selectedSaleDetail.customerName || ''}`}
             className="w-full max-w-md bg-[#182234] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-slide-up flex flex-col gap-4 text-slate-100 max-h-[90vh] overflow-y-auto custom-scrollbar"
             onClick={(e) => e.stopPropagation()}
           >
@@ -327,7 +331,8 @@ export const MobileSalesHistory: React.FC<MobileSalesHistoryProps> = ({
               </div>
               <button
                 onClick={() => setSelectedSaleDetail(null)}
-                className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
+                aria-label="Fechar"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
               >
                 <X size={16} />
               </button>
@@ -423,7 +428,7 @@ export const MobileSalesHistory: React.FC<MobileSalesHistoryProps> = ({
               <button
                 onClick={printSale}
                 disabled={isGeneratingPdf}
-                className="py-3 rounded-2xl bg-rose-900 hover:bg-rose-800 disabled:opacity-60 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2"
+                className="min-h-[44px] py-3 rounded-2xl bg-rose-900 hover:bg-rose-800 disabled:opacity-60 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2"
               >
                 {isGeneratingPdf ? (
                   <>
@@ -437,7 +442,7 @@ export const MobileSalesHistory: React.FC<MobileSalesHistoryProps> = ({
               </button>
               <button
                 onClick={() => setSelectedSaleDetail(null)}
-                className="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
+                className="min-h-[44px] py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
               >
                 Fechar Detalhes
               </button>

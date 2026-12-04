@@ -13,7 +13,10 @@ import { ResponsiveTables } from '../ResponsiveTables';
 const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
   React.lazy(() => loader().then(m => ({ default: m[name] as React.ComponentType<any> })));
 
-const Customers = lazyPage(() => import('../../pages/Customers'), 'Customers');
+const MobileCustomers = lazyPage(() => import('./MobileCustomers'), 'MobileCustomers');
+const MobileFinancial = lazyPage(() => import('./MobileFinancial'), 'MobileFinancial');
+const MobileBoletos = lazyPage(() => import('./MobileBoletos'), 'MobileBoletos');
+const MobileDeliveries = lazyPage(() => import('./MobileDeliveries'), 'MobileDeliveries');
 const Quotes = lazyPage(() => import('../../pages/Quotes'), 'Quotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
@@ -47,12 +50,12 @@ const NATIVE_TABS: AppView[] = ['DASHBOARD', 'SALES', 'SALES_HISTORY', 'INVENTOR
 
 const renderPage = (view: AppView) => {
   switch (view) {
-    case 'CUSTOMERS': return <Customers />;
+    case 'CUSTOMERS': return <MobileCustomers />;
     case 'QUOTES': return <Quotes />;
-    case 'DELIVERIES': return <Deliveries />;
-    case 'PAYABLES': return <Financial type="PAYABLES" />;
-    case 'RECEIVABLES': return <Financial type="RECEIVABLES" />;
-    case 'BOLETOS': return <Financial type="BOLETOS" />;
+    case 'DELIVERIES': return <MobileDeliveries />;
+    case 'PAYABLES': return <MobileFinancial type="PAYABLES" />;
+    case 'RECEIVABLES': return <MobileFinancial type="RECEIVABLES" />;
+    case 'BOLETOS': return <MobileBoletos />;
     case 'SETTINGS': return <SettingsPage />;
     case 'SUPPLIERS': return <Suppliers />;
     case 'ORDERS': return <Orders />;
@@ -94,7 +97,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
       <div className="space-y-3">
         <button
           onClick={() => setOpenView(null)}
-          className="flex items-center gap-2 text-sm font-semibold text-slate-200 px-1 py-1"
+          className="min-h-[44px] min-w-[44px] flex items-center gap-2 text-sm font-semibold text-slate-200 px-2 py-2"
           aria-label="Voltar para Mais"
         >
           <ArrowLeft size={18} /> {label}
@@ -124,7 +127,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
           <select
             value={activeStore.id}
             onChange={e => { switchStore(e.target.value).catch(() => undefined); }}
-            className="w-full bg-slate-800 text-white text-sm rounded-xl px-3 py-2 border border-white/10 outline-none focus:ring-2 focus:ring-wine-500"
+            className="w-full min-h-[44px] bg-slate-800 text-white text-sm rounded-xl px-3 py-2 border border-white/10 outline-none focus:ring-2 focus:ring-wine-500"
           >
             {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -139,7 +142,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
               <li key={item.view}>
                 <button
                   onClick={() => open(item.view, item.label)}
-                  className="w-full flex items-center gap-3 px-4 py-3.5 text-left text-slate-100 hover:bg-white/5 active:bg-white/10"
+                  className="w-full min-h-[44px] flex items-center gap-3 px-4 py-3.5 text-left text-slate-100 hover:bg-white/5 active:bg-white/10"
                 >
                   <span className="text-rose-400 shrink-0">{ICONS[item.view]}</span>
                   <span className="flex-1 text-sm font-medium">{item.label}</span>
@@ -154,7 +157,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
       {onSwitchToDesktop && (
         <button
           onClick={onSwitchToDesktop}
-          className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-[#111827]/80 border border-white/10 text-slate-100 text-left"
+          className="w-full min-h-[44px] flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-[#111827]/80 border border-white/10 text-slate-100 text-left"
         >
           <Monitor size={20} className="text-rose-400" />
           <span className="flex-1 text-sm font-medium">Usar versão desktop</span>
