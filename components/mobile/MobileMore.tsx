@@ -17,6 +17,7 @@ const MobileCustomers = lazyPage(() => import('./MobileCustomers'), 'MobileCusto
 const MobileFinancial = lazyPage(() => import('./MobileFinancial'), 'MobileFinancial');
 const MobileBoletos = lazyPage(() => import('./MobileBoletos'), 'MobileBoletos');
 const MobileDeliveries = lazyPage(() => import('./MobileDeliveries'), 'MobileDeliveries');
+const MobileOrders = lazyPage(() => import('./MobileOrders'), 'MobileOrders');
 const Quotes = lazyPage(() => import('../../pages/Quotes'), 'Quotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
@@ -58,7 +59,7 @@ const renderPage = (view: AppView) => {
     case 'BOLETOS': return <MobileBoletos />;
     case 'SETTINGS': return <SettingsPage />;
     case 'SUPPLIERS': return <Suppliers />;
-    case 'ORDERS': return <Orders />;
+    case 'ORDERS': return <MobileOrders />;
     case 'PRODUCTION': return <Production />;
     case 'REPORTS': return <Reports />;
     case 'TEAM': return <Team />;
