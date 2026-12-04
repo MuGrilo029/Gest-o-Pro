@@ -258,6 +258,8 @@ export const fetchStoreModules = async (storeId: string): Promise<AdminModuleSta
       override: (r.override ?? null) as OverrideState,
     }));
   }
+  // Fallback sem plan_enabled: planEnabled fica indefinido. O painel não grava nada nesse caso
+  // (ModuleOverridesPanel.act), porque sem o plano não dá para escolher entre override e "seguir o plano".
   const coreKeys = new Set(MODULES.filter(m => m.core).map(m => m.key as string));
   const enabled = await Promise.all(MODULE_KEYS.map(async key => {
     const { data, error } = await supabase.rpc('store_module_enabled', { p_store: storeId, p_module: key });

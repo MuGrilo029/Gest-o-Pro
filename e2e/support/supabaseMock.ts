@@ -47,7 +47,8 @@ export interface MockMember { storeId: string; userId: string; email: string; na
 
 const PLAN_LIMITS: Record<string, number> = { inicio: 1, crescimento: 3, avancado: 6, trial: 6 };
 const PLAN_RANK: Record<string, number> = { inicio: 0, crescimento: 1, avancado: 2 };
-const CORE = new Set(['dashboard', 'sales', 'customers', 'inventory', 'settings']);
+// Essenciais como o banco (082): Financeiro entra no core, então não aceita override.
+const CORE = new Set(['dashboard', 'sales', 'customers', 'inventory', 'settings', 'financial']);
 const PLAN_MODULES: Record<string, string[]> = {
   inicio: [...CORE, 'financial'], // 065: Financeiro também no Início
   crescimento: [...CORE, 'financial', 'boletos', 'suppliers', 'orders'],
