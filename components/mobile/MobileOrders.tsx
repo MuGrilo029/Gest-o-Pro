@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { alertDialog, confirmDialog } from '../UI';
 import { ManagerOnly } from '../ManagerOnly';
+import { MobileActionError, useMobileAction } from './mobileAction';
 import { Order } from '../../types';
 import { formatDisplayDate, formatISO, getUUID } from '../../lib/utils';
 import {
@@ -46,6 +47,7 @@ export const MobileOrders: React.FC = () => {
   const { orders, updateOrder, deleteOrder, addOrder, addNotification } = useAppStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | Order['status']>('ALL');
+  const action = useMobileAction();
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [manualForm, setManualForm] = useState({ customerName: '', productName: '', quantity: 1, notes: '' });
@@ -111,7 +113,8 @@ export const MobileOrders: React.FC = () => {
   const handleDeleteGroup = async (group: OrderGroup) => {
     const ok = await confirmDialog('Tem certeza que deseja remover todas as encomendas deste pedido?', { title: 'Excluir encomenda' });
     if (!ok) return;
-    group.items.forEach(o => deleteOrder(o.id));
+    const removed = await action.run(() => Promise.all(group.items.map(o => deleteOrder(o.id))), 'Não foi possível excluir a encomenda. Tente de novo.');
+    if (!removed) return;
     setSelectedSaleId(null);
     addNotification('Encomenda excluída.', 'info');
   };
@@ -131,7 +134,8 @@ export const MobileOrders: React.FC = () => {
       status: 'PENDING',
       date: formatISO(new Date()),
     };
-    await addOrder(newOrder);
+    const saved = await action.run(() => addOrder(newOrder), 'Não foi possível salvar a encomenda. Tente de novo.');
+    if (!saved) return;
     addNotification('Encomenda manual criada!', 'success');
     setShowNewModal(false);
     setManualForm({ customerName: '', productName: '', quantity: 1, notes: '' });
@@ -298,9 +302,10 @@ export const MobileOrders: React.FC = () => {
               </div>
             </div>
 
+            <MobileActionError message={action.error} />
             <div className="flex justify-between items-center pt-2 border-t border-white/10">
               <ManagerOnly>
-                <button type="button" onClick={() => handleDeleteGroup(activeGroup)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
+                <button type="button" disabled={action.busy} onClick={() => handleDeleteGroup(activeGroup)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
                   <Trash2 size={14} /> Excluir
                 </button>
               </ManagerOnly>
@@ -363,8 +368,9 @@ export const MobileOrders: React.FC = () => {
               </label>
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setShowNewModal(false)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
-                <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar Encomenda</button>
+                <button type="submit" disabled={action.busy} className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold disabled:opacity-60">{action.busy ? 'Salvando…' : 'Salvar Encomenda'}</button>
               </div>
+              <MobileActionError message={action.error} />
             </form>
           </div>
         </div>

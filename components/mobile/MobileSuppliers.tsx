@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { confirmDialog, formatCpfCnpj, formatPhone } from '../UI';
 import { ManagerOnly } from '../ManagerOnly';
+import { MobileActionError, useMobileAction } from './mobileAction';
 import { Supplier } from '../../types';
 import { getUUID } from '../../lib/utils';
 import {
@@ -46,9 +47,11 @@ export const MobileSuppliers: React.FC = () => {
     });
   }, [suppliers, searchTerm, selectedCategory]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const action = useMobileAction();
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing?.name?.trim()) return;
+    if (!editing?.name?.trim() || action.busy) return;
     const data: Supplier = {
       id: editing.id || getUUID(),
       name: editing.name.trim(),
@@ -58,13 +61,12 @@ export const MobileSuppliers: React.FC = () => {
       address: editing.address?.trim() || '',
       category: editing.category || 'Geral',
     };
-    if (editing.id) {
-      updateSupplier(data);
-      addNotification('Fornecedor atualizado!', 'success');
-    } else {
-      addSupplier(data);
-      addNotification('Fornecedor cadastrado!', 'success');
-    }
+    const saved = await action.run(
+      () => (editing.id ? updateSupplier(data) : addSupplier(data)),
+      'Não foi possível salvar o fornecedor. Tente de novo.',
+    );
+    if (!saved) return;
+    addNotification(editing.id ? 'Fornecedor atualizado!' : 'Fornecedor cadastrado!', 'success');
     setEditing(null);
   };
 
@@ -72,7 +74,8 @@ export const MobileSuppliers: React.FC = () => {
     if (!s.id) return;
     const ok = await confirmDialog(`Tem certeza que deseja excluir o fornecedor ${s.name}?`, { title: 'Excluir fornecedor' });
     if (!ok) return;
-    deleteSupplier(s.id);
+    const removed = await action.run(() => deleteSupplier(s.id), 'Não foi possível excluir o fornecedor. Tente de novo.');
+    if (!removed) return;
     setEditing(null);
     addNotification('Fornecedor excluído.', 'info');
   };
@@ -251,16 +254,17 @@ export const MobileSuppliers: React.FC = () => {
               <div className="flex flex-wrap justify-between items-center gap-2 pt-2">
                 {editing.id && (
                   <ManagerOnly>
-                    <button type="button" onClick={() => handleDelete(editing)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
+                    <button type="button" disabled={action.busy} onClick={() => handleDelete(editing)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
                       <Trash2 size={14} /> Excluir
                     </button>
                   </ManagerOnly>
                 )}
                 <div className="flex gap-2 ml-auto">
                   <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
-                  <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar</button>
+                  <button type="submit" disabled={action.busy} className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold disabled:opacity-60">{action.busy ? 'Salvando…' : 'Salvar'}</button>
                 </div>
               </div>
+              <MobileActionError message={action.error} />
             </form>
           </div>
         </div>

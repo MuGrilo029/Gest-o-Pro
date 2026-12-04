@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { confirmDialog } from '../UI';
 import { ManagerOnly } from '../ManagerOnly';
+import { MobileActionError, useMobileAction } from './mobileAction';
 import { useStore } from '../../contexts/StoreContext';
 import { Delivery } from '../../types';
 import { formatCurrency, formatDisplayDate } from '../../lib/utils';
@@ -40,6 +41,7 @@ export const MobileDeliveries: React.FC = () => {
   const [editDate, setEditDate] = useState('');
   const [editTime, setEditTime] = useState('');
   const [problemNote, setProblemNote] = useState('');
+  const action = useMobileAction();
 
   const filtered = useMemo(() => {
     const q = searchTerm.toLowerCase();
@@ -72,21 +74,23 @@ export const MobileDeliveries: React.FC = () => {
       );
       if (!ok) return;
     }
-    updateDeliveryStatus(d.id, 'DELIVERED');
+    const done = await action.run(() => updateDeliveryStatus(d.id, 'DELIVERED'), 'Não foi possível marcar a entrega como concluída. Tente de novo.');
+    if (!done) return;
     addNotification('Entrega concluída!', 'success');
     if (detail?.id === d.id) setDetail({ ...d, status: 'DELIVERED' });
   };
 
-  const handleSaveDetail = (e: React.FormEvent) => {
+  const handleSaveDetail = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!detail) return;
+    if (!detail || action.busy) return;
     const updated: Delivery = {
       ...detail,
       date: editDate || detail.date,
       scheduledTime: editTime.trim() || undefined,
       notes: problemNote,
     };
-    updateDelivery(updated);
+    const saved = await action.run(() => updateDelivery(updated), 'Não foi possível salvar a entrega. Tente de novo.');
+    if (!saved) return;
     setDetail(updated);
     addNotification('Entrega atualizada!', 'success');
   };
@@ -94,7 +98,8 @@ export const MobileDeliveries: React.FC = () => {
   const handleDelete = async (d: Delivery) => {
     const ok = await confirmDialog(`Deseja excluir a entrega de ${d.customerName}?`, { title: 'Excluir entrega' });
     if (!ok) return;
-    deleteDelivery(d.id);
+    const removed = await action.run(() => deleteDelivery(d.id), 'Não foi possível excluir a entrega. Tente de novo.');
+    if (!removed) return;
     setDetail(null);
     addNotification('Entrega excluída.', 'info');
   };
@@ -319,15 +324,16 @@ export const MobileDeliveries: React.FC = () => {
               </label>
               <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
                 <ManagerOnly>
-                  <button type="button" onClick={() => handleDelete(detail)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
+                  <button type="button" disabled={action.busy} onClick={() => handleDelete(detail)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
                     <Trash2 size={14} /> Excluir
                   </button>
                 </ManagerOnly>
                 <div className="flex gap-2 ml-auto">
                   <button type="button" onClick={() => setDetail(null)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Fechar</button>
-                  <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar</button>
+                  <button type="submit" disabled={action.busy} className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold disabled:opacity-60">{action.busy ? 'Salvando…' : 'Salvar'}</button>
                 </div>
               </div>
+              <MobileActionError message={action.error} />
             </form>
           </div>
         </div>

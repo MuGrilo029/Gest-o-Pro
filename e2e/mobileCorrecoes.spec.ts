@@ -25,4 +25,24 @@ test.describe('mobile 390px — correções da revisão visual', () => {
     await page.getByRole('navigation', { name: /navegação principal/i }).getByRole('button', { name: 'PDV', exact: true }).click();
     expect(await findLowContrastPlaceholders(page, 'main')).toEqual([]);
   });
+
+  test('salvar fornecedor mostra estado ocupado (botão desabilitado, "Salvando…") enquanto o pedido está em andamento', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    await openMais(page, /^fornecedores$/i);
+    const view = page.getByTestId('mobile-suppliers');
+    await view.getByRole('button', { name: /novo/i }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/nome fantasia/i).fill('Fornecedor Ocupado E2E');
+    await page.route('**/rest/v1/suppliers**', async route => {
+      if (route.request().method() === 'GET') return route.fallback();
+      await new Promise(r => setTimeout(r, 1500));
+      return route.fallback();
+    });
+    await dialog.getByRole('button', { name: /salvar/i }).click();
+    const busy = dialog.getByRole('button', { name: 'Salvando…' });
+    await expect(busy).toBeDisabled();
+    await expect(dialog).toBeHidden({ timeout: 10000 });
+    await assertNoHorizontalOverflow(page, 'Fornecedores (após salvar ocupado)');
+  });
 });

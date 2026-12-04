@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { alertDialog, confirmDialog } from '../UI';
+import { MobileActionError, useMobileAction } from './mobileAction';
 import { ManagerOnly } from '../ManagerOnly';
 import { FurnitureSpecs, ProductionOrder } from '../../types';
 import { formatBrazilDateTime, getUUID } from '../../lib/utils';
@@ -57,6 +58,7 @@ export const MobileProduction: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<'ALL' | ProductionOrder['status']>('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
+  const action = useMobileAction();
   const [form, setForm] = useState({ customerName: '', customerPhone: '', itemName: '', quantity: 1, deadline: '', specs: '' });
 
   const filtered = useMemo(() => {
@@ -81,7 +83,8 @@ export const MobileProduction: React.FC = () => {
   const handleDelete = async (order: ProductionOrder) => {
     const ok = await confirmDialog('Deseja excluir esta Ordem de Produção?', { title: 'Excluir OS' });
     if (!ok) return;
-    deleteProductionOrder(order.id);
+    const removed = await action.run(() => deleteProductionOrder(order.id), 'Não foi possível excluir a OS. Tente de novo.');
+    if (!removed) return;
     setSelectedId(null);
     addNotification('Ordem de produção excluída.', 'info');
   };
@@ -107,7 +110,8 @@ export const MobileProduction: React.FC = () => {
       status: 'PENDING',
       date: formatBrazilDateTime(),
     };
-    await addProductionOrder(newOrder);
+    const saved = await action.run(() => addProductionOrder(newOrder), 'Não foi possível salvar a OS. Tente de novo.');
+    if (!saved) return;
     addNotification('Ordem de produção manual criada!', 'success');
     setShowNewModal(false);
     setForm({ customerName: '', customerPhone: '', itemName: '', quantity: 1, deadline: '', specs: '' });
@@ -305,9 +309,10 @@ export const MobileProduction: React.FC = () => {
               </button>
             </div>
 
+            <MobileActionError message={action.error} />
             <div className="flex justify-between items-center pt-2 border-t border-white/10">
               <ManagerOnly>
-                <button type="button" onClick={() => handleDelete(activeOrder)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
+                <button type="button" disabled={action.busy} onClick={() => handleDelete(activeOrder)} className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5">
                   <Trash2 size={14} /> Excluir
                 </button>
               </ManagerOnly>
@@ -382,8 +387,9 @@ export const MobileProduction: React.FC = () => {
               </label>
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setShowNewModal(false)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
-                <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar OS</button>
+                <button type="submit" disabled={action.busy} className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold disabled:opacity-60">{action.busy ? 'Salvando…' : 'Salvar OS'}</button>
               </div>
+              <MobileActionError message={action.error} />
             </form>
           </div>
         </div>
