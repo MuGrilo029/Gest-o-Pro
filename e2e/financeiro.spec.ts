@@ -21,6 +21,9 @@ test.describe('dashboard financeiro (admin)', () => {
     await expect(dash.getByText('Pagantes que saíram no período, por encerramento ou exclusão, em % das pagantes que havia no início. Cada loja conta uma vez.')).toBeVisible();
     await expect(dash.getByText('Excluídas de pagantes', { exact: true })).toBeVisible();
     await expect(dash.getByText('Aguardando o Backend (migração 080).')).toBeVisible();
+    await expect(dash.getByText('Vencidas sem renovação', { exact: true })).toBeVisible();
+    await expect(dash.getByText('Suspensas', { exact: true }).first()).toBeVisible();
+    await expect(dash.getByText('Aguardando o Backend (migração 081).').first()).toBeVisible();
     await expect(dash.getByText('Todas as lojas cadastradas, por situação atual.')).toBeVisible();
     await expect(dash.getByText('Excluídas', { exact: true })).toBeVisible();
     await expect(dash.getByText('Aguardando o Backend (migração 079).')).toBeVisible();

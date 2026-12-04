@@ -127,6 +127,26 @@ describe('definições de churn, base e excluídas (Produto)', () => {
   });
 });
 
+describe('contadores da 081: vencidas_sem_renovacao e suspensas (fora do churn)', () => {
+  it('ausentes: aguardando o Backend (081), nunca zero', () => {
+    const d = parseFinanceDashboard(exemplo, 'rpc');
+    expect(metricText(d.vencidasSemRenovacao)).toBe('Aguardando o Backend (migração 081).');
+    expect(metricText(d.suspensasCount)).toBe('Aguardando o Backend (migração 081).');
+  });
+
+  it('inteiro 0 é valor real', () => {
+    const d = parseFinanceDashboard({ ...exemplo, vencidas_sem_renovacao: 0, suspensas: 0 }, 'rpc');
+    expect(metricText(d.vencidasSemRenovacao)).toBe('0');
+    expect(metricText(d.suspensasCount)).toBe('0');
+  });
+
+  it('inteiro 3 mostra 3', () => {
+    const d = parseFinanceDashboard({ ...exemplo, vencidas_sem_renovacao: 3, suspensas: 3 }, 'rpc');
+    expect(d.vencidasSemRenovacao.value).toBe(3);
+    expect(d.suspensasCount.value).toBe(3);
+  });
+});
+
 describe('contador Excluídas de pagantes (campo excluidas_de_pagantes da 080)', () => {
   it('ausente: aguardando o Backend (080), nunca zero', () => {
     const d = parseFinanceDashboard(exemplo, 'rpc');

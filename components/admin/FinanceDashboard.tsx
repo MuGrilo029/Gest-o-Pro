@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Loader2 } from 'lucide-react';
-import { BASE_TEXT, CHURN_TEXT, EXCLUIDAS_DE_PAGANTES_TEXT, EXCLUIDAS_TEXT,FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, SITUACAO_LABEL, baseSum, formatCentsBRL, formatPct, metricText } from '../../lib/financeDashboard';
+import { BASE_TEXT, CHURN_TEXT, EXCLUIDAS_DE_PAGANTES_TEXT, EXCLUIDAS_TEXT, SUSPENSAS_TEXT, VENCIDAS_TEXT,FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, SITUACAO_LABEL, baseSum, formatCentsBRL, formatPct, metricText } from '../../lib/financeDashboard';
 import { FinanceDashboardData, SAMPLE_LABEL } from '../../lib/financeDashboardModel';
 import { loadFinanceDashboard } from '../../lib/financeDashboardData';
 import { useStore } from '../../contexts/StoreContext';
@@ -95,6 +95,8 @@ export const FinanceDashboard: React.FC = () => {
         <Indicator title="Churn" value={metricText(data.churn.encerradas)} period={periodo}
           note={`Taxa: ${metricText(data.churn.taxa, formatPct)}. ${CHURN_TEXT}`} />
         <Indicator title="Excluídas de pagantes" value={metricText(data.excluidasDePagantes)} period={periodo} note={EXCLUIDAS_DE_PAGANTES_TEXT} />
+        <Indicator title="Vencidas sem renovação" value={metricText(data.vencidasSemRenovacao)} period={periodo} note={VENCIDAS_TEXT} />
+        <Indicator title="Suspensas" value={metricText(data.suspensasCount)} period="agora" note={SUSPENSAS_TEXT} />
         <Indicator title="Excluídas" value={metricText(data.lojasExcluidas)} period="agora" note={EXCLUIDAS_TEXT} />
         <Indicator title="Renovações em 30 dias" value={String(data.renovacoes30.quantidade)} period="próximos 30 dias" note={`MRR: ${money(data.renovacoes30.mrrCentavos)}`} />
         <Indicator title="Previsão do próximo mês" value={money(data.previsaoProximoMes.mrrCentavos)} period={data.previsaoProximoMes.mes} note={data.previsaoProximoMes.nota} />

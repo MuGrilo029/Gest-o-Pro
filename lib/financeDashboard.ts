@@ -9,6 +9,9 @@ export const MANUAL_RECEIVED_NOTICE = 'Recebido registrado manualmente; cobranç
 export const CHURN_TEXT = 'Pagantes que saíram no período, por encerramento ou exclusão, em % das pagantes que havia no início. Cada loja conta uma vez.';
 export const BASE_TEXT = 'Todas as lojas cadastradas, por situação atual.';
 export const EXCLUIDAS_TEXT = "Lojas excluídas pelo admin no período. Não entram na base. Excluir apaga a loja e os dados; não é cancelamento de assinatura. As pagantes excluídas estão no churn (ver 'Excluídas de pagantes').";
+/** Textos dos contadores da 081 (fora do churn). Texto provisório até o Produto fechar a seção Definições. */
+export const VENCIDAS_TEXT = 'Pagantes com o prazo vencido e sem renovação. Não entram no churn: não foi ação do admin.';
+export const SUSPENSAS_TEXT = 'Lojas suspensas pelo admin agora. Não entram no churn.';
 export const EXCLUIDAS_DE_PAGANTES_TEXT = 'Pagantes que foram excluídas no período sem encerramento antes. Continuam no churn. Excluir remove a loja e os dados; não é cancelamento de assinatura, mas a receita dela deixa de entrar.';
 
 /** Centavos em reais com separador de milhar: 1234567 -> "R$ 12.345,67". */

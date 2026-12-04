@@ -28,6 +28,9 @@ export interface FinanceDashboardData {
   lojasExcluidas: Metric;
   /** Pagantes excluídas no período sem encerramento antes (contador ao lado do churn; campo da 080). */
   excluidasDePagantes: Metric;
+  /** Contadores da 081, fora do churn (campos inteiros vencidas_sem_renovacao e suspensas). */
+  vencidasSemRenovacao: Metric;
+  suspensasCount: Metric;
   pagantes: { quantidade: Metric; porPlano: PlanRow[]; legadosForaDosNumeros: number };
   mrr: Metric & { nota: string | null };
   ticket: Metric;
@@ -71,6 +74,10 @@ export const parseContadorInteiro = (v: unknown, pendente: string): Metric => {
 
 export const parseLojasExcluidas = (v: unknown): Metric => parseContadorInteiro(v, EXCLUIDAS_PENDING);
 
+/** Motivos enquanto o Backend não manda os contadores da 081. */
+export const VENCIDAS_PENDING = 'Aguardando o Backend (migração 081).';
+export const SUSPENSAS_PENDING = 'Aguardando o Backend (migração 081).';
+
 /** Motivo enquanto o Backend não manda excluidas_de_pagantes (080). */
 export const EXCLUIDAS_DE_PAGANTES_PENDING = 'Aguardando o Backend (migração 080).';
 
@@ -91,6 +98,8 @@ export const parseFinanceDashboard = (raw: any, source: 'rpc' | 'sample' = 'rpc'
     testesExcluidos: num(raw?.lojas_de_teste_excluidas),
     lojasExcluidas: parseLojasExcluidas(raw?.lojas_excluidas),
     excluidasDePagantes: parseContadorInteiro(raw?.excluidas_de_pagantes, EXCLUIDAS_DE_PAGANTES_PENDING),
+    vencidasSemRenovacao: parseContadorInteiro(raw?.vencidas_sem_renovacao, VENCIDAS_PENDING),
+    suspensasCount: parseContadorInteiro(raw?.suspensas, SUSPENSAS_PENDING),
     pagantes: { quantidade: parseMetric(raw?.pagantes?.quantidade), porPlano, legadosForaDosNumeros: num(raw?.pagantes?.planos_legados_fora_dos_numeros) },
     mrr: { ...parseMetric(raw?.mrr_centavos), nota: str(raw?.mrr_centavos?.nota) },
     ticket: parseMetric(raw?.ticket_medio_centavos),
