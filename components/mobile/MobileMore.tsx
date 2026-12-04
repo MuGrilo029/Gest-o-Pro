@@ -106,7 +106,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
           <ArrowLeft size={18} /> {label}
         </button>
         <div className={`${darkMode ? 'dark' : ''}`}>
-          <div className="bg-wine-50 dark:bg-slate-900 rounded-2xl p-3 text-wine-950 dark:text-slate-100 overflow-x-auto">
+          <div className="mobile-touch-44 bg-wine-50 dark:bg-slate-900 rounded-2xl p-3 text-wine-950 dark:text-slate-100 overflow-x-auto">
             <ResponsiveTables always>
               <Suspense fallback={<p className="text-sm text-slate-400 p-4">Carregando...</p>}>
                 {renderPage(openView)}

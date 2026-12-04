@@ -185,3 +185,11 @@ body {
   .cards-on-mobile td[colspan] { display: block; text-align: center; }
   .cards-on-mobile td[colspan]::before, .cards-on-mobile td:not([data-label])::before { content: none; }
 }
+
+/* Celular: telas desktop abertas pelo menu Mais ganham alvo de toque de 44px (sem mexer no desktop). */
+.mobile-touch-44 button,
+.mobile-touch-44 a[href],
+.mobile-touch-44 [role="button"] {
+  min-height: 44px;
+  min-width: 44px;
+}
