@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { test, expect, login } from './support/fixtures';
+import { test, expect, login, irParaRevisao } from './support/fixtures';
 
 /**
  * Fluxos da loja que bloqueiam a venda (decisão 55): venda no PDV, entrada de estoque e lançamento financeiro.
@@ -25,7 +25,7 @@ test.describe('loja', () => {
     await page.getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
     await expect(page.getByText('1 itens')).toBeVisible();
 
-    await page.getByRole('button', { name: /finalizar venda/i }).click();
+    await irParaRevisao(page);
     const confirm = page.getByRole('button', { name: /confirmar lançamento|confirmar venda|finalizar/i }).last();
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
 
@@ -47,7 +47,7 @@ test.describe('loja', () => {
     await goTo(page, 'Vendas / PDV');
     await page.getByPlaceholder('Buscar produtos...').fill('Sofá E2E');
     await page.getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
-    await page.getByRole('button', { name: /finalizar venda/i }).click();
+    await irParaRevisao(page);
     const confirm = page.getByRole('button', { name: /confirmar lançamento|confirmar venda|finalizar/i }).last();
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
     await expect(page.getByText(/venda (realizada|registrada|finalizada|concluída)/i).first()).toBeVisible();
@@ -69,10 +69,12 @@ test.describe('loja', () => {
     await goTo(page, 'Vendas / PDV');
     await page.getByPlaceholder('Buscar produtos...').fill('Mesa E2E');
     await page.getByRole('heading', { name: 'Mesa E2E' }).click();
-    await page.getByLabel('Desconto (R$)').fill('100');
-    await page.getByLabel('Pagamento', { exact: true }).selectOption('Cartão Crédito');
-    await page.getByLabel('Parcelas').selectOption('3');
-    await page.getByRole('button', { name: /finalizar venda/i }).click();
+    // Carrinho → "Continuar" → tela de dados e pagamento → "Revisar Pedido".
+    await page.getByRole('button', { name: /^continuar$/i }).click();
+    await page.getByLabel('Desconto', { exact: true }).fill('100');
+    await page.getByLabel('Método de Pagamento', { exact: true }).selectOption('Cartão Crédito');
+    await page.getByLabel('Parcelas', { exact: true }).selectOption('3');
+    await page.getByRole('button', { name: /revisar pedido/i }).click();
     const confirm = page.getByRole('button', { name: /confirmar lançamento|confirmar venda|finalizar/i }).last();
     if (await confirm.isVisible().catch(() => false)) await confirm.click();
 

@@ -47,3 +47,12 @@ export const login = async (page: Page, who: 'admin' | 'owner') => {
 export const openFromMenu = async (page: Page, label: RegExp) => {
   await page.getByRole('button', { name: label }).first().click();
 };
+
+/**
+ * Venda no PDV desktop, do carrinho até a revisão: "Continuar" (carrinho só tem produtos)
+ * leva à tela de dados, entrega e pagamento; "Revisar Pedido" leva à confirmação.
+ */
+export const irParaRevisao = async (page: Page) => {
+  await page.getByRole('button', { name: /^continuar$/i }).click();
+  await page.getByRole('button', { name: /revisar pedido/i }).click();
+};
