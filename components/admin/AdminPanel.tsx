@@ -12,7 +12,6 @@ import { PlanChangePanel } from './PlanChangePanel';
 import { ModuleOverridesPanel } from './ModuleOverridesPanel';
 import { DeleteStorePanel } from './DeleteStorePanel';
 import { TeamPanel } from '../TeamPanel';
-import { FinanceDashboard } from './FinanceDashboard';
 
 /**
  * Painel admin da plataforma: uma tela de assinaturas (decisões 33–38 e 41).
@@ -73,8 +72,6 @@ const field = 'rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2
 
 export const AdminPanel: React.FC = () => {
   const { startImpersonation, stopImpersonation, impersonatedStore, activeStore, reload, isPlatformAdmin } = useStore();
-  // Dashboard financeiro: aba só para o dono do SaaS (a tela inteira já é só dele; o banco confere de novo).
-  const [view, setView] = useState<'assinaturas' | 'financeiro'>('assinaturas');
   const [rows, setRows] = useState<AdminStoreRow[]>([]);
   const [next, setNext] = useState<{ afterKey: string; afterId: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -196,36 +193,12 @@ export const AdminPanel: React.FC = () => {
     else await load();
   };
 
-  const viewSwitch = isPlatformAdmin ? (
-    <div role="tablist" aria-label="Visão do painel" className="flex gap-1">
-      {([['assinaturas', 'Assinaturas'], ['financeiro', 'Financeiro']] as const).map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={view === id} onClick={() => setView(id)} className={`px-3 py-2 text-sm rounded-t-lg ${view === id ? 'font-semibold text-wine-950 dark:text-white border-b-2 border-wine-900' : 'text-wine-600 dark:text-slate-400'}`}>{label}</button>
-      ))}
-    </div>
-  ) : null;
-
-  if (view === 'financeiro' && isPlatformAdmin) {
-    return (
-      <div className="max-w-6xl mx-auto" data-testid="admin-panel">
-        <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h1 className="text-2xl font-bold text-wine-950 dark:text-white">Financeiro</h1>
-            <p className="text-sm text-wine-600 dark:text-slate-400">Pagantes, receita e atrasos da plataforma. Só o dono do SaaS acessa esta tela.</p>
-          </div>
-          {viewSwitch}
-        </header>
-        <FinanceDashboard />
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-6xl mx-auto" data-testid="admin-panel">
       <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h1 className="text-2xl font-bold text-wine-950 dark:text-white">Assinaturas</h1>
           <p className="text-sm text-wine-600 dark:text-slate-400">Lojas, planos e prazos. Só o dono do SaaS acessa esta tela.</p>
-          <div className="mt-2">{viewSwitch}</div>
         </div>
         <div className="flex gap-2">
           <button onClick={() => setCreating(true)} className={`${btnPrimary} flex items-center gap-1`}><Plus size={16} aria-hidden="true" /> Criar loja</button>

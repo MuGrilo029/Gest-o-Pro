@@ -43,6 +43,7 @@ import {
   Store as StoreIcon,
   Boxes,
   Search,
+  DollarSign,
 } from 'lucide-react';
 
 // Telas carregadas sob demanda (code-splitting): cada uma vira um arquivo próprio.
@@ -50,6 +51,7 @@ const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name:
   React.lazy(() => loader().then(m => ({ default: m[name] as React.ComponentType<any> })));
 const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
 const AdminPanel = lazyPage(() => import('./components/admin/AdminPanel'), 'AdminPanel');
+const FinanceDashboard = lazyPage(() => import('./components/admin/FinanceDashboard'), 'FinanceDashboard');
 const Financial = lazyPage(() => import('./pages/Financial'), 'Financial');
 const Inventory = lazyPage(() => import('./pages/Inventory'), 'Inventory');
 const Sales = lazyPage(() => import('./pages/Sales'), 'Sales');
@@ -83,6 +85,7 @@ const VIEW_ICONS: Partial<Record<AppView, React.ReactNode>> = {
   DELIVERIES: <Truck size={20} />,
   SETTINGS: <Settings size={20} />,
   STORE_ADMIN: <StoreIcon size={20} />,
+  ADMIN_FINANCE: <DollarSign size={20} />,
   TEAM: <Users size={20} />,
 };
 
@@ -276,6 +279,7 @@ const AppContent: React.FC = () => {
       case 'DELIVERIES': return <Deliveries />;
       case 'SETTINGS': return <SettingsPage />;
       case 'STORE_ADMIN': return isSuperAdminMode ? <AdminPanel /> : <Dashboard />;
+      case 'ADMIN_FINANCE': return isSuperAdminMode ? <FinanceDashboard /> : <Dashboard />;
       case 'TEAM': return <Team />;
       case 'SUPPLIERS': return <Suppliers />;
       case 'REPORTS': return <Reports />;
@@ -325,6 +329,7 @@ const AppContent: React.FC = () => {
           label: 'Administração SaaS',
           items: [
             { view: 'DASHBOARD' as AppView, label: 'Assinaturas' },
+            { view: 'ADMIN_FINANCE' as AppView, label: 'Financeiro' },
           ].filter(v => !normalizedQuery || v.label.toLowerCase().includes(normalizedQuery)),
         },
       ].filter(s => s.items.length > 0)
@@ -508,8 +513,8 @@ const AppContent: React.FC = () => {
         </header>
 
         {/* View Area */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900 transition-colors duration-200 print:overflow-visible print:h-auto print:p-0">
-          <div className="w-full max-w-screen-2xl mx-auto animate-fade-in">
+        <main className={`flex-1 overflow-y-auto transition-colors duration-200 print:overflow-visible print:h-auto print:p-0 ${isSuperAdminMode && currentView === 'ADMIN_FINANCE' ? 'bg-[#0B0E17] p-0' : 'p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900'}`}>
+          <div className={isSuperAdminMode && currentView === 'ADMIN_FINANCE' ? 'w-full min-h-full animate-fade-in' : 'w-full max-w-screen-2xl mx-auto animate-fade-in'}>
             <Suspense fallback={<LoadingScreen message="Carregando tela..." />}>
               {renderView()}
             </Suspense>

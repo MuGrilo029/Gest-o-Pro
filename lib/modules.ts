@@ -222,10 +222,10 @@ export const ROLE_LABELS: Record<StoreRole, string> = {
  * Telas só do administrador da plataforma (o dono do SaaS, is_platform_admin): o painel de assinaturas.
  * Não existe papel de suporte (decisão 33). Dono, gerente e vendedor de loja não acessam.
  */
-export const PLATFORM_ADMIN_VIEWS: AppView[] = ['STORE_ADMIN'];
+export const PLATFORM_ADMIN_VIEWS: AppView[] = ['STORE_ADMIN', 'ADMIN_FINANCE'];
 
 /** Telas que só dono/gerente acessam, mesmo que o vendedor tenha permissão marcada. */
-export const MANAGER_ONLY_VIEWS: AppView[] = ['SETTINGS', 'STORE_ADMIN', 'TEAM', 'PAYABLES', 'RECEIVABLES', 'BOLETOS', 'REPORTS'];
+export const MANAGER_ONLY_VIEWS: AppView[] = ['SETTINGS', 'STORE_ADMIN', 'ADMIN_FINANCE', 'TEAM', 'PAYABLES', 'RECEIVABLES', 'BOLETOS', 'REPORTS'];
 
 export const getModule = (key: ModuleKey) => MODULES.find(m => m.key === key)!;
 
