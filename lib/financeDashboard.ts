@@ -35,6 +35,21 @@ export const metricText = (m: Metric, fmt: (v: number) => string = String): stri
   return fmt(m.value);
 };
 
+/**
+ * Nota de taxa: "Taxa: 12,5%" quando existe; sem dado, "Taxa sem dado: <motivo>." sem ponto final duplicado.
+ */
+export const taxaNote = (m: Metric, fmt: (v: number) => string = String): string => {
+  if (m.semDado || m.value === null) {
+    const motivo = (m.motivo ?? 'sem dado').trim().replace(/\.+$/, '');
+    return `Taxa sem dado: ${motivo}.`;
+  }
+  return `Taxa: ${fmt(m.value)}`;
+};
+
+/** Aviso fixo de loja de teste fora dos números (vazio quando não há loja de teste excluída). */
+export const semTesteNote = (testes: number): string =>
+  testes > 0 ? `Não inclui ${testes} loja(s) de teste.` : '';
+
 /** Rótulo da faixa de atraso, como aparece na tela. */
 export const FAIXA_LABEL: Record<string, string> = {
   '1-7': '1 a 7 dias',

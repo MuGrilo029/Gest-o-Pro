@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { baseSum, formatCentsBRL, formatPct, metricText, FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, CHURN_TEXT, BASE_TEXT, EXCLUIDAS_TEXT, EXCLUIDAS_DE_PAGANTES_TEXT } from '../lib/financeDashboard';
+import { baseSum, formatCentsBRL, formatPct, metricText, taxaNote, semTesteNote, FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, CHURN_TEXT, BASE_TEXT, EXCLUIDAS_TEXT, EXCLUIDAS_DE_PAGANTES_TEXT } from '../lib/financeDashboard';
+
+describe('notas da tela', () => {
+  it('taxa com dado mostra o percentual', () => {
+    expect(taxaNote({ value: 12.5, semDado: false, motivo: null } as any, formatPct)).toBe('Taxa: 12,5%');
+  });
+
+  it('taxa sem dado não repete o ponto final do motivo', () => {
+    const m = { value: null, semDado: true, motivo: 'Não há foto dos pagantes no início do período.' } as any;
+    expect(taxaNote(m, formatPct)).toBe('Taxa sem dado: Não há foto dos pagantes no início do período.');
+    expect(taxaNote({ value: null, semDado: true, motivo: 'Sem base.' } as any, formatPct)).not.toMatch(/\.\.$/);
+  });
+
+  it('taxa sem dado e sem motivo mostra "sem dado"', () => {
+    expect(taxaNote({ value: null, semDado: true, motivo: null } as any, formatPct)).toBe('Taxa sem dado: sem dado.');
+  });
+
+  it('aviso de loja de teste só aparece quando há loja de teste excluída dos números', () => {
+    expect(semTesteNote(0)).toBe('');
+    expect(semTesteNote(1)).toBe('Não inclui 1 loja(s) de teste.');
+  });
+});
 import { EXCLUIDAS_DE_PAGANTES_PENDING, EXCLUIDAS_PENDING,SAMPLE_RAW, parseFinanceDashboard, parseMetric, sampleDataAllowed, sampleFinanceData } from '../lib/financeDashboardModel';
 import exemplo from './fixtures/contrato-dashboard-financeiro-exemplo';
 

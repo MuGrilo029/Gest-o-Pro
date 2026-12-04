@@ -67,6 +67,8 @@ export interface AdminStoreRow {
   createdAt: string | null;
   /** Exclusão começada e não concluída: o painel só oferece concluir. */
   deletionPending: boolean;
+  /** Loja marcada como teste (stores.is_test). Ausente até a lista do servidor devolver o campo. */
+  isTest?: boolean;
 }
 
 export interface AdminStorePage {
@@ -97,6 +99,7 @@ export const mapStoreRow = (r: any): AdminStoreRow => ({
   maxSellers: toNum(r.max_sellers),
   createdAt: r.created_at ?? null,
   deletionPending: r.exclusao_pendente === true,
+  isTest: r.is_test === true ? true : r.is_test === false ? false : undefined,
 });
 
 /** Lista de assinaturas (RPC 034, paginada por cursor composto). */

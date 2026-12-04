@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Loader2 } from 'lucide-react';
-import { BASE_TEXT, CHURN_TEXT, EXCLUIDAS_DE_PAGANTES_TEXT, EXCLUIDAS_TEXT, SUSPENSAS_TEXT, VENCIDAS_TEXT,FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, SITUACAO_LABEL, baseSum, formatCentsBRL, formatPct, metricText } from '../../lib/financeDashboard';
+import { BASE_TEXT, CHURN_TEXT, EXCLUIDAS_DE_PAGANTES_TEXT, EXCLUIDAS_TEXT, SUSPENSAS_TEXT, VENCIDAS_TEXT,FAIXA_LABEL, MANUAL_RECEIVED_NOTICE, SITUACAO_LABEL, baseSum, formatCentsBRL, formatPct, metricText, semTesteNote, taxaNote } from '../../lib/financeDashboard';
 import { FinanceDashboardData, SAMPLE_LABEL } from '../../lib/financeDashboardModel';
 import { loadFinanceDashboard } from '../../lib/financeDashboardData';
+import { AdminStoreRow, StoreStatus, listStores } from '../../lib/adminApi';
+
+const STATUS_TEXT: Record<StoreStatus, string> = { active: 'Ativa', trial: 'Teste', suspended: 'Suspensa', expired: 'Expirada' };
+const PLANO_TEXT: Record<string, string> = { inicio: 'Início', crescimento: 'Crescimento', avancado: 'Avançado', customizado: 'Personalizado' };
 import { useStore } from '../../contexts/StoreContext';
 
 /**
@@ -29,6 +33,18 @@ export const FinanceDashboard: React.FC = () => {
   const [data, setData] = useState<FinanceDashboardData | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [lojas, setLojas] = useState<AdminStoreRow[] | null>(null);
+  const [lojasErro, setLojasErro] = useState(false);
+
+  // Bloco Assinaturas: lista de lojas (mesma fonte da aba Assinaturas), com etiqueta de teste.
+  useEffect(() => {
+    if (!isPlatformAdmin) return;
+    let cancelled = false;
+    listStores({})
+      .then(page => { if (!cancelled) setLojas(page.items); })
+      .catch(() => { if (!cancelled) setLojasErro(true); });
+    return () => { cancelled = true; };
+  }, [isPlatformAdmin]);
 
   useEffect(() => {
     if (!isPlatformAdmin) return;
@@ -80,9 +96,32 @@ export const FinanceDashboard: React.FC = () => {
         {data.pagantes.legadosForaDosNumeros > 0 && <> Planos legados fora dos números: {data.pagantes.legadosForaDosNumeros}.</>}
       </p>
 
+      <section aria-label="Assinaturas" className="p-4 rounded-xl bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-700 space-y-2">
+        <h3 className="font-semibold text-wine-950 dark:text-white">Assinaturas</h3>
+        {lojasErro ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">Não foi possível carregar as assinaturas.</p>
+        ) : lojas === null ? (
+          <p className="text-sm">Carregando assinaturas…</p>
+        ) : lojas.length === 0 ? (
+          <p className="text-sm">Nenhuma loja cadastrada.</p>
+        ) : (
+          <ul className="divide-y divide-wine-100 dark:divide-slate-700 text-sm">
+            {lojas.map(l => (
+              <li key={l.id} className="py-2 flex flex-wrap items-center gap-2">
+                <span className="font-medium">{l.name}</span>
+                <span className="text-wine-600 dark:text-slate-400">{l.plan ? (PLANO_TEXT[l.plan] ?? l.plan) : 'sem plano'}</span>
+                <span className="text-wine-600 dark:text-slate-400">· {STATUS_TEXT[l.status] ?? l.status}</span>
+                {l.isTest && <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 text-xs font-semibold">teste</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-wine-600 dark:text-slate-400">Lojas marcadas como teste aparecem com a etiqueta "teste" e ficam fora dos números.</p>
+      </section>
+
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Indicadores">
-        <Indicator title="Pagantes" value={metricText(pagantes)} period={periodo} note="Lojas pagantes agora, sem lojas em teste." />
-        <Indicator title="MRR" value={metricText(data.mrr, money)} period={periodo} note={data.mrr.nota} />
+        <Indicator title="Pagantes" value={metricText(pagantes)} period={periodo} note={[`Lojas pagantes agora.`, semTesteNote(data.testesExcluidos)].filter(Boolean).join(' ')} />
+        <Indicator title="MRR" value={metricText(data.mrr, money)} period={periodo} note={[data.mrr.nota, semTesteNote(data.testesExcluidos)].filter(Boolean).join(' ')} />
         <Indicator title="Ticket médio" value={metricText(data.ticket, money)} period={periodo} note="Valor médio mensal por loja paga." />
         <Indicator title="Inadimplência" value={metricText(data.atrasados.inadimplencia, formatPct)} period={periodo} note={data.atrasados.inadimplencia.nota} />
         <Indicator title="Atrasados" value={metricText(atrasados)} period={periodo} note={`MRR em atraso: ${money(data.atrasados.mrrCentavos)}`} />
@@ -91,9 +130,9 @@ export const FinanceDashboard: React.FC = () => {
         <Indicator title="Testes ativos" value={String(data.trials.ativos)} period="agora" note={`Vencem em 7 dias: ${data.trials.vencemEm7Dias}.`} />
         <Indicator title="Recebido" value={metricText(data.recebido.total, money)} period={periodo} note={`Origem: ${data.recebido.origem.replace(/_/g, ' ')}.`} />
         <Indicator title="Novos pagantes" value={metricText(data.novosPagantes)} period={periodo} />
-        <Indicator title="Conversão trial → pago" value={metricText(data.conversao.lojasConvertidas)} period={periodo} note={`Taxa: ${metricText(data.conversao.taxa, formatPct)}`} />
+        <Indicator title="Conversão trial → pago" value={metricText(data.conversao.lojasConvertidas)} period={periodo} note={taxaNote(data.conversao.taxa, formatPct)} />
         <Indicator title="Churn" value={metricText(data.churn.encerradas)} period={periodo}
-          note={`Taxa: ${metricText(data.churn.taxa, formatPct)}. ${CHURN_TEXT}`} />
+          note={`${taxaNote(data.churn.taxa, formatPct)} ${CHURN_TEXT}`} />
         <Indicator title="Excluídas de pagantes" value={metricText(data.excluidasDePagantes)} period={periodo} note={EXCLUIDAS_DE_PAGANTES_TEXT} />
         <Indicator title="Vencidas sem renovação" value={metricText(data.vencidasSemRenovacao)} period={periodo} note={VENCIDAS_TEXT} />
         <Indicator title="Suspensas" value={metricText(data.suspensasCount)} period="agora" note={SUSPENSAS_TEXT} />
