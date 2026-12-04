@@ -42,7 +42,7 @@ export const Settings: React.FC = () => {
 
   // Configurações só abrem para dono/gerente (ver lib/modules.ts), então
   // todas as abas ficam liberadas para quem chega aqui.
-  const { isManager, brandColor, setBrandColor, legacyMode, isPlatformAdmin, impersonatedStore, activeStore } = useStore();
+  const { isManager, brandColor, setBrandColor, legacyMode, isPlatformAdmin, impersonatedStore, activeStore, isModuleEnabled } = useStore();
   // Admin da plataforma sem personificar loja: esconde abas que só o lojista deve editar.
   const isPlatformAdminView = isPlatformAdmin && !impersonatedStore;
   // Admin da plataforma: sem gestão interna da loja (categorias, taxas, empresa, emissão, importação)
@@ -386,6 +386,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               value={generalForm.address}
               onChange={e => setGeneralForm({ ...generalForm, address: e.target.value })}
             />
+            {isModuleEnabled('brand') && (
             <div className="pt-2">
               <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">Cor da marca da loja</label>
               <div className="flex flex-wrap items-center gap-3 mt-1">
@@ -406,11 +407,13 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               </div>
               <p className="text-xs text-wine-500 dark:text-slate-400 mt-1">Muda os botões, menus e destaques desta loja. Vale para todos que usam a loja.</p>
             </div>
+            )}
             <SellerDiscountLimitField />
             <div className="pt-4">
               <Button type="submit">Salvar Alterações</Button>
             </div>
 
+            {isModuleEnabled('push_notifications') && (
             <div className="pt-6 border-t border-wine-100 dark:border-slate-700">
               <h4 className="text-sm font-bold text-wine-900 dark:text-white mb-2 uppercase tracking-wide">
                 Notificações no Dispositivo (Web Push / PWA)
@@ -420,6 +423,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               </p>
               <PushNotificationStatus />
             </div>
+            )}
           </form>
         )}
 
