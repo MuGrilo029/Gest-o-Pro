@@ -142,6 +142,15 @@ const AppContent: React.FC = () => {
     subscription,
   } = useStore();
   const [isSidebarOpen, setSidebarOpen] = useState(true);
+  // Dono do SaaS fora de uma loja: só o painel de assinaturas.
+  const isSuperAdminMode = isPlatformAdmin && !impersonatedStore;
+
+  // Admin da plataforma abre direto em Assinaturas (na entrada e quando a impersonação termina).
+  // Não reforça a tela a cada navegação: depende só de isInitialized e isSuperAdminMode.
+  useEffect(() => {
+    if (isInitialized && isSuperAdminMode) navigateTo('STORE_ADMIN');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isInitialized, isSuperAdminMode]);
 
   // Seções abertas por padrão; guardamos só as que o usuário fechou (por usuário, no navegador).
   const sidebarStorage = typeof window !== 'undefined' ? window.localStorage : null;
@@ -197,6 +206,18 @@ const AppContent: React.FC = () => {
   if (!isInitialized) return <LoadingScreen message="Carregando dados da loja..." />;
 
   // Entregador (decisão 71) usa só a tela de entregas no celular, sem a versão desktop.
+  if (isMobileMode && isSuperAdminMode) {
+    return (
+      <div className="min-h-screen bg-[#0B0E17] p-4">
+        <DialogHost />
+        <div className="flex justify-end mb-2">
+          <button type="button" onClick={() => handleToggleMobileMode(false)} className="min-h-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Voltar ao desktop</button>
+        </div>
+        <Suspense fallback={<LoadingScreen message="Carregando painel..." />}><AdminPanel /></Suspense>
+      </div>
+    );
+  }
+
   if (isMobileMode || role === 'ENTREGADOR') {
     return (
       <>
@@ -233,9 +254,6 @@ const AppContent: React.FC = () => {
       addNotification(err.message || 'Não foi possível trocar de loja.', 'error');
     }
   };
-
-  // Dono do SaaS fora de uma loja: só o painel de assinaturas.
-  const isSuperAdminMode = isPlatformAdmin && !impersonatedStore;
 
   // Primeira tela que o usuário pode abrir (para o botão "voltar").
   const firstAllowedView = MODULES.flatMap(m => m.views).find(v => canAccessView(v.view))?.view;
