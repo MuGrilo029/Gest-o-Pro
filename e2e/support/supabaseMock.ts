@@ -101,13 +101,19 @@ export class MockDb {
 
   sellers(storeId: string) { return this.members.filter(m => m.storeId === storeId && m.role === 'SELLER'); }
 
+  /** O que o plano daria, sem olhar o override. */
+  planModuleEnabled(storeId: string, key: string) {
+    if (CORE.has(key)) return true;
+    const st = this.stores.find(s => s.id === storeId);
+    const plan = st?.status === 'trial' ? 'trial' : st?.plan || 'inicio';
+    return (PLAN_MODULES[plan] || PLAN_MODULES.inicio).includes(key);
+  }
+
   moduleEnabled(storeId: string, key: string) {
     if (CORE.has(key)) return true;
     const ov = this.overrides.find(o => o.storeId === storeId && o.module === key);
     if (ov) return ov.enabled;
-    const st = this.stores.find(s => s.id === storeId);
-    const plan = st?.status === 'trial' ? 'trial' : st?.plan || 'inicio';
-    return (PLAN_MODULES[plan] || PLAN_MODULES.inicio).includes(key);
+    return this.planModuleEnabled(storeId, key);
   }
 }
 
@@ -294,7 +300,7 @@ const RPC: Record<string, RpcHandler> = {
     return {
       body: keys.map(k => {
         const ov = db.overrides.find(o => o.storeId === a.p_store && o.module === k);
-        return { module_key: k, enabled: db.moduleEnabled(a.p_store, k), core: CORE.has(k), override: ov ? (ov.enabled ? 'grant' : 'revoke') : null };
+        return { module_key: k, enabled: db.moduleEnabled(a.p_store, k), plan_enabled: db.planModuleEnabled(a.p_store, k), core: CORE.has(k), override: ov ? (ov.enabled ? 'grant' : 'revoke') : null };
       }),
     };
   },
