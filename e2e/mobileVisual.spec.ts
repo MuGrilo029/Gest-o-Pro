@@ -86,4 +86,12 @@ test.describe('mobile 390px — padrão visual', () => {
     await checkVisual(page, 'Financeiro-receber');
 
   });
+  test('visual 390: Boletos', async ({ page, db }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    db!.stores[0].plan = 'avancado';
+    await login(page, 'owner');
+    await openMais(page, /^boletos$/i);
+    await checkVisual(page, 'Boletos');
+
+  });
 });
