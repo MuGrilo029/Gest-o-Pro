@@ -46,7 +46,7 @@ describe('plano Personalizado (074)', () => {
     const [row] = await t.sql<any>("SELECT key, active, max_sellers FROM plans WHERE key = 'customizado'");
     expect(row).toEqual({ key: 'customizado', active: true, max_sellers: null });
     const base = await t.sql<{ module_key: string }>("SELECT module_key FROM plan_modules WHERE plan_key = 'customizado' AND enabled ORDER BY module_key");
-    expect(base.map(r => r.module_key)).toEqual(['customers', 'dashboard', 'inventory', 'sales', 'settings']);
+    expect(base.map(r => r.module_key)).toEqual(['customers', 'dashboard', 'financial', 'inventory', 'sales', 'settings']);
   });
 
   it('o fluxo comum não entra no Personalizado', async () => {
@@ -56,7 +56,7 @@ describe('plano Personalizado (074)', () => {
   });
 
   it('só o admin da plataforma define o Personalizado (o dono é recusado)', async () => {
-    const msg = await t.fails(owner, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 19900, 3, ['financial']]);
+    const msg = await t.fails(owner, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 19900, 3, ['boletos']]);
     expect(msg).toMatch(/Apenas o administrador/);
     expect((await planOf(store)).plan).toBe('crescimento');
   });
@@ -64,32 +64,32 @@ describe('plano Personalizado (074)', () => {
   it('valida valor, limite de vendedores, módulo essencial, módulo inexistente e dependências', async () => {
     const call = (cents: number, limit: number, mods: string[]) =>
       t.fails(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, cents, limit, mods]);
-    expect(await call(-1, 3, ['financial'])).toMatch(/Valor mensal inválido/);
-    expect(await call(100000001, 3, ['financial'])).toMatch(/Valor mensal inválido/);
-    expect(await call(1000, 0, ['financial'])).toMatch(/Limite de vendedores inválido/);
-    expect(await call(1000, 7, ['financial'])).toMatch(/Limite de vendedores inválido/);
+    expect(await call(-1, 3, ['boletos'])).toMatch(/Valor mensal inválido/);
+    expect(await call(100000001, 3, ['boletos'])).toMatch(/Valor mensal inválido/);
+    expect(await call(1000, 0, ['boletos'])).toMatch(/Limite de vendedores inválido/);
+    expect(await call(1000, 7, ['boletos'])).toMatch(/Limite de vendedores inválido/);
     expect(await call(1000, 3, ['sales'])).toMatch(/essencial/);
+    expect(await call(1000, 3, ['financial'])).toMatch(/essencial/);
     expect(await call(1000, 3, ['xpto'])).toMatch(/inválido/);
-    expect(await call(1000, 3, ['boletos'])).toMatch(/DEPENDENCIA/);
     expect(await call(1000, 3, ['custom_production'])).toMatch(/DEPENDENCIA/);
     expect((await planOf(store)).plan).toBe('crescimento');
   });
 
   it('cobrança fora do Asaas é obrigatória', async () => {
     await t.sql("UPDATE stores SET billing_mode = 'gateway' WHERE id = $1", [store]);
-    const msg = await t.fails(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 1000, 3, ['financial']]);
+    const msg = await t.fails(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 1000, 3, ['boletos']]);
     expect(msg).toMatch(/contrato manual/);
     await t.sql("UPDATE stores SET billing_mode = 'manual_contract' WHERE id = $1", [store]);
   });
 
   it('limite menor que os vendedores atuais é recusado', async () => {
-    const msg = await t.fails(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 1000, 1, ['financial']]);
+    const msg = await t.fails(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 1000, 1, ['boletos']]);
     expect(msg).toMatch(/LIMITE_VENDEDORES/);
     expect((await planOf(store)).plan).toBe('crescimento');
   });
 
   it('entra no Personalizado com valor zero: módulos escolhidos, limite e assinatura da loja', async () => {
-    const res = await t.as<any>(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[]) AS r', [store, 0, 3, ['financial', 'boletos', 'brand']]);
+    const res = await t.as<any>(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[]) AS r', [store, 0, 3, ['boletos', 'brand']]);
     expect(res[0].r).toMatchObject({ plan: 'customizado', monthly_cents: 0, seller_limit: 3 });
     expect(await planOf(store)).toEqual({ plan: 'customizado', lim: 3 });
 
@@ -97,17 +97,17 @@ describe('plano Personalizado (074)', () => {
     expect(sub).toEqual({ plan_id: 'customizado', price_cents: 0, status: 'active' });
 
     expect(await enabledModules(store)).toEqual(['boletos', 'brand', 'customers', 'dashboard', 'financial', 'inventory', 'sales', 'settings']);
-    expect(await activeOverrides(store)).toEqual(['boletos', 'brand', 'financial']);
+    expect(await activeOverrides(store)).toEqual(['boletos', 'brand']);
     expect((await t.sql<{ n: number }>("SELECT count(*)::int AS n FROM admin_audit_logs WHERE store_id = $1 AND action = 'custom_plan_set'", [store]))[0].n).toBe(1);
   });
 
   it('ajuste pelo admin troca módulos e limite e revoga os ajustes anteriores', async () => {
-    await t.as(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 19990, 2, ['financial', 'production', 'custom_production', 'boletos']]);
+    await t.as(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [store, 19990, 2, ['production', 'custom_production', 'boletos']]);
     expect(await planOf(store)).toEqual({ plan: 'customizado', lim: 2 });
     const [sub] = await t.sql<any>('SELECT price_cents FROM subscriptions WHERE store_id = $1', [store]);
     expect(sub.price_cents).toBe(19990);
     expect(await enabledModules(store)).toEqual(['boletos', 'custom_production', 'customers', 'dashboard', 'financial', 'inventory', 'production', 'sales', 'settings']);
-    expect(await activeOverrides(store)).toEqual(['boletos', 'custom_production', 'financial', 'production']);
+    expect(await activeOverrides(store)).toEqual(['boletos', 'custom_production', 'production']);
   });
 
   it('limite de vendedores vale na inclusão: 3º vendedor com limite 2 é recusado', async () => {
@@ -140,7 +140,7 @@ describe('plano Personalizado (074)', () => {
   });
 
   it('o teste não aceita o Personalizado (admin e escolha de plano do teste)', async () => {
-    const msg = await t.fails(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [trialStore, 1000, 3, ['financial']]);
+    const msg = await t.fails(admin, 'SELECT admin_set_custom_plan($1, $2, $3, $4::text[])', [trialStore, 1000, 3, ['boletos']]);
     expect(msg).toMatch(/TESTE/);
     const msg2 = await t.fails(owner2, 'SELECT choose_trial_plan($1)', ['customizado']);
     expect(msg2).toMatch(/inválido|Plano/i);

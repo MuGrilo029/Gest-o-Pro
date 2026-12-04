@@ -57,12 +57,12 @@ describe('068: bucket boletos', () => {
 
   it('exige financial E boletos: Início recusado; override desliga e religar devolve o acesso', async () => {
     expect(await putFails(ownerI, `${storeI}/i.pdf`)).toMatch(/row-level security/);
-    for (const mod of ['boletos', 'financial']) {
-      await t.as(admin, `SELECT admin_set_module_override($1, $2, false)`, [storeA, mod]);
-      expect(await list(ownerA), mod).toEqual([]);
-      expect(await putFails(ownerA, `${storeA}/off.pdf`), mod).toMatch(/row-level security/);
-      await t.as(admin, `SELECT admin_clear_module_override($1, $2)`, [storeA, mod]);
-    }
+    // Financeiro é essencial (082): não dá para desligá-lo para cortar boletos. O corte é pelo boletos.
+    expect(await t.fails(admin, `SELECT admin_set_module_override($1, 'financial', false)`, [storeA])).toMatch(/MODULO_CORE/);
+    await t.as(admin, `SELECT admin_set_module_override($1, 'boletos', false)`, [storeA]);
+    expect(await list(ownerA)).toEqual([]);
+    expect(await putFails(ownerA, `${storeA}/off.pdf`)).toMatch(/row-level security/);
+    await t.as(admin, `SELECT admin_clear_module_override($1, 'boletos')`, [storeA]);
     expect(await list(ownerA)).toEqual([`${storeA}/dono.pdf`]);
   });
 

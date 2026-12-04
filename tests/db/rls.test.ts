@@ -130,9 +130,9 @@ describe('planos, módulos e core (048)', () => {
     expect(by.custom.active).toBe(false);
   });
 
-  it('core = dashboard, sales, customers, inventory, settings', async () => {
+  it('core = dashboard, sales, customers, inventory, settings, financial (financial: 082)', async () => {
     const rows = await t.sql(`SELECT key FROM module_catalog WHERE core ORDER BY key`);
-    expect(rows.map(r => r.key)).toEqual(['customers', 'dashboard', 'inventory', 'sales', 'settings']);
+    expect(rows.map(r => r.key)).toEqual(['customers', 'dashboard', 'financial', 'inventory', 'sales', 'settings']);
   });
 
   it('plano não consegue desligar módulo core', async () => {
@@ -144,10 +144,8 @@ describe('planos, módulos e core (048)', () => {
     await t.as(admin, `SELECT admin_set_module_override($1, 'deliveries', true)`, [storeB]);
     let [{ on }] = await t.as(admin, `SELECT store_module_enabled($1, 'deliveries') AS on`, [storeB]);
     expect(on).toBe(true);
-    await t.as(admin, `SELECT admin_set_module_override($1, 'financial', false)`, [storeB]);
-    [{ on }] = await t.as(admin, `SELECT store_module_enabled($1, 'financial') AS on`, [storeB]);
-    expect(on).toBe(false);
-    await t.as(admin, `SELECT admin_clear_module_override($1, 'financial')`, [storeB]);
+    // Financeiro é essencial (082): não aceita override, nem para desligar.
+    expect(await t.fails(admin, `SELECT admin_set_module_override($1, 'financial', false)`, [storeB])).toMatch(/MODULO_CORE/);
     [{ on }] = await t.as(admin, `SELECT store_module_enabled($1, 'financial') AS on`, [storeB]);
     expect(on).toBe(true);
     const [{ reason, expires_at }] = await t.sql(`SELECT reason, expires_at FROM store_module_overrides WHERE store_id = $1 AND module_key = 'deliveries' AND revoked_at IS NULL`, [storeB]);

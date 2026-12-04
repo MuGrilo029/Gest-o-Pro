@@ -40,7 +40,7 @@ describe('revisão Personalizado (074): autorização e leitura', () => {
   it('dono, gerente, vendedor e anônimo não executam nenhuma das três RPCs', async () => {
     const quem: Array<[string, string | null]> = [['dono', owner], ['gerente', manager], ['vendedor', seller], ['anônimo', null]];
     for (const [nome, uid] of quem) {
-      const set = await t.fails(uid, RPC_SET, [store, 19900, 3, ['financial']]);
+      const set = await t.fails(uid, RPC_SET, [store, 19900, 3, ['boletos']]);
       expect(set, `set_custom_plan como ${nome}`).toMatch(NAO_ADMIN);
       const clear = await t.fails(uid, RPC_CLEAR, [store, 'inicio']);
       expect(clear, `clear_custom_plan como ${nome}`).toMatch(NAO_ADMIN);
@@ -75,7 +75,7 @@ describe('revisão Personalizado (074): autorização e leitura', () => {
   });
 
   it('assinatura suspensa não é reativada por ajuste do Personalizado (o admin decide a cobrança antes)', async () => {
-    await t.as(admin, RPC_SET, [suspendedStore, 19900, 3, ['financial']]);
+    await t.as(admin, RPC_SET, [suspendedStore, 19900, 3, ['boletos']]);
     const [sub] = await t.sql<{ status: string; plan_id: string }>(
       'SELECT status, plan_id FROM subscriptions WHERE store_id = $1', [suspendedStore]);
     expect(sub.plan_id).toBe('customizado');
