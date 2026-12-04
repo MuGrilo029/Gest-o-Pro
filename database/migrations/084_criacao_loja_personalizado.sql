@@ -8,7 +8,11 @@
 -- Os outros planos seguem como antes: código inválido é recusado; trial continua só com plano padrão.
 -- _plan_rank NÃO muda (ele ordena troca de plano; 'customizado' fica fora da troca comum, como a 074 quer).
 -- Redefine as duas funções inteiras (CREATE OR REPLACE). Não edita a 067 (aplicada). Idempotente.
--- Depende da 074 (admin_set_custom_plan) para definir valor e módulos depois da criação.
+-- Dependências (ambas NÃO confirmadas como aplicadas em nenhum projeto; ver APLICADAS.md):
+--   * 067 (criar loja sem sobra): cria stores.creation_request_id e as RPCs que esta 084 redefine.
+--     Sem a 067 aplicada antes, esta 084 não tem base: admin_create_store_with_owner referencia a coluna.
+--   * 074 (admin_set_custom_plan e a CHECK stores_customizado_tem_limite): define valor, limite e módulos depois.
+-- Aplicar só nesta ordem, depois da aprovação do dono: 067 -> 074 -> 084.
 
 BEGIN;
 
