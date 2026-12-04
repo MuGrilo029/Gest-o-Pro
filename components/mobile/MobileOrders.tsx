@@ -290,9 +290,11 @@ export const MobileOrders: React.FC = () => {
                 <button type="button" onClick={() => setGroupStatus(activeGroup, 'RECEIVED')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5">
                   <CheckCircle size={14} /> Recebido
                 </button>
-                <button type="button" onClick={() => setGroupStatus(activeGroup, 'CANCELLED')} className="min-h-[44px] px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5">
-                  <XCircle size={14} /> Cancelado
-                </button>
+                <ManagerOnly>
+                  <button type="button" onClick={() => setGroupStatus(activeGroup, 'CANCELLED')} className="min-h-[44px] px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5">
+                    <XCircle size={14} /> Cancelado
+                  </button>
+                </ManagerOnly>
               </div>
             </div>
 
