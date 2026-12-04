@@ -102,23 +102,39 @@ export const MobileSettings: React.FC = () => {
   // Taxas de cartão
   const [feeForm, setFeeForm] = useState({ installments: 0, percentage: '' as string });
   const [savingFee, setSavingFee] = useState(false);
+  const [feeError, setFeeError] = useState<string | null>(null);
   const saveFee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (feeForm.percentage === '') return;
     const pct = Number(feeForm.percentage);
     const installments = Number(feeForm.installments) || 0;
     setSavingFee(true);
+    setFeeError(null);
     try {
       const existing = (cardFees || []).find(f => f.installments === installments);
-      if (existing) await updateCardFee({ ...existing, percentage: pct });
-      else await addCardFee({ id: getUUID(), installments, percentage: pct } as CardFee);
+      const ok = existing
+        ? await updateCardFee({ ...existing, percentage: pct })
+        : await addCardFee({ id: getUUID(), installments, percentage: pct } as CardFee);
+      if (ok === false) throw new Error('card_fees: gravação recusada');
       setFeeForm({ installments: 0, percentage: '' });
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : 'erro desconhecido');
+      setFeeError('Não foi possível salvar a taxa. Tente de novo.');
     } finally {
       setSavingFee(false);
     }
   };
   const removeFee = async (f: CardFee) => {
-    if (await confirmDialog(`Excluir a taxa de ${feeLabel(f.installments)}?`, { danger: true, confirmLabel: 'Excluir' })) deleteCardFee(f.id);
+    const ok = await confirmDialog(`Excluir a taxa de ${feeLabel(f.installments)}?`, { danger: true, confirmLabel: 'Excluir' });
+    if (!ok) return;
+    setFeeError(null);
+    try {
+      const ok = await deleteCardFee(f.id);
+      if (ok === false) throw new Error('card_fees: exclusão recusada');
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : 'erro desconhecido');
+      setFeeError('Não foi possível excluir a taxa. Tente de novo.');
+    }
   };
 
   // Exportar (mesma origem de dados do desktop)
@@ -258,8 +274,9 @@ export const MobileSettings: React.FC = () => {
             <label className="block space-y-1"><span className="text-xs font-semibold text-slate-300">Taxa (%)</span>
               <input type="number" step="0.01" min={0} className={inputClass} value={feeForm.percentage} onChange={e => setFeeForm({ ...feeForm, percentage: e.target.value })} /></label>
             <button type="submit" disabled={savingFee || feeForm.percentage === ''} className={`${btnPrimary} disabled:opacity-40`}>
-              {(cardFees || []).some(f => f.installments === Number(feeForm.installments)) ? 'Atualizar taxa' : 'Salvar taxa'}
+              {savingFee ? 'Salvando…' : (cardFees || []).some(f => f.installments === Number(feeForm.installments)) ? 'Atualizar taxa' : 'Salvar taxa'}
             </button>
+            {feeError && <p role="alert" className="text-xs font-semibold text-rose-200 bg-rose-950/60 border border-rose-500/40 rounded-xl p-2.5">{feeError}</p>}
           </form>
 
           {(cardFees || []).length === 0 ? (

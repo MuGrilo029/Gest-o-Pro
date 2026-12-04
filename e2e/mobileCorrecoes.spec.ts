@@ -45,4 +45,23 @@ test.describe('mobile 390px — correções da revisão visual', () => {
     await expect(dialog).toBeHidden({ timeout: 10000 });
     await assertNoHorizontalOverflow(page, 'Fornecedores (após salvar ocupado)');
   });
+
+  test('falha ao salvar taxa de cartão mostra erro visível (Configurações > Taxas)', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    await openMais(page, /^configurações$/i);
+    const view = page.getByTestId('mobile-settings');
+    await view.getByRole('tab', { name: /^taxas$/i }).click();
+    const taxa = view.getByRole('form', { name: /taxa de cartão/i });
+    await taxa.getByLabel(/parcelas/i).fill('5');
+    await taxa.getByLabel(/taxa \(%\)/i).fill('4.2');
+    await page.route('**/rest/v1/card_fees**', route =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'falha simulada' }) })
+        : route.fallback(),
+    );
+    await taxa.getByRole('button', { name: /salvar taxa/i }).click();
+    await expect(taxa.getByRole('alert')).toHaveText(/não foi possível salvar a taxa/i);
+    await assertNoHorizontalOverflow(page, 'Configurações (erro de taxa)');
+  });
 });
