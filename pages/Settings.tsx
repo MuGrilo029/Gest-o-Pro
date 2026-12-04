@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../store';
 import { Card, Button, Input, Select, Table, Modal, formatCpfCnpj, formatPhone, confirmDialog, alertDialog } from '../components/UI';
-import { Settings as SettingsIcon, Users, Tag, FileText, Building, Trash2, Plus, UserPlus, Briefcase, ShoppingBag, Truck, DollarSign, Edit, CheckSquare, Square, Upload, Image as ImageIcon, Loader2, Palette, FileSpreadsheet, Download, AlertCircle, ArrowRight, Check } from 'lucide-react';
+import { Settings as SettingsIcon, Users, Tag, FileText, Building, Trash2, Plus, UserPlus, Briefcase, ShoppingBag, Truck, DollarSign, Edit, CheckSquare, Square, Upload, Image as ImageIcon, Loader2, Palette, FileSpreadsheet, Download, AlertCircle, ArrowRight, Check, KeyRound } from 'lucide-react';
 import { Category, User, CategoryType, UserRole, CategoryGroup, CardFee } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -51,7 +51,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
   useEffect(() => { if (brandColor) setBrandDraft(brandColor); }, [brandColor]);
   const hasPermission = (_role: string) => isManager;
 
-  const [activeTab, setActiveTab] = useState<'GENERAL' | 'CATEGORIES' | 'USERS' | 'ORDERS' | 'IMPORT_EXPORT' | 'FEES'>('GENERAL');
+  const [activeTab, setActiveTab] = useState<'GENERAL' | 'CATEGORIES' | 'USERS' | 'ORDERS' | 'IMPORT_EXPORT' | 'FEES' | 'PASSWORD'>('GENERAL');
 
   // Local states for inputs
   const [generalForm, setGeneralForm] = useState(companySettings);
@@ -252,6 +252,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
     { id: 'ORDERS', label: 'Emissão de Pedido', icon: <FileText size={18} /> },
     { id: 'FEES', label: 'Taxas de Cartão', icon: <DollarSign size={18} /> },
     { id: 'IMPORT_EXPORT', label: 'Exportar', icon: <FileSpreadsheet size={18} />, permission: 'IMPORT_EXPORT' },
+    { id: 'PASSWORD', label: 'Minha senha', icon: <KeyRound size={18} /> },
   ].filter(tab => !tab.permission || hasPermission(tab.permission))
     // No modo admin da plataforma, categorias e taxas de cartão ficam só nas lojas (o lojista edita pela própria tela).
     .filter(tab => !(isPlatformAdminView && ADMIN_HIDDEN_TABS.includes(tab.id)));
@@ -358,7 +359,6 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
       <div className="bg-white dark:bg-slate-800 rounded-b-xl shadow-sm border border-wine-100 dark:border-slate-700 p-6 min-h-[400px]">
 
         {/* TAB: GENERAL */}
-        {activeTab === 'GENERAL' && <ChangeOwnPassword />}
         {activeTab === 'GENERAL' && (
           <form onSubmit={handleSaveGeneral} className="max-w-2xl space-y-4 animate-fade-in">
             <h3 className="text-lg font-semibold text-wine-900 dark:text-white mb-4">Dados da Empresa</h3>
@@ -922,6 +922,8 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
         )}
 
         {/* TAB: IMPORT / EXPORT */}
+        {activeTab === 'PASSWORD' && <ChangeOwnPassword />}
+
         {activeTab === 'IMPORT_EXPORT' && (
           <div className="animate-fade-in space-y-6">
             <h3 className="text-lg font-semibold text-wine-900 dark:text-white mb-2">Exportar Planilhas</h3>
