@@ -255,6 +255,8 @@ export const MobileApp: React.FC<MobileAppProps> = ({
           sales={store?.sales}
           products={store?.products}
           transactions={store?.transactions}
+          loadError={(store?.loadFailures ?? []).some(t => ['sales', 'transactions', 'products', 'load'].includes(t))}
+          onRetry={() => { void store?.refreshData(); }}
           onNavigateTab={(tab) => setActiveTab(tab)}
           onFilterInventoryCritical={() => {
             setFilterCriticalInStock(true);

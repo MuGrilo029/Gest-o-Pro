@@ -113,6 +113,8 @@ interface AppState {
   pendingSale: PendingSale | null;
   setPendingSale: (sale: PendingSale | null) => void;
   isInitialized: boolean;
+  /** Tabelas que falharam na última carga ("load" = falha geral). Vazio = carga completa. */
+  loadFailures: string[];
   refreshData: (silent?: boolean) => Promise<void>;
 }
 
@@ -222,6 +224,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [loadFailures, setLoadFailures] = useState<string[]>([]);
   const [simulations, setSimulations] = useState<any[]>([]);
 
   // Identifica a loja cuja carga está valendo; carga de loja anterior é descartada.
@@ -230,6 +233,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshData = async (silent = false) => {
     const generation = loadGeneration.current;
     if (!silent) setIsLoading(true);
+    const failedTables: string[] = [];
     try {
       console.log(`🚀 STORE: Iniciando carregamento de dados${silent ? ' (SILENCIO)' : ''}...`);
 
@@ -238,11 +242,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const { data, error } = await query;
           if (error) {
             console.error(`⚠️ STORE: Erro ao carregar ${tableName}:`, error);
+            failedTables.push(tableName);
             return null;
           }
           return data;
         } catch (err) {
           console.error(`❌ STORE: Falha crítica na query ${tableName}:`, err);
+          failedTables.push(tableName);
           return null;
         }
       };
@@ -282,6 +288,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         safeQuery(supabase.from('card_fees').select('*').order('installments'), 'card_fees'),
         safeQuery(supabase.from('simulations').select('*'), 'simulations')
       ]);
+
+      setLoadFailures(failedTables);
 
       const todayStr = formatISO(new Date());
 
@@ -452,6 +460,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     } catch (error: any) {
       console.error('Error fetching data:', error);
+      setLoadFailures(['load']);
       addNotification(`Erro de conexão: ${error.message || 'Verifique suas credenciais Supabase'}`, 'error');
     } finally {
       setIsLoading(false);
@@ -2221,6 +2230,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       removeNotification,
       isLoading,
       isInitialized,
+      loadFailures,
       editingSaleId,
       setEditingSaleId,
       cardFees: data.cardFees,
