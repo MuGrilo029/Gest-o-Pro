@@ -102,4 +102,12 @@ test.describe('mobile 390px — padrão visual', () => {
     await checkVisual(page, 'Entregas');
 
   });
+  test('visual 390: Encomendas', async ({ page, db }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    db!.stores[0].plan = 'avancado';
+    await login(page, 'owner');
+    await openMais(page, /^encomendas$/i);
+    await checkVisual(page, 'Encomendas');
+
+  });
 });
