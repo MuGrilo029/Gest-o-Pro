@@ -84,6 +84,7 @@ Autorização do dono (27/11, via Tonny Stark): avançar sem pedir permissão a 
 | 71 | Entregador: sim, criar o papel de entregador, com acesso só à tela de entregas no celular. Dono, 04/12 via Tonny (ponto 5 da 70). | Novo papel `entregador` no banco e no front; permissão limitada à tela de entregas (mobile). Implementação: Backend (papel e RLS, só arquivo de migração, sem aplicar) e Frontend (tela). | B, F | a fazer |
 | 72 | Anexos e fotos de produção pelo celular: não para o vendedor; só dono e gerente. Dono, 04/12 via Tonny (ponto 6 da 70). | No mobile, anexos e fotos de produção só para dono e gerente. | F, B | a fazer |
 | 73 | Módulos de plano pago somem do menu nos planos que não os têm. Dono, 04/12 via Tonny (ponto 7 da 70). | Menu (desktop e mobile) não mostra módulos que o plano da loja não tem. | F | a fazer |
+| 74 | Papel entregador (complementa a 71): entregador não lê a linha da loja (fica recusado; a tela de entrega funciona sem esse dado). Quem cria entregador: dono e gerente, pela tela de equipe. Cancelar entrega (CANCELED): só dono e gerente, como a 69. Dono, 04/12 via Tonny. | Migração 083 (df46057): stores_read continua recusada ao entregador. Edge manage-users aceita o papel ENTREGADOR, criado por dono e gerente. Cancelar entrega só dono e gerente. | B, F | em andamento |
 | — | Dados de demonstração: **sem resposta**. | Nada criado. | Dono | bloqueado pelo dono |
 
 ## Itens "o time resolve sozinho"
