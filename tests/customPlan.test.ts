@@ -24,7 +24,7 @@ describe('módulos do Personalizado', () => {
     expect(keys).toContain('brand');
     expect(keys).toContain('boletos');
     const core = CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key).sort();
-    expect(core).toEqual(['customers', 'dashboard', 'inventory', 'sales', 'settings']);
+    expect(core).toEqual(['customers', 'dashboard', 'financial', 'inventory', 'sales', 'settings']);
   });
 
   it('marcar Boletos marca Financeiro; marcar Produção sob medida marca Produção', () => {
@@ -41,7 +41,7 @@ describe('módulos do Personalizado', () => {
   });
 
   it('optionalModuleKeys devolve só os não essenciais', () => {
-    expect(optionalModuleKeys(['sales', 'financial', 'brand', 'dashboard']).sort()).toEqual(['brand', 'financial']);
+    expect(optionalModuleKeys(['sales', 'financial', 'brand', 'dashboard']).sort()).toEqual(['brand']);
   });
 });
 
@@ -87,8 +87,9 @@ describe('validação do pedido do Personalizado', () => {
   });
 
   it('recusa módulo com dependência sem o pai', () => {
-    expect(validateCustomPlan({ ...ok, modules: ['boletos'] })).toMatch(/Boletos exige Financeiro/);
+    // Financeiro é essencial (082): boletos não precisa de Financeiro na lista.
+    expect(validateCustomPlan({ ...ok, modules: ['boletos'] })).toBeNull();
     expect(validateCustomPlan({ ...ok, modules: ['custom_production'] })).toMatch(/Produção sob medida exige Produção/);
-    expect(validateCustomPlan({ ...ok, modules: ['boletos', 'financial'] })).toBeNull();
+    expect(validateCustomPlan({ ...ok, modules: ['boletos', 'financial'] })).toMatch(/essencial/i);
   });
 });

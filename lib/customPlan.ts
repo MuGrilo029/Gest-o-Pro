@@ -95,8 +95,12 @@ export const validateCustomPlan = (input: CustomPlanInput): string | null => {
     return `Informe o limite de vendedores: de ${CUSTOM_SELLER_MIN} a ${CUSTOM_SELLER_MAX}.`;
   }
   const selected = new Set(input.modules);
+  // Módulo essencial (ex.: Financeiro, 082) já está incluído: não precisa estar na lista.
+  const essenciais = new Set(CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key as string));
+  const doEssencial = [...selected].find(k => essenciais.has(k));
+  if (doEssencial) return `${nameOf(doEssencial)} é essencial e já está incluído: tire da lista.`;
   for (const [child, parents] of Object.entries(CUSTOM_PARENTS)) {
-    if (selected.has(child) && (parents ?? []).some(p => !selected.has(p))) {
+    if (selected.has(child) && (parents ?? []).some(p => !selected.has(p) && !essenciais.has(p))) {
       return `${nameOf(child)} exige ${(parents ?? []).map(nameOf).join(', ')}.`;
     }
   }
