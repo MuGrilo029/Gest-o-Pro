@@ -24,4 +24,14 @@ test.describe('mobile 390px — vendedor não vê Financeiro (decisão 68)', () 
     await assertNoHorizontalOverflow(page, 'Menu Mais (vendedor)');
     await assertTouchTargets44(page, 'Menu Mais (vendedor)', 'main');
   });
+  test('perfil mostra o papel real do vendedor (não ADMIN)', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'seller');
+
+    await page.getByRole('button', { name: /menu de perfil do usuário/i }).click();
+    const dialog = page.getByRole('dialog', { name: /perfil do usuário/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Vendedor', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('ADMIN', { exact: true })).toHaveCount(0);
+  });
 });

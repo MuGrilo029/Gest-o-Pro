@@ -43,7 +43,7 @@ export interface MockStore {
   customCents?: number;
 }
 
-export interface MockMember { storeId: string; userId: string; email: string; name: string; role: 'OWNER' | 'MANAGER' | 'SELLER'; permissions: string[] }
+export interface MockMember { storeId: string; userId: string; email: string; name: string; role: 'OWNER' | 'MANAGER' | 'SELLER' | 'ENTREGADOR'; permissions: string[] }
 
 const PLAN_LIMITS: Record<string, number> = { inicio: 1, crescimento: 3, avancado: 6, trial: 6 };
 const PLAN_RANK: Record<string, number> = { inicio: 0, crescimento: 1, avancado: 2 };
