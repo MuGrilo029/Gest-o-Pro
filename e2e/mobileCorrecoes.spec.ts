@@ -95,4 +95,17 @@ test.describe('mobile 390px — correções da revisão visual', () => {
     await expect(page.getByRole('alert')).toHaveText(/não foi possível trocar de loja/i);
     await assertNoHorizontalOverflow(page, 'Mais (erro ao trocar loja)');
   });
+
+  test('mobile 390: "Minha senha" é a última aba, fora de Empresa', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    await openMais(page, /^configurações$/i);
+    const view = page.getByTestId('mobile-settings');
+    const tabs = view.getByRole('tab');
+    await expect(tabs.last()).toHaveText(/minha senha/i);
+    await expect(view.getByLabel(/nova senha/i)).toHaveCount(0);
+    await tabs.last().click();
+    await expect(view.getByLabel(/nova senha/i).first()).toBeVisible();
+    await assertNoHorizontalOverflow(page, 'Configurações (Minha senha)');
+  });
 });

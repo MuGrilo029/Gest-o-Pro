@@ -26,7 +26,7 @@ test.describe('mobile 390px — Configurações (redesenho)', () => {
     await expect(page.getByText(/configurações salvas com sucesso/i)).toBeHidden();
 
     // Senha própria
-    await view.getByRole('tab', { name: /^senha$/i }).click();
+    await view.getByRole('tab', { name: /^minha senha$/i }).click();
     await expect(view.getByLabel(/nova senha/i).first()).toBeVisible();
     await expect(view.getByLabel(/confirmar nova senha/i).first()).toBeVisible();
     await assertNoHorizontalOverflow(page, 'Configurações (senha)');

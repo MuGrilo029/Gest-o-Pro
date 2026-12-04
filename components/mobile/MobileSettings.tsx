@@ -10,11 +10,11 @@ type Section = 'EMPRESA' | 'SENHA' | 'CATEGORIAS' | 'TAXAS' | 'PEDIDO' | 'EXPORT
 
 const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'EMPRESA', label: 'Empresa', icon: <Building size={14} /> },
-  { id: 'SENHA', label: 'Senha', icon: <KeyRound size={14} /> },
   { id: 'CATEGORIAS', label: 'Categorias', icon: <Tag size={14} /> },
   { id: 'TAXAS', label: 'Taxas', icon: <CreditCard size={14} /> },
   { id: 'PEDIDO', label: 'Pedido', icon: <FileText size={14} /> },
   { id: 'EXPORTAR', label: 'Exportar', icon: <Download size={14} /> },
+  { id: 'SENHA', label: 'Minha senha', icon: <KeyRound size={14} /> },
 ];
 
 const CATEGORY_TYPES: { id: CategoryType; label: string }[] = [
