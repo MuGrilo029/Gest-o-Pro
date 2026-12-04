@@ -57,9 +57,10 @@ describe('resolveModuleStates', () => {
     expect(resolveModuleStates({ custom_production: true, production: false }).production).toBe(false);
   });
 
-  it('desligar financeiro derruba boletos (dependência)', () => {
+  it('Financeiro é essencial: pedido de desligar é ignorado, então Boletos continua ligado', () => {
     const s = resolveModuleStates({ financial: false, boletos: true });
-    expect(s.boletos).toBe(false);
+    expect(s.financial).toBe(true);
+    expect(s.boletos).toBe(true);
   });
 
   it('religar o módulo base não religa sozinho o dependente desligado', () => {
@@ -78,6 +79,20 @@ describe('dependentsOf', () => {
   it('módulo sem dependentes devolve lista vazia', () => {
     expect(dependentsOf('custom_production')).toEqual([]);
     expect(dependentsOf('deliveries')).toEqual([]);
+  });
+});
+
+describe('papel ENTREGADOR (decisão 71)', () => {
+  const on = all(true);
+  it('acessa só a tela de entregas, mesmo com permissões marcadas', () => {
+    for (const { view } of MODULES.flatMap(m => m.views)) {
+      const expected = view === 'DELIVERIES';
+      expect(canAccessViewFor(view, { role: 'ENTREGADOR', isPlatformAdmin: false, moduleStates: on, permissions: [view] })).toBe(expected);
+    }
+  });
+  it('fica sem entregas se o módulo estiver desligado na loja', () => {
+    const off = { ...on, deliveries: false } as Record<ModuleKey, boolean>;
+    expect(canAccessViewFor('DELIVERIES', { role: 'ENTREGADOR', isPlatformAdmin: false, moduleStates: off })).toBe(false);
   });
 });
 

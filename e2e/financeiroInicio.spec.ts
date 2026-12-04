@@ -46,22 +46,37 @@ test.describe('Início com Financeiro e sem Boletos', () => {
     setup(mustMock(db), 'inicio');
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Vendas / PDV');
-    const select = page.getByLabel('Pagamento', { exact: true });
+    await page.getByPlaceholder('Buscar produtos...').fill('Sofá E2E');
+    await page.getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
+    await page.getByRole('button', { name: /^continuar$/i }).click();
+    const select = page.getByLabel('Método de Pagamento', { exact: true });
     await expect(select).toBeVisible();
     await expect(select.locator('option', { hasText: 'Boleto' })).toHaveCount(0);
     await expect(select.locator('option', { hasText: 'PIX' })).toHaveCount(1);
   });
 
-  test('Crescimento não muda: Boleto no PDV, botão Relatórios e boleto em aberto só na tela Boletos', async ({ page, db }) => {
+  test('Crescimento não muda: Boleto no PDV, botão Relatórios ausente e boleto em aberto só na tela Boletos', async ({ page, db }) => {
     setup(mustMock(db), 'crescimento');
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Vendas / PDV');
-    await expect(page.getByLabel('Pagamento', { exact: true }).locator('option', { hasText: 'Boleto' })).toHaveCount(1);
+    await page.getByPlaceholder('Buscar produtos...').fill('Sofá E2E');
+    await page.getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
+    await page.getByRole('button', { name: /^continuar$/i }).click();
+    await expect(page.getByLabel('Método de Pagamento', { exact: true }).locator('option', { hasText: 'Boleto' })).toHaveCount(1);
     await goTo(page, 'Contas a Pagar');
-    await expect(page.getByRole('main').getByRole('button', { name: /relatórios/i })).toHaveCount(1);
+    await expect(page.getByRole('main').getByRole('button', { name: /relatórios/i })).toHaveCount(0);
     await expect(page.getByText('Conta com boleto E2E')).toHaveCount(0);
     await goTo(page, 'Boletos');
     await expect(page.getByText('Conta com boleto E2E').first()).toBeVisible();
+  });
+
+  test('Avançado tem botão Relatórios em Contas a Pagar', async ({ page, db }) => {
+    const mock = mustMock(db);
+    setup(mock, 'crescimento');
+    mock.stores[0].plan = 'avancado';
+    await login(page, 'owner'); await ready(page);
+    await goTo(page, 'Contas a Pagar');
+    await expect(page.getByRole('main').getByRole('button', { name: /relatórios/i })).toHaveCount(1);
   });
 });
 

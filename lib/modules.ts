@@ -30,7 +30,7 @@ export type ModuleKey =
   | 'deliveries'
   | 'push_notifications';
 
-export type StoreRole = 'OWNER' | 'MANAGER' | 'SELLER';
+export type StoreRole = 'OWNER' | 'MANAGER' | 'SELLER' | 'ENTREGADOR';
 
 export type ModuleCategory = 'geral' | 'financeiro' | 'comercial' | 'operacao' | 'sistema';
 
@@ -81,6 +81,7 @@ export const MODULES: ModuleDefinition[] = [
     name: 'Financeiro',
     description: 'Contas a pagar e a receber. As vendas geram lançamentos automaticamente.',
     category: 'financeiro',
+    core: true,
     defaultEnabled: true,
     views: [
       { view: 'PAYABLES', label: 'Contas a Pagar', inMenu: true },
@@ -215,16 +216,17 @@ export const ROLE_LABELS: Record<StoreRole, string> = {
   OWNER: 'Dono',
   MANAGER: 'Gerente',
   SELLER: 'Vendedor',
+  ENTREGADOR: 'Entregador',
 };
 
 /**
  * Telas só do administrador da plataforma (o dono do SaaS, is_platform_admin): o painel de assinaturas.
  * Não existe papel de suporte (decisão 33). Dono, gerente e vendedor de loja não acessam.
  */
-export const PLATFORM_ADMIN_VIEWS: AppView[] = ['STORE_ADMIN'];
+export const PLATFORM_ADMIN_VIEWS: AppView[] = ['STORE_ADMIN', 'ADMIN_FINANCE'];
 
 /** Telas que só dono/gerente acessam, mesmo que o vendedor tenha permissão marcada. */
-export const MANAGER_ONLY_VIEWS: AppView[] = ['SETTINGS', 'STORE_ADMIN', 'TEAM', 'PAYABLES', 'RECEIVABLES', 'BOLETOS', 'REPORTS'];
+export const MANAGER_ONLY_VIEWS: AppView[] = ['SETTINGS', 'STORE_ADMIN', 'ADMIN_FINANCE', 'TEAM', 'PAYABLES', 'RECEIVABLES', 'BOLETOS', 'REPORTS'];
 
 export const getModule = (key: ModuleKey) => MODULES.find(m => m.key === key)!;
 
@@ -308,6 +310,8 @@ export const canAccessViewFor = (
   const mod = moduleForView(view);
   if (mod && !ctx.moduleStates[mod.key]) return false;
   if (!ctx.role) return false;
+  // Entregador (decisão 71): só a tela de entregas, no celular.
+  if (ctx.role === 'ENTREGADOR') return view === 'DELIVERIES';
   if (ctx.role === 'OWNER' || ctx.role === 'MANAGER') return true;
   if (MANAGER_ONLY_VIEWS.includes(view)) return false;
   const allowed = ctx.permissions?.length ? ctx.permissions : SELLER_DEFAULT_VIEWS;

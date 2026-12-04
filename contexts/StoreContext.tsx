@@ -49,6 +49,10 @@ export interface Subscription {
   endsAt: Date | null;
   /** false quando suspensa/expirada: o app mostra a tela de acesso expirado. */
   accessOk: boolean;
+  /** Vencimento (valid_until) para a data de carência; null quando não há. */
+  validUntil: Date | null;
+  /** billing_mode da loja, quando o servidor manda; sem ele, não há data de carência. */
+  billingMode: string | null;
 }
 
 interface StoreContextValue {
@@ -238,7 +242,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const endsAt = acc.seconds_remaining != null
         ? new Date(Date.now() + Number(acc.seconds_remaining) * 1000)
         : (end ? new Date(end) : null);
-      setSubscription({ status: subStatus, plan: acc.plan ?? null, endsAt, accessOk: !!acc.access_ok });
+      setSubscription({
+        status: subStatus, plan: acc.plan ?? null, endsAt, accessOk: !!acc.access_ok,
+        validUntil: acc.valid_until ? new Date(acc.valid_until) : null,
+        billingMode: typeof acc.billing_mode === 'string' ? acc.billing_mode : null,
+      });
     } else {
       setSubscription(null);
     }

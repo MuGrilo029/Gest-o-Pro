@@ -294,6 +294,7 @@ export type AppView =
   | 'QUOTES'
   | 'STOCK_LOGS'
   | 'STORE_ADMIN'
+  | 'ADMIN_FINANCE'
   | 'TEAM';
 
 export interface StockMovement {

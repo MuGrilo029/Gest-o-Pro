@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../store';
 import { Card, Button, Input, Select, Table, Modal, formatCpfCnpj, formatPhone, confirmDialog, alertDialog } from '../components/UI';
-import { Settings as SettingsIcon, Users, Tag, FileText, Building, Trash2, Plus, UserPlus, Briefcase, ShoppingBag, Truck, DollarSign, Edit, CheckSquare, Square, Upload, Image as ImageIcon, Loader2, Palette, FileSpreadsheet, Download, AlertCircle, ArrowRight, Check } from 'lucide-react';
+import { Settings as SettingsIcon, Users, Tag, FileText, Building, Trash2, Plus, UserPlus, Briefcase, ShoppingBag, Truck, DollarSign, Edit, CheckSquare, Square, Upload, Image as ImageIcon, Loader2, Palette, FileSpreadsheet, Download, AlertCircle, ArrowRight, Check, KeyRound } from 'lucide-react';
 import { Category, User, CategoryType, UserRole, CategoryGroup, CardFee } from '../types';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -12,6 +12,7 @@ import { formatCurrency, formatISO, getUUID } from '../lib/utils';
 import { DEFAULT_BRAND_COLOR } from '../lib/brand';
 import { PushNotificationStatus } from '../components/PushNotificationProvider';
 import { PlanChoice } from '../components/PlanChoice';
+import { ChangeOwnPassword } from '../components/ChangeOwnPassword';
 import { SellerDiscountLimitField } from '../components/SellerDiscountLimitField';
 import { storeFilePath } from '../lib/storagePath';
 
@@ -50,7 +51,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
   useEffect(() => { if (brandColor) setBrandDraft(brandColor); }, [brandColor]);
   const hasPermission = (_role: string) => isManager;
 
-  const [activeTab, setActiveTab] = useState<'GENERAL' | 'CATEGORIES' | 'USERS' | 'ORDERS' | 'IMPORT_EXPORT' | 'FEES'>('GENERAL');
+  const [activeTab, setActiveTab] = useState<'GENERAL' | 'CATEGORIES' | 'USERS' | 'ORDERS' | 'IMPORT_EXPORT' | 'FEES' | 'PASSWORD'>('GENERAL');
 
   // Local states for inputs
   const [generalForm, setGeneralForm] = useState(companySettings);
@@ -251,6 +252,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
     { id: 'ORDERS', label: 'Emissão de Pedido', icon: <FileText size={18} /> },
     { id: 'FEES', label: 'Taxas de Cartão', icon: <DollarSign size={18} /> },
     { id: 'IMPORT_EXPORT', label: 'Exportar', icon: <FileSpreadsheet size={18} />, permission: 'IMPORT_EXPORT' },
+    { id: 'PASSWORD', label: 'Minha senha', icon: <KeyRound size={18} /> },
   ].filter(tab => !tab.permission || hasPermission(tab.permission))
     // No modo admin da plataforma, categorias e taxas de cartão ficam só nas lojas (o lojista edita pela própria tela).
     .filter(tab => !(isPlatformAdminView && ADMIN_HIDDEN_TABS.includes(tab.id)));
@@ -920,6 +922,8 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
         )}
 
         {/* TAB: IMPORT / EXPORT */}
+        {activeTab === 'PASSWORD' && <ChangeOwnPassword />}
+
         {activeTab === 'IMPORT_EXPORT' && (
           <div className="animate-fade-in space-y-6">
             <h3 className="text-lg font-semibold text-wine-900 dark:text-white mb-2">Exportar Planilhas</h3>

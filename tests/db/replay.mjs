@@ -10,8 +10,14 @@ const db = await PGlite.create();
 try {
   await loadSchema(db, { log: console.log });
 } catch (e) { console.log('FALHA', e.message); process.exit(1); }
+// Migrações que NÃO são reaplicadas na segunda passada, porque já foram aplicadas e o estado de módulos mudou.
+// 048: desliga 'financial' no plano 'inicio' (passo 3). Depois da 082, financial é core e a trava de plano
+// (048, _plan_modules_core_guard) recusa esse passo. A 048 segue intacta; só a reaplicação no replay é pulada.
+// Não editar a 048 (já aplicada em produção). Ver 082_financeiro_essencial.sql.
+const PULAR_NA_REAPLICACAO = new Set(['048_planos_modulos_core_override.sql']);
 if (process.argv.includes('--twice')) {
   for (const f of migrationFiles().filter(f => f >= '048')) {
+    if (PULAR_NA_REAPLICACAO.has(f)) { console.log('pulada na reaplicação (aplicada com core ligado; ver 082)', f); continue; }
     try { await db.exec(readFileSync(path.join(MIG_DIR, f), 'utf8')); console.log('reaplicada ok', f); }
     catch (e) { console.log('FALHA na reaplicação', f, e.message); process.exit(1); }
   }

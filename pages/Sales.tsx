@@ -31,16 +31,40 @@ type SalesStep = 'POS' | 'CHECKOUT' | 'CONFIRM';
 import { ServiceConfigForm } from '../components/ServiceConfigForm';
 
 // --- SUB-COMPONENT: CONFIRMATION VIEW ---
+interface ConfirmItem { cartQty: number; name: string; description?: string; price: number }
+interface ConfirmPayment { method: string; downMethod?: string; remainingMethod?: string; type: string; discount: number; downPayment: number; total: number; remainingAmount: number }
+interface ConfirmView { customer: { name: string; phone: string; address: string; doc: string }; items: ConfirmItem[]; payment: ConfirmPayment; deliveryType: string }
+
+/**
+ * Resumo da venda já gravada (lastSale). A tela de sucesso usa isto, não o carrinho:
+ * o carrinho é limpado logo após gravar, e a revisão antes zerava o total.
+ */
+const summaryFromSale = (sale: any, doc: string): ConfirmView => ({
+  customer: { name: sale.customerName ?? '', phone: sale.customerPhone ?? '', address: sale.customerAddress ?? '', doc },
+  items: (sale.items ?? []).map((i: any): ConfirmItem => ({ cartQty: Number(i.quantity), name: i.productName ?? '', description: i.description, price: Number(i.unitPrice) || 0 })),
+  payment: {
+    method: sale.paymentMethod ?? '',
+    downMethod: sale.downPaymentMethod,
+    remainingMethod: sale.remainingPaymentMethod,
+    type: sale.paymentType === 'PARTIAL' ? 'PARTIAL' : 'FULL',
+    discount: Number(sale.discount) || 0,
+    downPayment: Number(sale.downPayment) || 0,
+    total: Number(sale.total) || 0,
+    remainingAmount: Number(sale.remainingAmount) || 0,
+  },
+  deliveryType: sale.deliveryType ?? 'PICKUP',
+});
+
 const ConfirmationView: React.FC<{
   customer: { name: string; phone: string; address: string; doc: string };
-  items: CartItem[];
-  payment: { method: string; downMethod?: string; remainingMethod?: string; type: string; discount: number; downPayment: number; total: number; remainingAmount: number };
+  items: ConfirmItem[];
+  payment: ConfirmPayment;
   deliveryType: string;
   observations: string;
   isSuccess: boolean;
   isLoading: boolean;
   onBack: () => void;
-  onConfirm: (cart: CartItem[]) => void;
+  onConfirm: () => void;
   onReset: () => void;
 }> = ({ customer, items, payment, deliveryType, observations, isSuccess, isLoading, onBack, onConfirm, onReset }) => {
   return (
@@ -141,7 +165,7 @@ const ConfirmationView: React.FC<{
           {!isSuccess ? (
             <div className="flex gap-4 pt-6">
               <Button onClick={onBack} variant="outline" className="flex-1" disabled={isLoading}>Corrigir</Button>
-              <Button onClick={() => onConfirm(items)} className="flex-[2] text-xl h-14 relative" disabled={isLoading}>
+              <Button onClick={() => onConfirm()} className="flex-[2] text-xl h-14 relative" disabled={isLoading}>
                 {isLoading ? (
                   <span className="flex items-center gap-2">
                     <span className="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full"></span>
@@ -445,16 +469,14 @@ export const Sales: React.FC = () => {
     setCustomerSearch(''); setShowCustomerResults(false);
   };
 
-  // Fluxo direto: do carrinho vai para a revisão, sem passar pela tela de dados/pagamento.
-  // Entrega sem endereço (ou pagamento parcial) continua pelo passo completo.
-  const quickNextStep = (): SalesStep => ((deliveryType === 'DELIVERY' && !customerAddress) || isPartialPayment ? 'CHECKOUT' : 'CONFIRM');
+  // Fluxo único: carrinho (só produtos) → dados, entrega e pagamento → revisão → finalizar.
+  // O carrinho não tem atalho para a revisão: todo pedido passa pela tela de preenchimento.
   const afterServicesStep = React.useRef<SalesStep>('CHECKOUT');
-  const startFinalize = (target: 'QUICK' | 'FULL') => {
+  const startFinalize = () => {
     const services = cart.filter(i => i.category === 'Serviços');
-    if (target === 'QUICK' && !customerName && deliveryType === 'PICKUP') setCustomerName('Cliente Balcão');
-    const next: SalesStep = target === 'QUICK' ? quickNextStep() : 'CHECKOUT';
-    afterServicesStep.current = next;
-    if (services.length > 0) { setTempCartWithServices(cart); setCurrentServiceIndex(0); setShowServiceModal(true); } else setStep(next);
+    if (!customerName && deliveryType === 'PICKUP') setCustomerName('Cliente Balcão');
+    afterServicesStep.current = 'CHECKOUT';
+    if (services.length > 0) { setTempCartWithServices(cart); setCurrentServiceIndex(0); setShowServiceModal(true); } else setStep('CHECKOUT');
   };
 
   const goToConfirmation = () => {
@@ -584,6 +606,15 @@ export const Sales: React.FC = () => {
 
   const serviceItems = tempCartWithServices.filter(item => item.category === 'Serviços');
 
+  // Revisão: carrinho ao vivo. Sucesso: a venda gravada (o carrinho já foi limpado).
+  const liveView: ConfirmView = {
+    customer: { name: customerName, phone: customerPhone, address: customerAddress, doc: customerDoc },
+    items: cart,
+    payment: { method: paymentMethod, downMethod: downPaymentMethod, remainingMethod: remainingPaymentMethod, type: isPartialPayment ? 'PARTIAL' : 'FULL', discount: effectiveDiscount, downPayment, total, remainingAmount },
+    deliveryType,
+  };
+  const confirmView = isSuccess && lastSale ? summaryFromSale(lastSale, customerDoc) : liveView;
+
   return (
     <>
       <Modal isOpen={!!variantProduct} onClose={() => setVariantProduct(null)} title="Selecionar variação">
@@ -651,7 +682,7 @@ export const Sales: React.FC = () => {
       </Modal>
 
       {step === 'CONFIRM' ? (
-        <ConfirmationView customer={{ name: customerName, phone: customerPhone, address: customerAddress, doc: customerDoc }} items={cart} payment={{ method: paymentMethod, downMethod: downPaymentMethod, remainingMethod: remainingPaymentMethod, type: isPartialPayment ? 'PARTIAL' : 'FULL', discount: effectiveDiscount, downPayment, total, remainingAmount }} deliveryType={deliveryType} observations={observations} isSuccess={isSuccess} isLoading={isLoading} onBack={() => setStep('CHECKOUT')} onConfirm={processSale} onReset={resetSalesFlow} />
+        <ConfirmationView customer={confirmView.customer} items={confirmView.items} payment={confirmView.payment} deliveryType={confirmView.deliveryType} observations={observations} isSuccess={isSuccess} isLoading={isLoading} onBack={() => setStep('CHECKOUT')} onConfirm={() => processSale(cart)} onReset={resetSalesFlow} />
       ) : step === 'CHECKOUT' ? (
         <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-fade-in text-black dark:text-white">
           <div className="flex justify-between items-center">
@@ -793,7 +824,7 @@ export const Sales: React.FC = () => {
                     </div>
                   ))}
                   <div className="flex justify-between font-bold text-xl pt-4"><span>Total</span><span>R$ {total.toFixed(2)}</span></div>
-                  <Button className="w-full h-14 text-lg font-bold" onClick={() => {
+                  <Button className="w-full h-14 text-lg font-bold" disabled={!!discountProblem} onClick={() => {
                     if (editingSaleId) {
                       if (!customerName || (deliveryType === 'DELIVERY' && !customerAddress)) return alertDialog('Preencha os dados do cliente.');
                       // A venda é gravada só na confirmação (evita processar duas vezes)
@@ -933,50 +964,12 @@ export const Sales: React.FC = () => {
               ))}
             </div>
             <div className="p-4 border-t space-y-3 max-h-[60%] overflow-y-auto">
-              {!editingSaleId && (
-                <>
-                  <div className="relative">
-                    <input
-                      className="w-full p-2 border rounded text-sm bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white"
-                      placeholder={customerName ? `Cliente: ${customerName}` : 'Cliente (buscar ou deixar em branco = balcão)'}
-                      value={customerSearch}
-                      onChange={e => { setCustomerSearch(e.target.value); setShowCustomerResults(true); }}
-                      aria-label="Buscar cliente"
-                    />
-                    {showCustomerResults && filteredCustomers.length > 0 && (
-                      <div className="absolute bottom-full mb-1 w-full bg-white dark:bg-slate-800 border rounded z-50 shadow-lg">
-                        {filteredCustomers.map(c => <div key={c.id} onClick={() => selectCustomer(c)} className="p-2 text-sm hover:bg-wine-50 dark:hover:bg-slate-700 cursor-pointer">{c.name}</div>)}
-                      </div>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Select label="Pagamento" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
-                      {paymentOptions(paymentMethod).map(m => <option key={m} value={m}>{m}</option>)}
-                    </Select>
-                    <Input label="Desconto (R$)" type="number" min={0} max={subtotal} value={discount} onChange={e => setDiscount(Math.min(Math.max(0, Number(e.target.value) || 0), subtotal))} />
-                  </div>
-                  {paymentMethod === 'Cartão Crédito' && (
-                    <Select label="Parcelas" value={installments} onChange={e => setInstallments(Number(e.target.value))}>
-                      {[...Array(24)].map((_, i) => <option key={i + 1} value={i + 1}>{i + 1}x</option>)}
-                    </Select>
-                  )}
-                </>
-              )}
               {discountAlert}
               {effectiveDiscount > 0 && <div className="flex justify-between text-sm text-gray-500"><span>Subtotal</span><span>R$ {subtotal.toFixed(2)}</span></div>}
               <div className="flex justify-between font-bold text-xl"><span>Total</span><span>R$ {total.toFixed(2)}</span></div>
-              {editingSaleId ? (
-                <Button className="w-full h-12" disabled={cart.length === 0} onClick={() => startFinalize('FULL')}>Prosseguir <ArrowRight className="ml-2" /></Button>
-              ) : (
-                <>
-                  <Button className="w-full h-12" disabled={cart.length === 0 || !!discountProblem} onClick={() => startFinalize('QUICK')}>
-                    <Check size={20} /> Finalizar venda
-                  </Button>
-                  <Button variant="outline" className="w-full" disabled={cart.length === 0 || !!discountProblem} onClick={() => startFinalize('FULL')}>
-                    Continuar
-                  </Button>
-                </>
-              )}
+              <Button className="w-full h-12" disabled={cart.length === 0 || !!discountProblem} onClick={() => startFinalize()}>
+                Continuar <ArrowRight className="ml-2" />
+              </Button>
             </div>
           </div>
         </div >

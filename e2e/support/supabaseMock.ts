@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import financeiroExemplo from '../../tests/fixtures/contrato-dashboard-financeiro-exemplo';
 
 /**
  * Supabase falso, só em memória, para o E2E rodar sem banco (modo "mock").
@@ -37,19 +38,28 @@ export interface MockStore {
   filesLeft?: number;
   /** stores.seller_max_discount_percent (064); ausente = 10. */
   maxDiscount?: number;
+  /** Plano Personalizado (074): limite de vendedores e valor mensal da loja, em centavos. */
+  customLimit?: number;
+  customCents?: number;
 }
 
-export interface MockMember { storeId: string; userId: string; email: string; name: string; role: 'OWNER' | 'MANAGER' | 'SELLER'; permissions: string[] }
+export interface MockMember { storeId: string; userId: string; email: string; name: string; role: 'OWNER' | 'MANAGER' | 'SELLER' | 'ENTREGADOR'; permissions: string[] }
 
 const PLAN_LIMITS: Record<string, number> = { inicio: 1, crescimento: 3, avancado: 6, trial: 6 };
 const PLAN_RANK: Record<string, number> = { inicio: 0, crescimento: 1, avancado: 2 };
-const CORE = new Set(['dashboard', 'sales', 'customers', 'inventory', 'settings']);
+// Essenciais como o banco (082): Financeiro entra no core, então não aceita override.
+const CORE = new Set(['dashboard', 'sales', 'customers', 'inventory', 'settings', 'financial']);
 const PLAN_MODULES: Record<string, string[]> = {
   inicio: [...CORE, 'financial'], // 065: Financeiro também no Início
-  crescimento: [...CORE, 'financial', 'boletos', 'reports', 'production', 'quotes', 'suppliers', 'orders'],
-  avancado: [...CORE, 'financial', 'boletos', 'reports', 'production', 'quotes', 'suppliers', 'orders', 'deliveries', 'push_notifications', 'custom_production', 'brand'],
+  crescimento: [...CORE, 'financial', 'boletos', 'suppliers', 'orders'],
+  avancado: [...CORE, 'financial', 'boletos', 'suppliers', 'orders', 'reports', 'production', 'quotes', 'deliveries', 'push_notifications', 'custom_production', 'brand'],
 };
 PLAN_MODULES.trial = PLAN_MODULES.avancado;
+// Personalizado (074): o plano base traz só o core; os módulos da loja entram como overrides.
+PLAN_MODULES.customizado = [...CORE];
+/** Limite de vendedores da loja: o do Personalizado é da própria loja; os planos, da tabela. */
+const sellerLimitOf = (s: MockStore): number =>
+  s.plan === 'customizado' ? s.customLimit ?? 0 : PLAN_LIMITS[s.status === 'trial' ? 'trial' : s.plan || 'inicio'];
 
 let seq = 0;
 export const uuid = () => {
@@ -92,13 +102,19 @@ export class MockDb {
 
   sellers(storeId: string) { return this.members.filter(m => m.storeId === storeId && m.role === 'SELLER'); }
 
+  /** O que o plano daria, sem olhar o override. */
+  planModuleEnabled(storeId: string, key: string) {
+    if (CORE.has(key)) return true;
+    const st = this.stores.find(s => s.id === storeId);
+    const plan = st?.status === 'trial' ? 'trial' : st?.plan || 'inicio';
+    return (PLAN_MODULES[plan] || PLAN_MODULES.inicio).includes(key);
+  }
+
   moduleEnabled(storeId: string, key: string) {
     if (CORE.has(key)) return true;
     const ov = this.overrides.find(o => o.storeId === storeId && o.module === key);
     if (ov) return ov.enabled;
-    const st = this.stores.find(s => s.id === storeId);
-    const plan = st?.status === 'trial' ? 'trial' : st?.plan || 'inicio';
-    return (PLAN_MODULES[plan] || PLAN_MODULES.inicio).includes(key);
+    return this.planModuleEnabled(storeId, key);
   }
 }
 
@@ -149,7 +165,7 @@ const storeRow = (db: MockDb, s: MockStore) => ({
   owner_email: s.ownerEmail,
   exclusao_pendente: !!s.deletedAt,
   sellers_count: db.sellers(s.id).length,
-  max_sellers: s.plan ? PLAN_LIMITS[s.plan] ?? null : null,
+  max_sellers: s.plan === 'customizado' ? s.customLimit ?? null : s.plan ? PLAN_LIMITS[s.plan] ?? null : null,
 });
 
 const requireAdmin = (db: MockDb) => {
@@ -197,6 +213,8 @@ const RPC: Record<string, RpcHandler> = {
     db.members = db.members.filter(m => !(m.storeId === a.p_store && m.userId === a.p_user));
     return { body: null };
   },
+  // Dashboard financeiro (078): contrato de exemplo, só admin de plataforma.
+  admin_financeiro_dashboard: (_a, db) => { const deny = requireAdmin(db); if (deny) return deny; return { body: financeiroExemplo }; },
   admin_list_stores: (a, db) => {
     const deny = requireAdmin(db); if (deny) return deny;
     const f = a.p_filters || {};
@@ -239,6 +257,7 @@ const RPC: Record<string, RpcHandler> = {
   admin_request_plan_change: (a, db) => {
     const deny = requireAdmin(db); if (deny) return deny;
     const s = db.stores.find(x => x.id === a.p_store)!;
+    if (s.plan === 'customizado') return { status: 400, body: { code: 'P0001', message: 'PERSONALIZADO: a loja está no plano Personalizado. Saia dele pela opção própria (admin_clear_custom_plan).' } };
     const sellers = db.sellers(s.id).length;
     const limit = PLAN_LIMITS[a.p_plan];
     const downgrade = s.plan && PLAN_RANK[a.p_plan] < PLAN_RANK[s.plan];
@@ -248,13 +267,41 @@ const RPC: Record<string, RpcHandler> = {
     s.plan = a.p_plan;
     return { body: { kind: downgrade ? 'downgrade' : 'upgrade', status: 'aplicado', plan: a.p_plan } };
   },
+  admin_set_custom_plan: (a, db) => {
+    const deny = requireAdmin(db); if (deny) return deny;
+    const s = db.stores.find(x => x.id === a.p_store)!;
+    const mods: string[] = a.p_modules || [];
+    if (mods.includes('boletos') && !mods.includes('financial')) return { status: 400, body: { code: 'P0001', message: 'DEPENDENCIA: Boletos exige Financeiro e Produção personalizada exige Produção.' } };
+    if (mods.includes('custom_production') && !mods.includes('production')) return { status: 400, body: { code: 'P0001', message: 'DEPENDENCIA: Boletos exige Financeiro e Produção personalizada exige Produção.' } };
+    const sellers = db.sellers(s.id).length;
+    if (sellers > a.p_seller_limit) return { status: 400, body: { code: 'P0001', message: `LIMITE_VENDEDORES: remova ${sellers - a.p_seller_limit} vendedor(es) antes de fixar o limite em ${a.p_seller_limit} (a loja tem ${sellers}).` } };
+    s.plan = 'customizado';
+    s.customLimit = a.p_seller_limit;
+    s.customCents = a.p_monthly_cents;
+    db.overrides = db.overrides.filter(o => o.storeId !== a.p_store);
+    for (const m of mods) db.overrides.push({ storeId: a.p_store, module: m, enabled: true });
+    return { body: { plan: 'customizado', monthly_cents: a.p_monthly_cents, seller_limit: a.p_seller_limit, modules: mods } };
+  },
+  admin_clear_custom_plan: (a, db) => {
+    const deny = requireAdmin(db); if (deny) return deny;
+    const s = db.stores.find(x => x.id === a.p_store)!;
+    if (s.plan !== 'customizado') return { status: 400, body: { code: 'P0001', message: 'A loja não está no plano Personalizado.' } };
+    const limit = PLAN_LIMITS[a.p_to_plan];
+    const sellers = db.sellers(s.id).length;
+    if (sellers > limit) return { status: 400, body: { code: 'P0001', message: `LIMITE_VENDEDORES: remova ${sellers - limit} vendedor(es) antes de mudar para o plano ${a.p_to_plan} (limite ${limit}, a loja tem ${sellers}).` } };
+    s.plan = a.p_to_plan;
+    s.customLimit = undefined;
+    s.customCents = undefined;
+    db.overrides = db.overrides.filter(o => o.storeId !== a.p_store);
+    return { body: { kind: 'saida_personalizado', status: 'aplicado', plan: a.p_to_plan } };
+  },
   admin_store_modules: (a, db) => {
     const deny = requireAdmin(db); if (deny) return deny;
     const keys = ['dashboard', 'reports', 'financial', 'boletos', 'sales', 'quotes', 'customers', 'inventory', 'production', 'custom_production', 'suppliers', 'orders', 'deliveries', 'push_notifications', 'settings', 'brand'];
     return {
       body: keys.map(k => {
         const ov = db.overrides.find(o => o.storeId === a.p_store && o.module === k);
-        return { module_key: k, enabled: db.moduleEnabled(a.p_store, k), core: CORE.has(k), override: ov ? (ov.enabled ? 'grant' : 'revoke') : null };
+        return { module_key: k, enabled: db.moduleEnabled(a.p_store, k), plan_enabled: db.planModuleEnabled(a.p_store, k), core: CORE.has(k), override: ov ? (ov.enabled ? 'grant' : 'revoke') : null };
       }),
     };
   },
@@ -577,7 +624,7 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       if (body?.action === 'create_member') {
         if (body.role === 'SELLER') {
           const st = db.stores.find(s => s.id === body.store_id);
-          const limit = st ? PLAN_LIMITS[st.status === 'trial' ? 'trial' : st.plan || 'inicio'] : 1;
+          const limit = st ? sellerLimitOf(st) : 1;
           if (db.sellers(body.store_id).length >= limit) return json(route, 400, { error: `LIMITE_VENDEDORES: o plano permite ${limit} vendedor(es).` });
         }
         let u = db.users.find(x => x.email === body.email);

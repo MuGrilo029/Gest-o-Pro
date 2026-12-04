@@ -13,15 +13,21 @@ import { ResponsiveTables } from '../ResponsiveTables';
 const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
   React.lazy(() => loader().then(m => ({ default: m[name] as React.ComponentType<any> })));
 
-const Customers = lazyPage(() => import('../../pages/Customers'), 'Customers');
-const Quotes = lazyPage(() => import('../../pages/Quotes'), 'Quotes');
+const MobileCustomers = lazyPage(() => import('./MobileCustomers'), 'MobileCustomers');
+const MobileFinancial = lazyPage(() => import('./MobileFinancial'), 'MobileFinancial');
+const MobileBoletos = lazyPage(() => import('./MobileBoletos'), 'MobileBoletos');
+const MobileDeliveries = lazyPage(() => import('./MobileDeliveries'), 'MobileDeliveries');
+const MobileOrders = lazyPage(() => import('./MobileOrders'), 'MobileOrders');
+const MobileSuppliers = lazyPage(() => import('./MobileSuppliers'), 'MobileSuppliers');
+const MobileProduction = lazyPage(() => import('./MobileProduction'), 'MobileProduction');
+const MobileQuotes = lazyPage(() => import('./MobileQuotes'), 'MobileQuotes');
 const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
 const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
-const SettingsPage = lazyPage(() => import('../../pages/Settings'), 'Settings');
+const MobileSettings = lazyPage(() => import('./MobileSettings'), 'MobileSettings');
 const Suppliers = lazyPage(() => import('../../pages/Suppliers'), 'Suppliers');
 const Orders = lazyPage(() => import('../../pages/Orders'), 'Orders');
 const Production = lazyPage(() => import('../../pages/Production'), 'Production');
-const Reports = lazyPage(() => import('../../pages/Reports'), 'Reports');
+const MobileReports = lazyPage(() => import('./MobileReports'), 'MobileReports');
 const Team = lazyPage(() => import('../../pages/Team'), 'Team');
 const StockEntries = lazyPage(() => import('../../pages/StockEntries'), 'StockEntries');
 
@@ -47,17 +53,17 @@ const NATIVE_TABS: AppView[] = ['DASHBOARD', 'SALES', 'SALES_HISTORY', 'INVENTOR
 
 const renderPage = (view: AppView) => {
   switch (view) {
-    case 'CUSTOMERS': return <Customers />;
-    case 'QUOTES': return <Quotes />;
-    case 'DELIVERIES': return <Deliveries />;
-    case 'PAYABLES': return <Financial type="PAYABLES" />;
-    case 'RECEIVABLES': return <Financial type="RECEIVABLES" />;
-    case 'BOLETOS': return <Financial type="BOLETOS" />;
-    case 'SETTINGS': return <SettingsPage />;
-    case 'SUPPLIERS': return <Suppliers />;
-    case 'ORDERS': return <Orders />;
-    case 'PRODUCTION': return <Production />;
-    case 'REPORTS': return <Reports />;
+    case 'CUSTOMERS': return <MobileCustomers />;
+    case 'QUOTES': return <MobileQuotes />;
+    case 'DELIVERIES': return <MobileDeliveries />;
+    case 'PAYABLES': return <MobileFinancial type="PAYABLES" />;
+    case 'RECEIVABLES': return <MobileFinancial type="RECEIVABLES" />;
+    case 'BOLETOS': return <MobileBoletos />;
+    case 'SETTINGS': return <MobileSettings />;
+    case 'SUPPLIERS': return <MobileSuppliers />;
+    case 'ORDERS': return <MobileOrders />;
+    case 'PRODUCTION': return <MobileProduction />;
+    case 'REPORTS': return <MobileReports />;
     case 'TEAM': return <Team />;
     case 'STOCK_LOGS': return <StockEntries />;
     default: return null;
@@ -73,6 +79,15 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
   const { navigateTo, darkMode } = useAppStore();
   const { canAccessView, stores, activeStore, switchStore } = useStore();
   const [openView, setOpenView] = useState<AppView | null>(null);
+  const [storeError, setStoreError] = useState<string | null>(null);
+
+  const changeStore = (storeId: string) => {
+    setStoreError(null);
+    switchStore(storeId).catch(err => {
+      console.error(err instanceof Error ? err.message : 'erro desconhecido');
+      setStoreError('Não foi possível trocar de loja. Tente de novo.');
+    });
+  };
 
   const sections = MODULE_CATEGORIES.map(cat => ({
     ...cat,
@@ -94,13 +109,13 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
       <div className="space-y-3">
         <button
           onClick={() => setOpenView(null)}
-          className="flex items-center gap-2 text-sm font-semibold text-slate-200 px-1 py-1"
+          className="min-h-[44px] min-w-[44px] flex items-center gap-2 text-sm font-semibold text-slate-200 px-2 py-2"
           aria-label="Voltar para Mais"
         >
           <ArrowLeft size={18} /> {label}
         </button>
-        <div className={`${darkMode ? 'dark' : ''}`}>
-          <div className="bg-wine-50 dark:bg-slate-900 rounded-2xl p-3 text-wine-950 dark:text-slate-100 overflow-x-auto">
+        <div className="dark">
+          <div className="mobile-touch-44 rounded-2xl p-3 bg-[#0F1420] border border-white/10 text-slate-100 overflow-x-auto">
             <ResponsiveTables always>
               <Suspense fallback={<p className="text-sm text-slate-400 p-4">Carregando...</p>}>
                 {renderPage(openView)}
@@ -123,11 +138,12 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
           </span>
           <select
             value={activeStore.id}
-            onChange={e => { switchStore(e.target.value).catch(() => undefined); }}
-            className="w-full bg-slate-800 text-white text-sm rounded-xl px-3 py-2 border border-white/10 outline-none focus:ring-2 focus:ring-wine-500"
+            onChange={e => changeStore(e.target.value)}
+            className="w-full min-h-[44px] bg-slate-800 text-white text-sm rounded-xl px-3 py-2 border border-white/10 outline-none focus:ring-2 focus:ring-wine-500"
           >
             {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+          {storeError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-200 bg-rose-950/60 border border-rose-500/40 rounded-xl p-2.5">{storeError}</p>}
         </label>
       )}
 
@@ -139,7 +155,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
               <li key={item.view}>
                 <button
                   onClick={() => open(item.view, item.label)}
-                  className="w-full flex items-center gap-3 px-4 py-3.5 text-left text-slate-100 hover:bg-white/5 active:bg-white/10"
+                  className="w-full min-h-[44px] flex items-center gap-3 px-4 py-3.5 text-left text-slate-100 hover:bg-white/5 active:bg-white/10"
                 >
                   <span className="text-rose-400 shrink-0">{ICONS[item.view]}</span>
                   <span className="flex-1 text-sm font-medium">{item.label}</span>
@@ -154,7 +170,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
       {onSwitchToDesktop && (
         <button
           onClick={onSwitchToDesktop}
-          className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-[#111827]/80 border border-white/10 text-slate-100 text-left"
+          className="w-full min-h-[44px] flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-[#111827]/80 border border-white/10 text-slate-100 text-left"
         >
           <Monitor size={20} className="text-rose-400" />
           <span className="flex-1 text-sm font-medium">Usar versão desktop</span>

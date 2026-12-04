@@ -11,6 +11,17 @@ import { ModuleKey } from './modules';
 
 export type PlanCode = 'inicio' | 'crescimento' | 'avancado';
 
+/**
+ * Plano Personalizado (migração 074, decisões do dono de 2/12): valor mensal e módulos por loja, definidos pelo admin.
+ * Não entra em PLANS (não tem tabela de preço) e não pode ser escolhido pelo fluxo comum.
+ */
+export const CUSTOM_PLAN_CODE = 'customizado' as const;
+export const CUSTOM_PLAN_NAME = 'Personalizado';
+export const CUSTOM_SELLER_MIN = 1;
+export const CUSTOM_SELLER_MAX = 6;
+/** Teto de segurança do valor mensal: R$ 1.000.000,00 (espelha a RPC admin_set_custom_plan). */
+export const CUSTOM_MAX_CENTS = 100_000_000;
+
 /** Chave especial: a cor da marca é do plano Avançado, mas não é um módulo de lib/modules.ts. */
 export type PlanModuleKey = ModuleKey | 'brand';
 
@@ -30,14 +41,12 @@ export interface PlanDefinition {
   modules: PlanModuleKey[];
 }
 
-/** Core fixo em todos os planos (decisão 14): não desliga por plano nem por override. */
-export const CORE_MODULES: PlanModuleKey[] = ['dashboard', 'sales', 'inventory', 'customers', 'settings'];
+/** Core fixo em todos os planos (decisão 14): não desliga por plano nem por override. Financeiro é essencial (pedido do dono). */
+export const CORE_MODULES: PlanModuleKey[] = ['dashboard', 'sales', 'inventory', 'customers', 'settings', 'financial'];
 const BASE_MODULES: PlanModuleKey[] = CORE_MODULES;
-/** Financeiro está em todos os planos (decisão de 27/11, migração 065); não é core: o override pode desligar. */
-const START_EXTRA: PlanModuleKey[] = ['financial'];
-/** Boletos, Fornecedores e Encomendas entram a partir do Crescimento (decisão 15). */
-const GROWTH_EXTRA: PlanModuleKey[] = ['boletos', 'reports', 'production', 'quotes', 'suppliers', 'orders'];
-const ADVANCED_EXTRA: PlanModuleKey[] = ['deliveries', 'push_notifications', 'custom_production', 'brand'];
+/** Boletos, Fornecedores e Encomendas entram a partir do Crescimento. Relatórios, Produção e Orçamentos ficam no Avançado. */
+const GROWTH_EXTRA: PlanModuleKey[] = ['boletos', 'suppliers', 'orders'];
+const ADVANCED_EXTRA: PlanModuleKey[] = ['deliveries', 'push_notifications', 'custom_production', 'brand', 'reports', 'production', 'quotes'];
 
 export const PLANS: PlanDefinition[] = [
   {
@@ -55,7 +64,7 @@ export const PLANS: PlanDefinition[] = [
       'Financeiro (contas a pagar e a receber)',
       'Configurações',
     ],
-    modules: [...BASE_MODULES, ...START_EXTRA],
+    modules: [...BASE_MODULES],
   },
   {
     code: 'crescimento',
@@ -66,14 +75,11 @@ export const PLANS: PlanDefinition[] = [
     recommended: true,
     features: [
       'Tudo do Início',
-      'Relatórios',
-      'Produção',
-      'Orçamentos / Cotações',
       'Fornecedores',
       'Encomendas',
       'Boletos',
     ],
-    modules: [...BASE_MODULES, ...START_EXTRA, ...GROWTH_EXTRA],
+    modules: [...BASE_MODULES, ...GROWTH_EXTRA],
   },
   {
     code: 'avancado',
@@ -83,11 +89,14 @@ export const PLANS: PlanDefinition[] = [
     maxSellers: 6,
     features: [
       'Tudo do Crescimento',
+      'Relatórios',
+      'Produção',
+      'Orçamentos / Cotações',
       'Entregas',
       'Cor da marca',
       'Sob medida (seção separada dentro de Produção)',
     ],
-    modules: [...BASE_MODULES, ...START_EXTRA, ...GROWTH_EXTRA, ...ADVANCED_EXTRA],
+    modules: [...BASE_MODULES, ...GROWTH_EXTRA, ...ADVANCED_EXTRA],
   },
 ];
 
@@ -113,6 +122,17 @@ export const planForLimits = (code: string | null | undefined): PlanDefinition |
 
 /** Limite de vendedores do plano da loja; null = sem limite conhecido no front (o banco decide). */
 export const sellerLimitFor = (code: string | null | undefined): number | null => planForLimits(code)?.maxSellers ?? null;
+
+/**
+ * Limite de vendedores da loja. No Personalizado o número vem da própria loja (stores.custom_seller_limit, migração 074),
+ * não de PLANS. Sem valor válido, devolve null (a tela não mostra o contador).
+ */
+export const storeSellerLimit = (code: string | null | undefined, customLimit: number | null | undefined): number | null => {
+  if (code !== CUSTOM_PLAN_CODE) return sellerLimitFor(code);
+  return Number.isInteger(customLimit) && customLimit! >= CUSTOM_SELLER_MIN && customLimit! <= CUSTOM_SELLER_MAX
+    ? customLimit!
+    : null;
+};
 
 /** Vendedores que precisam sair antes de trocar para `target` (0 = pode trocar). */
 export const sellersToRemoveFor = (target: PlanCode, currentSellers: number): number => {

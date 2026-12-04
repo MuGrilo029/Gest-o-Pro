@@ -195,12 +195,13 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
           placeholder="Buscar produto, código ou SKU..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
+          className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
         />
         {searchTerm && (
           <button
             onClick={() => setSearchTerm('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+            aria-label="Limpar busca"
+            className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white"
           >
             <X size={14} />
           </button>
@@ -208,12 +209,12 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
       </div>
 
       {/* Category Chips */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-1 px-1">
+      <div className="flex flex-wrap items-center gap-1.5 py-0.5">
         {categories.map((cat) => (
           <button
             key={cat}
             onClick={() => setSelectedCategory(cat)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+            className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
               selectedCategory === cat
                 ? 'bg-rose-900 text-white border border-rose-500/40 shadow-sm shadow-rose-950/50'
                 : 'bg-[#182234] text-slate-300 border border-white/5 hover:text-white hover:bg-[#1e2c42]'
@@ -306,6 +307,9 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
           onClick={() => setSelectedProduct(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Ajustar estoque de ${selectedProduct.name}`}
             className="w-full max-w-md bg-[#182234] border border-white/10 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-slide-up flex flex-col gap-4 text-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
@@ -326,7 +330,8 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
               </div>
               <button
                 onClick={() => setSelectedProduct(null)}
-                className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
+                aria-label="Fechar"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
               >
                 <X size={16} />
               </button>
@@ -363,7 +368,8 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
               <div className="flex items-center justify-center gap-4 py-1">
                 <button
                   onClick={() => setStockAdjustmentQty(Math.max(0, stockAdjustmentQty - 1))}
-                  className="w-10 h-10 rounded-2xl bg-slate-800 border border-white/10 text-white flex items-center justify-center text-lg font-bold hover:bg-slate-700 active:scale-90 transition-transform"
+                  aria-label="Diminuir quantidade"
+                  className="min-w-[44px] min-h-[44px] rounded-2xl bg-slate-800 border border-white/10 text-white flex items-center justify-center text-lg font-bold hover:bg-slate-700 active:scale-90 transition-transform"
                 >
                   <Minus size={18} />
                 </button>
@@ -377,7 +383,8 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
 
                 <button
                   onClick={() => setStockAdjustmentQty(stockAdjustmentQty + 1)}
-                  className="w-10 h-10 rounded-2xl bg-gradient-to-r from-red-900 to-rose-900 text-white flex items-center justify-center text-lg font-bold shadow-md shadow-red-950/60 hover:from-red-800 hover:to-rose-800 active:scale-90 transition-transform"
+                  aria-label="Aumentar quantidade"
+                  className="min-w-[44px] min-h-[44px] rounded-2xl bg-gradient-to-r from-red-900 to-rose-900 text-white flex items-center justify-center text-lg font-bold shadow-md shadow-red-950/60 hover:from-red-800 hover:to-rose-800 active:scale-90 transition-transform"
                 >
                   <Plus size={18} />
                 </button>
@@ -390,7 +397,7 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
                   value={adjustmentReason}
                   onChange={(e) => setAdjustmentReason(e.target.value)}
                   placeholder="Motivo (ex: Contagem física, Devolução)"
-                  className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-white/10 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                  className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-white/10 text-xs text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
                 />
               </div>
             </div>
@@ -398,7 +405,7 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
             {/* Save Button */}
             <button
               onClick={handleSaveStockAdjustment}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 hover:from-red-800 hover:to-rose-800 text-white font-extrabold text-sm shadow-xl shadow-red-950/60 active:scale-95 transition-all flex items-center justify-center gap-2"
+              className="w-full min-h-[44px] py-3.5 rounded-2xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 hover:from-red-800 hover:to-rose-800 text-white font-extrabold text-sm shadow-xl shadow-red-950/60 active:scale-95 transition-all flex items-center justify-center gap-2"
             >
               <CheckCircle2 size={18} />
               Salvar Alteração de Estoque

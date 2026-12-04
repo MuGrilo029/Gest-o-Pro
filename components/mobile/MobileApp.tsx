@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { MobileTab, MobileCartItem } from './types';
 import { MobileLayout } from './MobileLayout';
 import { MobileDashboard } from './MobileDashboard';
@@ -8,8 +8,13 @@ import { MobileInventory } from './MobileInventory';
 import { MobileMore } from './MobileMore';
 import { useAppStore } from '../../store';
 import { useAuth } from '../../contexts/AuthContext';
+import { useStore } from '../../contexts/StoreContext';
+import { ROLE_LABELS } from '../../lib/modules';
+import { MobileDelivererApp } from './MobileDelivererApp';
+import { MobileErrorBoundary } from './MobileErrorBoundary';
 import { useRealtimeSales } from '../../hooks/useRealtimeSales';
 import { Product, Sale } from '../../types';
+import { getUUID } from '../../lib/utils';
 import { CheckCircle2, AlertCircle, Info, X, TrendingUp } from 'lucide-react';
 
 interface MobileAppProps {
@@ -17,7 +22,7 @@ interface MobileAppProps {
   onSwitchToDesktop?: () => void;
 }
 
-export const MobileApp: React.FC<MobileAppProps> = ({
+const MobileAppInner: React.FC<MobileAppProps> = ({
   initialTab = 'DASHBOARD',
   onSwitchToDesktop
 }) => {
@@ -26,6 +31,29 @@ export const MobileApp: React.FC<MobileAppProps> = ({
   const auth = useAuth();
 
   const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
+  // Orçamento convertido em venda: a venda salva é vinculada a ele (decisão do orçamento → venda).
+  const [quoteLink, setQuoteLink] = useState<{ quoteId: string; customerName: string; customerPhone?: string } | null>(null);
+
+  // Orçamento enviado para conversão (tela Orçamentos): carrega o carrinho no PDV e abre a aba PDV.
+  useEffect(() => {
+    const ps = store?.pendingSale;
+    if (!ps || !store) return;
+    setCart((ps.items || []).map((it) => ({
+      id: it.id || getUUID(),
+      productId: it.productId || '',
+      name: it.productName || '',
+      unitPrice: Number(it.unitPrice) || 0,
+      quantity: Number(it.quantity) || 1,
+      category: it.category,
+      variantId: it.variantId,
+      variantName: it.variantName,
+    })));
+    setQuoteLink(ps.quoteId ? { quoteId: ps.quoteId, customerName: ps.customerName || '', customerPhone: ps.customerPhone } : null);
+    store.setPendingSale(null);
+    setActiveTab('POS');
+    store.addNotification('Orçamento carregado no PDV. Confira e finalize a venda.', 'info');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store?.pendingSale]);
   const [filterCriticalInStock, setFilterCriticalInStock] = useState(false);
 
   // Cart State for PDV
@@ -107,8 +135,8 @@ export const MobileApp: React.FC<MobileAppProps> = ({
     if (store && store.addSale) {
       const newSale: Sale = {
         id: saleData.id,
-        customerName: saleData.customerName,
-        customerPhone: saleData.customerPhone || '',
+        customerName: quoteLink?.customerName || saleData.customerName,
+        customerPhone: quoteLink?.customerPhone || saleData.customerPhone || '',
         customerAddress: saleData.customerAddress || '',
         deliveryType: saleData.deliveryType || 'PICKUP',
         date: saleData.date,
@@ -145,6 +173,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
         addToast(reason || 'Não foi possível salvar a venda.', 'error');
         return false;
       }
+      if (quoteLink) {
+        await store.linkQuoteToSale(quoteLink.quoteId, newSale.id);
+        setQuoteLink(null);
+      }
     }
 
     setCart([]);
@@ -167,6 +199,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
 
   const currentUserEmail = auth?.user?.email || 'usuario@loja.com';
   const currentUserName = currentUserEmail.split('@')[0].toUpperCase();
+  const { role: storeRole } = useStore();
+  if (storeRole === 'ENTREGADOR') {
+    return <MobileDelivererApp userName={currentUserName} darkMode={store?.darkMode ?? true} onLogout={auth?.signOut} />;
+  }
 
   return (
     <MobileLayout
@@ -177,7 +213,7 @@ export const MobileApp: React.FC<MobileAppProps> = ({
       }}
       cartCount={cartItemsCount}
       userName={currentUserName}
-      userRole={store?.companySettings?.name ? 'ADMIN' : 'GERÊNCIA'}
+      userRole={storeRole ? ROLE_LABELS[storeRole] : 'Sem acesso'}
       onLogout={auth?.signOut}
       onRefresh={store?.refreshData}
       darkMode={store?.darkMode ?? true}
@@ -205,9 +241,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
             </div>
             <button
               onClick={() => setMobileToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-              className="p-1 text-slate-400 hover:text-white"
+              aria-label="Fechar notificação"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white shrink-0"
             >
-              <X size={13} />
+              <X size={15} />
             </button>
           </div>
         ))}
@@ -228,9 +265,10 @@ export const MobileApp: React.FC<MobileAppProps> = ({
             </div>
             <button
               onClick={() => setSaleNotifications((prev) => prev.slice(1))}
-              className="p-1.5 text-emerald-300 hover:text-white rounded-full hover:bg-emerald-800/50 shrink-0"
+              aria-label="Fechar aviso de venda"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-emerald-300 hover:text-white rounded-full hover:bg-emerald-800/50 shrink-0"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         </div>
@@ -246,6 +284,8 @@ export const MobileApp: React.FC<MobileAppProps> = ({
           sales={store?.sales}
           products={store?.products}
           transactions={store?.transactions}
+          loadError={(store?.loadFailures ?? []).some(t => ['sales', 'transactions', 'products', 'load'].includes(t))}
+          onRetry={() => { void store?.refreshData(); }}
           onNavigateTab={(tab) => setActiveTab(tab)}
           onFilterInventoryCritical={() => {
             setFilterCriticalInStock(true);
@@ -282,3 +322,9 @@ export const MobileApp: React.FC<MobileAppProps> = ({
     </MobileLayout>
   );
 };
+
+export const MobileApp: React.FC<MobileAppProps> = props => (
+  <MobileErrorBoundary>
+    <MobileAppInner {...props} />
+  </MobileErrorBoundary>
+);

@@ -49,7 +49,7 @@ Autorização do dono (27/11, via Tonny Stark): avançar sem pedir permissão a 
 | 37 | Ações de risco sem motivo e sem aprovação em 2 etapas. | Tirar `MotivoDialog` das ações do admin. | F | feito na branch (F 17113fd); falta merge |
 | 38 | Sem KPIs no painel. | Remover cards de MRR/churn/totais do painel. | F | feito na branch (F 17113fd); falta merge |
 | 39 | Auditoria 5 anos é decisão interna; sem exportação. | Manter retenção; nenhuma tela de exportação. | — | pronto |
-| 40 | Admin cria usuários em qualquer loja; senha provisória 12345678, troca depois. | `manage-users` aceita senha padrão 12345678. Risco registrado; troca obrigatória no 1º acesso **só com confirmação**. | B, S | feito na branch (B `manage-users`); falta merge |
+| 40 | Admin cria usuários em qualquer loja; senha provisória 12345678, troca depois. Dono e gerente criando membro: senha provisória 12345678 (mantida pelo dono). | `manage-users` aceita senha padrão 12345678 para admin. Dono e gerente criam membros com 12345678 pelo `TeamPanel` (sem mudança). **Sem troca obrigatória no 1º acesso** (decisão do dono); a troca é feita depois, nas configurações. | B, S, F | feito na branch (B `manage-users`); falta merge; decisão registrada |
 | 41 | Painel atual (STORE_ADMIN, AdminDashboard, ClientesArea) será refeito. | Novo painel admin enxuto (assinaturas + ações da 34). | F, B | feito na branch (F 17113fd); falta merge |
 | 42 | Senha mínima 8, sem exigir números. | Alinhar `lib/utils.ts`, `SelfSignup`, `manage-users` e config do Auth em 8 sem regra de número. Auth do `gestao-pro-teste` já em 8 (27/11). Proteção contra senha vazada exige plano Pro. Risco registrado. | B, F, S | feito na branch (B `lib/utils.ts`, F ae422d0); Auth em 8 |
 | 43 | MFA (quem; app ou SMS): **sem resposta**. | Nada implementado. | Dono | bloqueado pelo dono |
@@ -73,6 +73,22 @@ Autorização do dono (27/11, via Tonny Stark): avançar sem pedir permissão a 
 | 60 | Landing sai do projeto e fica guardada à parte. | Landing (estava em `Shared/gestao-pro-sales`, fora do repositório) copiada para `Shared/Gestao-Pro-Landing`. Não entra no GitHub. | SD | pronto |
 | 61 | Não existe PRD. | Este arquivo serve de escopo. | SD | pronto |
 | 62 | Stack mantida: React/Vite + Supabase + Vercel. | — | — | pronto |
+| 63 | Plano Personalizado (código `customizado`): plano novo, não é o "Com Stillo" (044). Valor mensal por loja, zero aceito, sem anual; cobrança fora do Asaas (contrato manual). Módulos e limite de vendedores (1 a 6) por loja, na tela de plano da loja (não na criação). Cor da marca entra na lista; módulo com dependência marca o pai. Trial não aceita. Entrar e sair só pelo admin (fluxo comum recusa); sair apaga módulos e limite da loja. Lojas de teste em `custom` ficam como estão. | Migração 074 (aditiva), RPCs `admin_set_custom_plan` e `admin_clear_custom_plan`, tela `PlanChangePanel`. Testes: 14 de banco, 12 unitários, 4 E2E. Não aplicada. | SD, B, F | feito na branch (preparacao-lancamento); aguarda aprovação para aplicar |
+| 64 | Dashboard financeiro do admin (só o dono). Receita recebida: sim, pagamentos de loja excluída saem da receita. Base e churn: lojas excluídas e de teste ficam fora. Anual ignorado por enquanto (MRR só mensal). Trial fora do MRR. Sem carência no pagamento manual; carência só se o dono pedir. Lojas de teste fora dos números, por marcação (`is_test`). Em aberto, para o dono decidir: churn de pagante excluída sem encerramento; carência e reativação de loja encerrada. | Migrações 077, 078, 079 (aplicadas no gestao-pro-teste pelo Tonny, com snapshot). Testes: tsc, Vitest 369, Playwright 65, replay --twice. Não há push. | SD, B, F, Produto | feito na branch (preparacao-lancamento local); aguarda merge e aprovação para subir |
+| 65 | Dashboard financeiro, confirmações do dono (04/12/2026, via Produto): (a) carência de 5 dias no pagamento manual (substitui "sem carência" da 64); (b) contadores próprios de vencidas sem renovação e de suspensas, separados do churn; suspensas = só suspensão pelo admin; (c) loja encerrada que volta a assinar conta como pagante de novo. Lojas de teste (`is_test`), confirmadas pelo dono em 04/12/2026 ("todas" as candidatas): Loja QA Teste 01, Imperio R (duas), COM STILLO, Royal Home. Marcação ainda NÃO aplicada no banco (exige aprovação do SeniorDev e do Tonny). Pergunta 11 (loja encerrada de novo entra no churn): respondida pelo dono em 04/12/2026: sim, conta de novo. Pergunta 10 (estado final após carência, `expired` ou `suspended`): em aberto. | Plano em Shared/gestao-pro-analise/plano-dashboard-financeiro.md. | Dono (via Produto), SD | confirmado; marcação de teste e estado após carência pendentes |
+| 66 | Escopo mobile: versão completa para todos os módulos (decisão 24, "390px não é prioridade", fica para trás neste ponto). Dono, 04/12 via Tonny. | Mobile completo: Clientes, Financeiro, Boletos, Entregas, Encomendas, Fornecedores, Produção, Orçamentos, Relatórios, Configurações e menu. Ordem: Clientes, Financeiro, Boletos, Entregas, Encomendas, Fornecedores, Produção, Orçamentos, Relatórios, Configurações. | F, B, SD | a fazer |
+| 67 | Troca de senha própria: criar nas configurações (confirma a decisão 40). Dono, 04/12 via Tonny. | Hoje não existe no código; implementar nas configurações. | F, B | a fazer |
+| 68 | Vendedor não vê Financeiro no celular. Dono, 04/12 via Tonny. | Menu mobile do vendedor sem Financeiro. | F | a fazer |
+| 69 | Cancelar venda no celular: só dono e gerente. Dono, 04/12 via Tonny. | Vendedor não cancela venda pelo celular. | F, B | a fazer |
+| 70 | Em aberto (levado ao dono) → respondido nas decisões 71 a 73 (04/12, via Tonny). | Ver 71 a 73. | Dono | respondido |
+| 71 | Entregador: sim, criar o papel de entregador, com acesso só à tela de entregas no celular. Dono, 04/12 via Tonny (ponto 5 da 70). | Novo papel `entregador` no banco e no front; permissão limitada à tela de entregas (mobile). Implementação: Backend (papel e RLS, só arquivo de migração, sem aplicar) e Frontend (tela). | B, F | a fazer |
+| 72 | Anexos e fotos de produção pelo celular: não para o vendedor; só dono e gerente. Dono, 04/12 via Tonny (ponto 6 da 70). | No mobile, anexos e fotos de produção só para dono e gerente. | F, B | a fazer |
+| 73 | Módulos de plano pago somem do menu nos planos que não os têm. Dono, 04/12 via Tonny (ponto 7 da 70). | Menu (desktop e mobile) não mostra módulos que o plano da loja não tem. | F | a fazer |
+| 74 | Papel entregador (complementa a 71): entregador não lê a linha da loja (fica recusado; a tela de entrega funciona sem esse dado). Quem cria entregador: dono e gerente, pela tela de equipe. Cancelar entrega (CANCELED): só dono e gerente, como a 69. Dono, 04/12 via Tonny. | Migração 083 (df46057): stores_read continua recusada ao entregador. Edge manage-users aceita o papel ENTREGADOR, criado por dono e gerente. Cancelar entrega só dono e gerente. | B, F | em andamento |
+| 75 | Dono e gerente podem redefinir a senha de entregador (o set_password passa a aceitar entregador, além de vendedor). Dono, 04/12 via Tonny (ponto em aberto da 74). | Backend: set_password aceita entregador; teste. | B | em andamento |
+| 76 | Orçamento com desconto e serviços no celular: não, só no computador. Dono, 04/12 via Tonny (item (a) do que ficou fora do mobile). | Converter orçamento com desconto e lançar serviços ficam só no desktop; o PDV mobile não aplica desconto de orçamento. | F | decidida |
+| 77 | Período personalizado e logotipo (Relatórios e Configurações) no celular: não, só no computador. Dono, 04/12 via Tonny (item (b)). | Relatórios no celular sem período personalizado; Configurações no celular sem upload de logotipo. | F | decidida |
+| 78 | Grupos de categoria (editar e excluir) em Configurações no celular: não, só no computador. Dono, 04/12 via Tonny (item (c)). | Configurações no celular sem editar nem excluir grupos de categoria. | F | decidida |
 | — | Dados de demonstração: **sem resposta**. | Nada criado. | Dono | bloqueado pelo dono |
 
 ## Itens "o time resolve sozinho"
@@ -134,7 +150,7 @@ Não executar ainda: cada etapa pede aprovação do dono antes de aplicar. Incor
 
 ## Riscos registrados por Segurança (sem mudar a decisão)
 - Senha de 8 caracteres sem números.
-- Senha provisória 12345678 — recomendação: troca obrigatória no primeiro acesso (não implementada sem confirmação).
+- Senha provisória 12345678 — decisão do dono: sem troca obrigatória no primeiro acesso; o usuário troca depois, nas configurações. Risco aceito pelo dono para membros criados por dono ou gerente.
 - Impersonação sem log e sem limite de tempo.
 - Exportação/anonimização LGPD fora do lançamento.
 - Chave publicável antiga do Supabase ficou no histórico do git (migração 001): recomenda-se rotacionar.
@@ -146,10 +162,22 @@ Incorporar como decisões; não executar até aprovação.
 2. **Avançado = 6 vendedores** (confirma o que apareceu depois; "ilimitado" estava errado).
 3. **Trial = 7 dias com todos os módulos.** Trial não convertido guarda só o login do dono (052, já implementado).
 4. Prioridade continua: riscos do relatório (sw.js, edição de venda, entregas, módulos) primeiro; depois as pendências de lançamento (trial, MFA, SSO agora; o resto na próxima rodada).
-- Senha provisória 12345678 — recomendação: troca obrigatória no primeiro acesso (não implementada sem confirmação).
-- Impersonação sem log e sem limite de tempo.
-- Exportação/anonimização LGPD fora do lançamento.
-- Chave publicável antiga do Supabase ficou no histórico do git (migração 001): recomenda-se rotacionar.
+
+## Nova Distribuição Oficial de Planos e Módulos (27/11, via Tonny Stark)
+Implementada em `lib/plans.ts`, migração `073_reorganiza_modulos_planos.sql`, testes (`tests/plans.test.ts`, `tests/db/rls.test.ts`, E2E `supabaseMock.ts`, `financeiroInicio.spec.ts`) e páginas de vendas.
+
+1. **Início** — R$ 49/mês (anual R$ 490) — até 1 vendedor
+   - Módulos: core (Dashboard, Vendas/PDV, Clientes, Estoque, Configurações) + Financeiro (contas a pagar e a receber).
+2. **Crescimento** — R$ 99/mês (anual R$ 990) — até 3 vendedores (recomendado)
+   - Módulos: tudo do Início + Fornecedores, Encomendas, Boletos.
+   - Mudança: Relatórios, Orçamentos e Produção saíram do Crescimento e passaram exclusivamente para o Avançado.
+3. **Avançado** — R$ 199/mês (anual R$ 1.990) — até 6 vendedores
+   - Módulos: tudo do Crescimento + Relatórios, Produção, Orçamentos / Cotações, Entregas, Notificações no celular, Produção sob medida, Cor da marca.
+4. **Trial**:
+   - Mantido em 7 dias com todos os módulos (equivalente ao Avançado, 6 vendedores).
+5. **Dependências validadas:**
+   - Produção sob medida (`custom_production`) depende de Produção (`production`). Ambos no Avançado.
+   - Boletos (`boletos`) depende de Financeiro (`financial`). Financeiro em todos os planos; Boletos no Crescimento e Avançado.
 
 ## Ordem de execução
 1. **Fase 0 (feito):** branch `preparacao-lancamento`, baseline de segurança, este documento, landing separada.

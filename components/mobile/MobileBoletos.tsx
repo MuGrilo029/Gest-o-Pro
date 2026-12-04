@@ -1,0 +1,306 @@
+import React, { useMemo, useState } from 'react';
+import { useAppStore } from '../../store';
+import { AttachmentLink } from '../AttachmentLink';
+import { formatDisplayDate, formatISO, getUUID } from '../../lib/utils';
+import { Transaction } from '../../types';
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle,
+  Clock,
+  FileText,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
+
+const money = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export const MobileBoletos: React.FC = () => {
+  const { transactions, addTransaction, updateTransaction, splitTransactionPayment, categories, addNotification } = useAppStore();
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState<'ALL' | 'PENDING' | 'LATE' | 'PAID'>('ALL');
+  const [showForm, setShowForm] = useState(false);
+  const [formData, setFormData] = useState<Partial<Transaction>>({});
+
+  const [payingTx, setPayingTx] = useState<Transaction | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState('BOLETO');
+  const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
+
+  const supplierCategories = useMemo(
+    () => categories.filter(c => c.type === 'SUPPLIER' || c.type === 'EXPENSE').sort((a, b) => a.name.localeCompare(b.name)),
+    [categories],
+  );
+
+  const boletos = useMemo(() => {
+    return transactions
+      .filter(t => t.hasBoleto && t.type === 'EXPENSE')
+      .filter(t => !searchTerm || t.description.toLowerCase().includes(searchTerm.toLowerCase()) || (t.category || '').toLowerCase().includes(searchTerm.toLowerCase()))
+      .filter(t => filterStatus === 'ALL' || t.status === filterStatus)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  }, [transactions, searchTerm, filterStatus]);
+
+  const totals = useMemo(() => ({
+    pending: boletos.filter(b => b.status === 'PENDING').reduce((s, b) => s + b.amount, 0),
+    late: boletos.filter(b => b.status === 'LATE').reduce((s, b) => s + b.amount, 0),
+    paid: boletos.filter(b => b.status === 'PAID').reduce((s, b) => s + b.amount, 0),
+  }), [boletos]);
+
+  const openNew = () => {
+    const today = formatISO(new Date());
+    setFormData({
+      type: 'EXPENSE',
+      status: 'PENDING',
+      hasBoleto: true,
+      date: today,
+      dueDate: today,
+      category: '',
+      description: '',
+      amount: 0,
+    });
+    setShowForm(true);
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.description?.trim() || !(Number(formData.amount) > 0)) {
+      addNotification('Informe descrição e valor do boleto.', 'error');
+      return;
+    }
+    const today = formatISO(new Date());
+    addTransaction({
+      id: getUUID(),
+      description: formData.description.trim(),
+      amount: Number(formData.amount),
+      type: 'EXPENSE',
+      category: formData.category || 'Geral',
+      date: formData.date || today,
+      dueDate: formData.dueDate || today,
+      status: 'PENDING',
+      hasBoleto: true,
+      accountType: 'VARIABLE',
+    });
+    addNotification('Boleto cadastrado!', 'success');
+    setShowForm(false);
+  };
+
+  const openPay = (tx: Transaction) => {
+    setPayingTx(tx);
+    setPaymentAmount(tx.amount);
+    setPaymentMethod('BOLETO');
+    setPaymentDate(formatISO(new Date()));
+  };
+
+  const confirmPay = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingTx) return;
+    if (paymentAmount > 0 && paymentAmount < payingTx.amount && splitTransactionPayment) {
+      splitTransactionPayment(payingTx.id, paymentAmount, paymentDate, paymentMethod);
+    } else {
+      updateTransaction({ ...payingTx, status: 'PAID', paymentDate, paymentMethod });
+    }
+    addNotification('Boleto baixado como pago!', 'success');
+    setPayingTx(null);
+  };
+
+  const inputClass =
+    'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50';
+
+  return (
+    <div className="space-y-4" data-testid="mobile-boletos">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <FileText size={20} className="text-rose-400 shrink-0" />
+            <span className="truncate">Controle de Boletos</span>
+          </h2>
+          <p className="text-xs text-slate-400">Anexo de PDF disponível no desktop.</p>
+        </div>
+        <button
+          type="button"
+          onClick={openNew}
+          className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold flex items-center gap-1.5 shrink-0"
+        >
+          <Plus size={18} aria-hidden="true" />
+          <span>Novo Boleto</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <div className="p-3 rounded-2xl bg-[#111827] border border-amber-500/20">
+          <p className="text-[10px] uppercase text-amber-400 font-bold flex items-center gap-1"><Clock size={11} /> A Vencer</p>
+          <p className="text-sm font-bold text-amber-300 tabular-nums mt-1">{money(totals.pending)}</p>
+        </div>
+        <div className="p-3 rounded-2xl bg-[#111827] border border-rose-500/20">
+          <p className="text-[10px] uppercase text-rose-400 font-bold flex items-center gap-1"><AlertCircle size={11} /> Vencidos</p>
+          <p className="text-sm font-bold text-rose-300 tabular-nums mt-1">{money(totals.late)}</p>
+        </div>
+        <div className="p-3 rounded-2xl bg-[#111827] border border-emerald-500/20">
+          <p className="text-[10px] uppercase text-emerald-400 font-bold flex items-center gap-1"><CheckCircle size={11} /> Pagos</p>
+          <p className="text-sm font-bold text-emerald-300 tabular-nums mt-1">{money(totals.paid)}</p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+        {([
+          ['ALL', 'Todos'],
+          ['LATE', 'Vencidos'],
+          ['PENDING', 'A vencer'],
+          ['PAID', 'Pagos'],
+        ] as ['ALL' | 'PENDING' | 'LATE' | 'PAID', string][]).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setFilterStatus(key)}
+            className={`min-h-[44px] min-w-[44px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap border ${
+              filterStatus === key ? 'bg-rose-900/70 border-rose-500/40 text-white' : 'bg-[#111827] border-white/10 text-slate-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="relative">
+        <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+        <input
+          type="search"
+          value={searchTerm}
+          onChange={e => setSearchTerm(e.target.value)}
+          placeholder="Buscar boleto ou fornecedor..."
+          aria-label="Buscar boleto ou fornecedor"
+          className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-xl bg-[#111827] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"
+        />
+        {searchTerm && (
+          <button
+            type="button"
+            onClick={() => setSearchTerm('')}
+            aria-label="Limpar busca"
+            className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white"
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+
+      {boletos.length === 0 ? (
+        <div className="p-6 rounded-2xl bg-[#111827]/80 border border-white/10 text-center space-y-2">
+          <p className="font-semibold text-white text-sm">Nenhum boleto encontrado</p>
+          <p className="text-xs text-slate-400">Tente outro filtro ou cadastre um boleto.</p>
+        </div>
+      ) : (
+        <ul className="space-y-2.5">
+          {boletos.map(b => (
+            <li key={b.id} className="rounded-2xl bg-[#111827]/90 border border-white/10 p-3.5 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  <p className="font-bold text-white text-sm truncate">{b.description}</p>
+                  <p className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
+                    <span>{b.category || 'Geral'}</span>
+                    <span className="flex items-center gap-1 tabular-nums"><Calendar size={12} /> {formatDisplayDate(b.dueDate)}</span>
+                  </p>
+                  {b.attachmentUrl && (
+                    <div className="pt-1">
+                      <AttachmentLink path={b.attachmentUrl} label="Abrir boleto" />
+                    </div>
+                  )}
+                </div>
+                <div className="text-right shrink-0 space-y-1">
+                  <p className="font-bold text-white text-sm tabular-nums">{money(b.amount)}</p>
+                  <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                    b.status === 'PAID'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : b.status === 'LATE'
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}>
+                    {b.status === 'PAID' ? 'Pago' : b.status === 'LATE' ? 'Vencido' : 'A vencer'}
+                  </span>
+                </div>
+              </div>
+
+              {b.status !== 'PAID' && (
+                <button
+                  type="button"
+                  onClick={() => openPay(b)}
+                  className="w-full min-h-[44px] rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-sm font-bold flex items-center justify-center gap-1.5"
+                >
+                  <CheckCircle size={16} />
+                  <span>Dar Baixa</span>
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {showForm && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center" onClick={() => setShowForm(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Novo Boleto" onClick={e => e.stopPropagation()} className="w-full max-w-md bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <h3 className="font-bold text-base text-white">Novo Boleto</h3>
+              <button type="button" onClick={() => setShowForm(false)} aria-label="Fechar" className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300">
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSave} className="space-y-3">
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Descrição *</span>
+                <input type="text" value={formData.description || ''} onChange={e => setFormData({ ...formData, description: e.target.value })} className={inputClass} autoFocus />
+              </label>
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Valor (R$) *</span>
+                <input type="number" step="0.01" min="0.01" value={formData.amount || ''} onChange={e => setFormData({ ...formData, amount: parseFloat(e.target.value) || 0 })} className={inputClass} />
+              </label>
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Fornecedor / Categoria</span>
+                <select value={formData.category || ''} onChange={e => setFormData({ ...formData, category: e.target.value })} className={inputClass}>
+                  <option value="">Geral</option>
+                  {supplierCategories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Vencimento</span>
+                <input type="date" value={formData.dueDate ? formData.dueDate.slice(0, 10) : ''} onChange={e => setFormData({ ...formData, dueDate: e.target.value })} className={inputClass} />
+              </label>
+              <p className="text-[11px] text-slate-400">Anexo de arquivo PDF/imagem do boleto é feito no desktop.</p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowForm(false)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
+                <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar Boleto</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {payingTx && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center" onClick={() => setPayingTx(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Pagar Boleto" onClick={e => e.stopPropagation()} className="w-full max-w-md bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <h3 className="font-bold text-base text-white">Pagar Boleto</h3>
+              <button type="button" onClick={() => setPayingTx(null)} aria-label="Fechar" className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300">
+                <X size={18} />
+              </button>
+            </div>
+            <p className="text-sm text-slate-300">{payingTx.description}</p>
+            <form onSubmit={confirmPay} className="space-y-3">
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Valor (R$)</span>
+                <input type="number" step="0.01" value={paymentAmount} onChange={e => setPaymentAmount(parseFloat(e.target.value) || 0)} className={inputClass} />
+              </label>
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Data do pagamento</span>
+                <input type="date" value={paymentDate.slice(0, 10)} onChange={e => setPaymentDate(e.target.value)} className={inputClass} />
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setPayingTx(null)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
+                <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-emerald-600 text-white text-sm font-bold">Confirmar Pagamento</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

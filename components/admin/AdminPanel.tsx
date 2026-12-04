@@ -6,7 +6,7 @@ import { formatRemaining } from '../SubscriptionBanner';
 import {
   AdminStoreFilters, AdminStoreRow, StoreStatus, closeStore, extendStore, listStores, setStoreStatus,
 } from '../../lib/adminApi';
-import { PLANS, PlanCode, isPlanCode } from '../../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, PLANS, PlanCode, isPlanCode } from '../../lib/plans';
 import { CreateStoreForm } from './CreateStoreForm';
 import { PlanChangePanel } from './PlanChangePanel';
 import { ModuleOverridesPanel } from './ModuleOverridesPanel';
@@ -30,17 +30,18 @@ const STATUS_LABEL: Record<StoreStatus, string> = {
   expired: 'Encerrada / vencida',
 };
 const STATUS_CLASS: Record<StoreStatus, string> = {
-  trial: 'bg-amber-100 text-amber-900',
-  active: 'bg-emerald-100 text-emerald-900',
-  suspended: 'bg-slate-200 text-slate-800',
-  expired: 'bg-red-100 text-red-900',
+  trial: 'bg-[#6366F1]/15 text-[#818CF8] border border-[#6366F1]/30',
+  active: 'bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30',
+  suspended: 'bg-[#64748B]/20 text-slate-300 border border-[#64748B]/30',
+  expired: 'bg-[#F43F5E]/15 text-[#FB7185] border border-[#F43F5E]/30',
 };
-const PLAN_LABEL: Record<string, string> = Object.fromEntries([...PLANS.map(p => [p.code, p.name]), ['trial', 'Teste']]);
+const PLAN_LABEL: Record<string, string> = Object.fromEntries([...PLANS.map(p => [p.code, p.name]), ['trial', 'Teste'], [CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME]]);
 
 export const planLabel = (plan: string | null) => (plan ? PLAN_LABEL[plan] ?? 'Plano legado' : 'Sem assinatura');
 
 const StatusBadge: React.FC<{ status: StoreStatus }> = ({ status }) => (
-  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STATUS_CLASS[status] ?? STATUS_CLASS.active}`}>
+  <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap ${STATUS_CLASS[status] ?? STATUS_CLASS.active}`}>
+    {status === 'active' && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" aria-hidden="true" />}
     {STATUS_LABEL[status] ?? status}
   </span>
 );
@@ -52,7 +53,7 @@ const remainingText = (s: AdminStoreRow, now: number) => {
 };
 
 const PendingBadge: React.FC = () => (
-  <span className="text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap bg-red-100 text-red-900">Exclusão pendente</span>
+  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap bg-[#F43F5E]/15 text-[#FB7185] border border-[#F43F5E]/30">Exclusão pendente</span>
 );
 
 type Tab = 'assinatura' | 'plano' | 'modulos' | 'equipe' | 'excluir';
@@ -64,14 +65,14 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'excluir', label: 'Excluir' },
 ];
 
-const btn = 'px-3 py-2 rounded-lg text-sm font-semibold disabled:opacity-60';
-const btnPrimary = `${btn} bg-wine-900 text-white hover:bg-wine-800`;
-const btnOutline = `${btn} border border-wine-200 dark:border-slate-600 text-wine-800 dark:text-slate-200 hover:bg-wine-50 dark:hover:bg-slate-700`;
-const btnDanger = `${btn} border border-red-300 text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20`;
-const field = 'rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-900 text-wine-950 dark:text-white';
+const btn = 'px-3.5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 disabled:opacity-50';
+const btnPrimary = `${btn} bg-[#6366F1] text-white hover:bg-[#5558E6] shadow-[0_0_20px_rgba(99,102,241,0.22)]`;
+const btnOutline = `${btn} border border-white/[0.1] bg-[#131826] text-slate-200 hover:bg-white/[0.06] hover:border-white/20`;
+const btnDanger = `${btn} border border-[#F43F5E]/35 bg-[#F43F5E]/10 text-[#FB7185] hover:bg-[#F43F5E]/20`;
+const field = 'rounded-lg border border-white/[0.08] px-3 py-2 text-sm bg-[#0D111C] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#6366F1]/50';
 
 export const AdminPanel: React.FC = () => {
-  const { startImpersonation, stopImpersonation, impersonatedStore, activeStore, reload } = useStore();
+  const { startImpersonation, stopImpersonation, impersonatedStore, activeStore, reload, isPlatformAdmin } = useStore();
   const [rows, setRows] = useState<AdminStoreRow[]>([]);
   const [next, setNext] = useState<{ afterKey: string; afterId: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -194,222 +195,259 @@ export const AdminPanel: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto" data-testid="admin-panel">
-      <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-wine-950 dark:text-white">Assinaturas</h1>
-          <p className="text-sm text-wine-600 dark:text-slate-400">Lojas, planos e prazos. Só o dono do SaaS acessa esta tela.</p>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={() => setCreating(true)} className={`${btnPrimary} flex items-center gap-1`}><Plus size={16} aria-hidden="true" /> Criar loja</button>
-          <button onClick={load} className={`${btnOutline} flex items-center gap-2`}><RefreshCcw size={14} aria-hidden="true" /> Atualizar</button>
-        </div>
-      </header>
-
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 mb-4 bg-white dark:bg-slate-800 p-3 rounded-xl border border-wine-100 dark:border-slate-700">
-        <input aria-label="Buscar loja ou e-mail do dono" placeholder="Buscar loja ou e-mail do dono" value={search} onChange={e => setSearch(e.target.value)} className={field} />
-        <select aria-label="Plano" value={filters.plan} onChange={e => setFilters(f => ({ ...f, plan: e.target.value as PlanCode | '' }))} className={field}>
-          <option value="">Todos os planos</option>
-          {PLANS.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
-        </select>
-        <select aria-label="Status" value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value as StoreStatus | '' }))} className={field}>
-          <option value="">Todos os status</option>
-          {(Object.keys(STATUS_LABEL) as StoreStatus[]).map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-        </select>
-        {(filters.plan || filters.status || search) && (
-          <button onClick={() => { setSearch(''); setFilters({ status: '', plan: '', q: '' }); }} className="text-sm underline text-wine-800 dark:text-slate-200 justify-self-start">Limpar filtros</button>
-        )}
-      </div>
-
-      {loading && <p className="flex items-center gap-2 text-wine-600 dark:text-slate-400"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Carregando…</p>}
-
-      {!loading && error && (
-        <div role="alert" className="bg-white dark:bg-slate-800 rounded-xl border border-red-200 p-6 text-center">
-          <p className="text-red-700 mb-3">{error}</p>
-          <button onClick={load} className={btnPrimary}>Tentar de novo</button>
-        </div>
-      )}
-
-      {!loading && !error && visible.length === 0 && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-wine-100 dark:border-slate-700 p-6 text-center text-wine-600 dark:text-slate-400">
-          {rows.length === 0 ? 'Nenhuma loja encontrada.' : 'Nenhuma loja com esses filtros.'}
-        </div>
-      )}
-
-      {!loading && !error && visible.length > 0 && (
-        <>
-          {/* Celular: cartões */}
-          <ul className="space-y-3 md:hidden">
-            {visible.map(s => (
-              <li key={s.id}>
-                <button onClick={() => openDetail(s)} className="w-full text-left bg-white dark:bg-slate-800 rounded-xl border border-wine-100 dark:border-slate-700 p-4" data-testid="admin-store-card">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold text-wine-950 dark:text-white break-words">{s.name}</span>
-                    {s.deletionPending ? <PendingBadge /> : <StatusBadge status={s.status} />}
-                  </div>
-                  <p className="text-sm text-wine-700 dark:text-slate-300 mt-1">{planLabel(s.plan)} · {remainingText(s, now)}</p>
-                  {s.ownerEmail && <p className="text-xs text-wine-500 dark:text-slate-400 mt-1 break-all">{s.ownerEmail}</p>}
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          {/* Desktop: tabela */}
-          <div className="hidden md:block overflow-x-auto bg-white dark:bg-slate-800 rounded-xl border border-wine-100 dark:border-slate-700">
-            <table className="w-full text-sm">
-              <thead className="bg-wine-50 dark:bg-slate-900 text-left text-wine-700 dark:text-slate-300">
-                <tr>
-                  <th scope="col" className="px-4 py-3 font-semibold">Loja</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Dono</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Plano</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Vendedores</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Status</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Vencimento</th>
-                  <th scope="col" className="px-4 py-3 font-semibold text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map(s => (
-                  <tr key={s.id} className="border-t border-wine-100 dark:border-slate-700" data-testid="admin-store-row">
-                    <td className="px-4 py-3 font-medium text-wine-950 dark:text-white">{s.name}</td>
-                    <td className="px-4 py-3 text-wine-700 dark:text-slate-300 break-all">{s.ownerEmail || '—'}</td>
-                    <td className="px-4 py-3 text-wine-700 dark:text-slate-300">{planLabel(s.plan)}</td>
-                    <td className="px-4 py-3 text-wine-700 dark:text-slate-300">
-                      {s.sellersCount ?? '—'}{s.maxSellers != null ? ` / ${s.maxSellers}` : ''}
-                    </td>
-                    <td className="px-4 py-3">{s.deletionPending ? <PendingBadge /> : <StatusBadge status={s.status} />}</td>
-                    <td className="px-4 py-3 text-wine-700 dark:text-slate-300">{remainingText(s, now)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        {s.deletionPending
-                          ? <button onClick={() => openDetail(s)} className={btnDanger}>Concluir exclusão</button>
-                          : (
-                            <>
-                              <button onClick={() => openStore(s)} className={`${btnOutline} flex items-center gap-1`} aria-label={`Abrir a loja ${s.name}`}><Eye size={14} aria-hidden="true" /> Abrir</button>
-                              <button onClick={() => openDetail(s)} className={btnPrimary}>Gerenciar</button>
-                            </>
-                          )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+    <div className="dark min-h-full bg-[#0B0E17] text-slate-100 relative overflow-x-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.14),transparent_65%)]"
+      />
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6" data-testid="admin-panel">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-semibold text-[#F8FAFC]">Assinaturas</h1>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#6366F1]/15 text-[#818CF8] border border-[#6366F1]/30">
+                Admin SaaS
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-400">Lojas, planos e prazos. Só o dono do SaaS acessa esta tela.</p>
           </div>
+          <div className="flex gap-2">
+            <button onClick={() => setCreating(true)} className={`${btnPrimary} flex items-center gap-1.5`}><Plus size={16} aria-hidden="true" /> Criar loja</button>
+            <button onClick={load} className={`${btnOutline} flex items-center gap-2`}><RefreshCcw size={14} aria-hidden="true" /> Atualizar</button>
+          </div>
+        </header>
 
-          {next && (
-            <div className="mt-4 text-center">
-              <button onClick={loadMore} disabled={loadingMore} className={btnOutline}>{loadingMore ? 'Carregando…' : 'Carregar mais'}</button>
-            </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
+          <input aria-label="Buscar loja ou e-mail do dono" placeholder="Buscar loja ou e-mail do dono" value={search} onChange={e => setSearch(e.target.value)} className={field} />
+          <select aria-label="Plano" value={filters.plan} onChange={e => setFilters(f => ({ ...f, plan: e.target.value as PlanCode | typeof CUSTOM_PLAN_CODE | '' }))} className={field}>
+            <option value="">Todos os planos</option>
+            {PLANS.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
+            <option value={CUSTOM_PLAN_CODE}>{CUSTOM_PLAN_NAME}</option>
+          </select>
+          <select aria-label="Status" value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value as StoreStatus | '' }))} className={field}>
+            <option value="">Todos os status</option>
+            {(Object.keys(STATUS_LABEL) as StoreStatus[]).map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          </select>
+          {(filters.plan || filters.status || search) && (
+            <button onClick={() => { setSearch(''); setFilters({ status: '', plan: '', q: '' }); }} className="text-sm text-[#818CF8] hover:text-white underline justify-self-start self-center">Limpar filtros</button>
           )}
-        </>
-      )}
-
-      {creating && (
-        <div className="fixed inset-0 z-50 bg-black/30 md:flex md:justify-end" onClick={closeCreate}>
-          <aside role="dialog" aria-modal="true" aria-label="Criar loja" onClick={e => e.stopPropagation()} className="bg-white dark:bg-slate-800 w-full md:w-[480px] h-full overflow-y-auto shadow-xl p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-wine-950 dark:text-white">Criar loja</h2>
-              <button onClick={closeCreate} disabled={createBusy} aria-label="Fechar" className="p-2 rounded-lg hover:bg-wine-50 dark:hover:bg-slate-700 disabled:opacity-40"><X size={18} /></button>
-            </div>
-            <CreateStoreForm onCancel={() => setCreating(false)} onCreated={() => load()} onBusyChange={setCreateBusy} />
-          </aside>
         </div>
-      )}
 
-      {selected && (
-        <div className="fixed inset-0 z-50 bg-black/30 md:flex md:justify-end" onClick={closeDetail}>
-          <aside role="dialog" aria-modal="true" aria-label={`Gerenciar ${selected.name}`} onClick={e => e.stopPropagation()} className="bg-white dark:bg-slate-800 w-full md:w-[640px] h-full overflow-y-auto shadow-xl">
-            <div className="flex items-start justify-between gap-2 p-4 border-b border-wine-100 dark:border-slate-700">
-              <div className="min-w-0">
-                <h2 className="font-bold text-lg text-wine-950 dark:text-white break-words">{selected.name}</h2>
-                <div className="flex flex-wrap gap-2 items-center text-sm mt-1">
-                  <StatusBadge status={selected.status} />
-                  <span className="text-wine-600 dark:text-slate-400">{planLabel(selected.plan)} · {remainingText(selected, now)}</span>
+        {loading && <p className="flex items-center gap-2 text-sm text-slate-300"><Loader2 size={16} className="animate-spin text-[#6366F1]" aria-hidden="true" /> Carregando…</p>}
+
+        {!loading && error && (
+          <div role="alert" className="bg-[#131826] rounded-xl border border-[#F43F5E]/30 p-6 text-center space-y-3">
+            <p className="text-[#FB7185] text-sm">{error}</p>
+            <button onClick={load} className={btnPrimary}>Tentar de novo</button>
+          </div>
+        )}
+
+        {!loading && !error && visible.length === 0 && (
+          <div className="bg-[#131826] rounded-xl border border-white/[0.06] p-6 text-center text-slate-400 text-sm">
+            {rows.length === 0 ? 'Nenhuma loja encontrada.' : 'Nenhuma loja com esses filtros.'}
+          </div>
+        )}
+
+        {!loading && !error && visible.length > 0 && (
+          <>
+            {/* Celular: cartões */}
+            <ul className="space-y-3 md:hidden">
+              {visible.map(s => (
+                <li key={s.id}>
+                  <button
+                    onClick={() => openDetail(s)}
+                    className="w-full text-left bg-[#131826] rounded-xl border border-white/[0.06] hover:border-white/15 transition-all duration-200 p-4 space-y-1.5"
+                    data-testid="admin-store-card"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-white break-words">{s.name}</span>
+                      {s.deletionPending ? <PendingBadge /> : <StatusBadge status={s.status} />}
+                    </div>
+                    <p className="text-sm text-slate-300 tabular-nums">{planLabel(s.plan)} · {remainingText(s, now)}</p>
+                    {s.ownerEmail && <p className="text-xs text-[#64748B] break-all">{s.ownerEmail}</p>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop: tabela */}
+            <div className="hidden md:block overflow-x-auto bg-[#131826] rounded-xl border border-white/[0.06]">
+              <table className="w-full text-sm">
+                <thead className="bg-[#0D111C] text-left text-[11px] uppercase tracking-[0.06em] font-semibold text-[#94A3B8] border-b border-white/[0.06]">
+                  <tr>
+                    <th scope="col" className="px-4 py-3.5">Loja</th>
+                    <th scope="col" className="px-4 py-3.5">Dono</th>
+                    <th scope="col" className="px-4 py-3.5">Plano</th>
+                    <th scope="col" className="px-4 py-3.5">Vendedores</th>
+                    <th scope="col" className="px-4 py-3.5">Status</th>
+                    <th scope="col" className="px-4 py-3.5">Vencimento</th>
+                    <th scope="col" className="px-4 py-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {visible.map(s => (
+                    <tr key={s.id} className="hover:bg-white/[0.02] transition-colors" data-testid="admin-store-row">
+                      <td className="px-4 py-3.5 font-medium text-white">{s.name}</td>
+                      <td className="px-4 py-3.5 text-slate-300 break-all">{s.ownerEmail || '—'}</td>
+                      <td className="px-4 py-3.5">
+                        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                          s.plan === CUSTOM_PLAN_CODE
+                            ? 'bg-[#6366F1]/15 text-[#818CF8] border-[#6366F1]/25'
+                            : 'bg-white/[0.05] text-slate-200 border-white/[0.08]'
+                        }`}>
+                          {planLabel(s.plan)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-300 tabular-nums">
+                        {s.sellersCount ?? '—'}{s.maxSellers != null ? ` / ${s.maxSellers}` : ''}
+                      </td>
+                      <td className="px-4 py-3.5">{s.deletionPending ? <PendingBadge /> : <StatusBadge status={s.status} />}</td>
+                      <td className="px-4 py-3.5 text-slate-300 tabular-nums">{remainingText(s, now)}</td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex justify-end gap-2">
+                          {s.deletionPending
+                            ? <button onClick={() => openDetail(s)} className={btnDanger}>Concluir exclusão</button>
+                            : (
+                              <>
+                                <button onClick={() => openStore(s)} className={`${btnOutline} flex items-center gap-1.5`} aria-label={`Abrir a loja ${s.name}`}><Eye size={14} aria-hidden="true" /> Abrir</button>
+                                <button onClick={() => openDetail(s)} className={btnPrimary}>Gerenciar</button>
+                              </>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {next && (
+              <div className="text-center">
+                <button onClick={loadMore} disabled={loadingMore} className={btnOutline}>{loadingMore ? 'Carregando…' : 'Carregar mais'}</button>
+              </div>
+            )}
+          </>
+        )}
+
+        {creating && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:flex md:justify-end" onClick={closeCreate}>
+            <aside role="dialog" aria-modal="true" aria-label="Criar loja" onClick={e => e.stopPropagation()} className="dark bg-[#0D111C] border-l border-white/[0.08] text-slate-100 w-full md:w-[480px] h-full overflow-y-auto shadow-2xl p-5">
+              <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/[0.06]">
+                <h2 className="text-lg font-semibold text-[#F8FAFC]">Criar loja</h2>
+                <button onClick={closeCreate} disabled={createBusy} aria-label="Fechar" className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-40"><X size={18} /></button>
+              </div>
+              <CreateStoreForm onCancel={() => setCreating(false)} onCreated={() => load()} onBusyChange={setCreateBusy} />
+            </aside>
+          </div>
+        )}
+
+        {selected && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:flex md:justify-end" onClick={closeDetail}>
+            <aside role="dialog" aria-modal="true" aria-label={`Gerenciar ${selected.name}`} onClick={e => e.stopPropagation()} className="dark bg-[#0D111C] border-l border-white/[0.08] text-slate-100 w-full md:w-[640px] h-full overflow-y-auto shadow-2xl">
+              <div className="flex items-start justify-between gap-2 p-5 border-b border-white/[0.06]">
+                <div className="min-w-0">
+                  <h2 className="font-semibold text-lg text-[#F8FAFC] break-words">{selected.name}</h2>
+                  <div className="flex flex-wrap gap-2 items-center text-sm mt-1.5">
+                    <StatusBadge status={selected.status} />
+                    <span className="text-slate-400 tabular-nums">{planLabel(selected.plan)} · {remainingText(selected, now)}</span>
+                  </div>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  {!selected.deletionPending && <button onClick={() => openStore(selected)} className={`${btnOutline} flex items-center gap-1.5`}><Eye size={14} aria-hidden="true" /> Abrir loja</button>}
+                  <button onClick={closeDetail} disabled={deleteBusy} aria-label="Fechar" className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-40"><X size={18} /></button>
                 </div>
               </div>
-              <div className="flex gap-2 shrink-0">
-                {!selected.deletionPending && <button onClick={() => openStore(selected)} className={`${btnOutline} flex items-center gap-1`}><Eye size={14} aria-hidden="true" /> Abrir loja</button>}
-                <button onClick={closeDetail} disabled={deleteBusy} aria-label="Fechar" className="p-2 rounded-lg hover:bg-wine-50 dark:hover:bg-slate-700 disabled:opacity-40"><X size={18} /></button>
+
+              <nav className="flex gap-1 overflow-x-auto px-4 pt-2 border-b border-white/[0.06]" role="tablist">
+                {TABS.filter(t => !selected.deletionPending || t.id === 'excluir').map(t => (
+                  <button
+                    key={t.id}
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    disabled={deleteBusy}
+                    onClick={() => setTab(t.id)}
+                    className={`whitespace-nowrap px-3.5 py-2 text-sm rounded-t-lg transition-colors ${
+                      tab === t.id
+                        ? 'font-semibold text-white border-b-2 border-[#6366F1]'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </nav>
+
+              <div className="p-5 space-y-5 text-sm text-slate-200" role="tabpanel">
+                {tab === 'assinatura' && (
+                  <>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
+                      <div><dt className="text-[11px] uppercase tracking-[0.06em] text-[#94A3B8]">Dono</dt><dd className="break-all mt-0.5 text-white">{selected.ownerEmail || '—'}</dd></div>
+                      <div><dt className="text-[11px] uppercase tracking-[0.06em] text-[#94A3B8]">Plano</dt><dd className="mt-0.5 text-white">{planLabel(selected.plan)}</dd></div>
+                      <div><dt className="text-[11px] uppercase tracking-[0.06em] text-[#94A3B8]">Vencimento</dt><dd className="mt-0.5 text-white tabular-nums">{selected.endsAt ? selected.endsAt.toLocaleString('pt-BR') : '—'}</dd></div>
+                      <div><dt className="text-[11px] uppercase tracking-[0.06em] text-[#94A3B8]">Criada em</dt><dd className="mt-0.5 text-white tabular-nums">{selected.createdAt ? new Date(selected.createdAt).toLocaleDateString('pt-BR') : '—'}</dd></div>
+                    </dl>
+
+                    <section aria-labelledby="estender-h" className="space-y-3 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
+                      <h3 id="estender-h" className="font-semibold text-[#F8FAFC]">Estender prazo</h3>
+                      <div className="flex flex-wrap gap-2">
+                        <button disabled={busy} onClick={() => extend(selected, { hours: 1 }, '1 hora')} className={btnOutline}>+1 hora</button>
+                        <button disabled={busy} onClick={() => extend(selected, { hours: 24 }, '24 horas')} className={btnOutline}>+24 horas</button>
+                        <button disabled={busy} onClick={() => extend(selected, { days: 7 }, '7 dias')} className={btnOutline}>+7 dias</button>
+                        <button disabled={busy} onClick={() => extend(selected, { days: 30 }, '30 dias')} className={btnOutline}>+30 dias</button>
+                      </div>
+                      <div className="flex flex-wrap items-end gap-2">
+                        <label className="flex flex-col text-xs text-slate-400">
+                          Outro prazo (dias)
+                          <input type="number" min={1} max={3650} value={customDays} onChange={e => setCustomDays(e.target.value)} className={`${field} w-28 mt-1 tabular-nums`} />
+                        </label>
+                        <button
+                          disabled={busy || !(Number(customDays) > 0)}
+                          onClick={() => extend(selected, { days: Math.floor(Number(customDays)) }, `${Math.floor(Number(customDays))} dias`)}
+                          className={btnPrimary}
+                        >Estender</button>
+                      </div>
+                    </section>
+
+                    <section aria-labelledby="status-h" className="space-y-3 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
+                      <h3 id="status-h" className="font-semibold text-[#F8FAFC]">Acesso da loja</h3>
+                      <div className="flex flex-wrap gap-2">
+                        <button disabled={busy} onClick={() => toggleSuspend(selected)} className={selected.status === 'suspended' ? btnPrimary : btnDanger}>
+                          {selected.status === 'suspended' ? 'Reativar loja' : 'Suspender loja'}
+                        </button>
+                        <button disabled={busy || selected.status === 'expired'} onClick={() => close(selected)} className={btnDanger}>Encerrar loja</button>
+                      </div>
+                    </section>
+
+                    <p className="text-xs text-[#64748B]">
+                      Cobrança automática e pagamento manual ainda não estão disponíveis nesta tela.
+                    </p>
+                  </>
+                )}
+
+                {tab === 'plano' && (
+                  <PlanChangePanel
+                    key={selected.id}
+                    storeId={selected.id}
+                    storeName={selected.name}
+                    currentPlan={selected.plan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_CODE : selected.plan === 'trial' ? 'trial' : isPlanCode(selected.plan) ? selected.plan : null}
+                    onChanged={load}
+                  />
+                )}
+
+                {tab === 'modulos' && <ModuleOverridesPanel key={selected.id} storeId={selected.id} />}
+
+                {tab === 'excluir' && (
+                  <DeleteStorePanel key={selected.id} storeId={selected.id} storeName={selected.name} onBusyChange={setDeleteBusy} onDeleted={o => afterDelete(selected, o.loginsKept)} onPartial={load} />
+                )}
+
+                {tab === 'equipe' && (
+                  <TeamPanel key={selected.id} store={{ id: selected.id, name: selected.name, plan: selected.plan }} onChanged={load} />
+                )}
               </div>
-            </div>
-
-            <nav className="flex gap-1 overflow-x-auto px-3 pt-2 border-b border-wine-100 dark:border-slate-700" role="tablist">
-              {TABS.filter(t => !selected.deletionPending || t.id === 'excluir').map(t => (
-                <button key={t.id} role="tab" aria-selected={tab === t.id} disabled={deleteBusy} onClick={() => setTab(t.id)} className={`whitespace-nowrap px-3 py-2 text-sm rounded-t-lg ${tab === t.id ? 'font-semibold text-wine-950 dark:text-white border-b-2 border-wine-900' : 'text-wine-600 dark:text-slate-400'}`}>{t.label}</button>
-              ))}
-            </nav>
-
-            <div className="p-4 space-y-4 text-sm text-wine-800 dark:text-slate-200" role="tabpanel">
-              {tab === 'assinatura' && (
-                <>
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div><dt className="text-wine-500">Dono</dt><dd className="break-all">{selected.ownerEmail || '—'}</dd></div>
-                    <div><dt className="text-wine-500">Plano</dt><dd>{planLabel(selected.plan)}</dd></div>
-                    <div><dt className="text-wine-500">Vencimento</dt><dd>{selected.endsAt ? selected.endsAt.toLocaleString('pt-BR') : '—'}</dd></div>
-                    <div><dt className="text-wine-500">Criada em</dt><dd>{selected.createdAt ? new Date(selected.createdAt).toLocaleDateString('pt-BR') : '—'}</dd></div>
-                  </dl>
-
-                  <section aria-labelledby="estender-h" className="space-y-2">
-                    <h3 id="estender-h" className="font-semibold text-wine-950 dark:text-white">Estender prazo</h3>
-                    <div className="flex flex-wrap gap-2">
-                      <button disabled={busy} onClick={() => extend(selected, { hours: 1 }, '1 hora')} className={btnOutline}>+1 hora</button>
-                      <button disabled={busy} onClick={() => extend(selected, { hours: 24 }, '24 horas')} className={btnOutline}>+24 horas</button>
-                      <button disabled={busy} onClick={() => extend(selected, { days: 7 }, '7 dias')} className={btnOutline}>+7 dias</button>
-                      <button disabled={busy} onClick={() => extend(selected, { days: 30 }, '30 dias')} className={btnOutline}>+30 dias</button>
-                    </div>
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="flex flex-col text-xs text-wine-600 dark:text-slate-400">
-                        Outro prazo (dias)
-                        <input type="number" min={1} max={3650} value={customDays} onChange={e => setCustomDays(e.target.value)} className={`${field} w-28 mt-1`} />
-                      </label>
-                      <button
-                        disabled={busy || !(Number(customDays) > 0)}
-                        onClick={() => extend(selected, { days: Math.floor(Number(customDays)) }, `${Math.floor(Number(customDays))} dias`)}
-                        className={btnPrimary}
-                      >Estender</button>
-                    </div>
-                  </section>
-
-                  <section aria-labelledby="status-h" className="space-y-2 pt-3 border-t border-wine-100 dark:border-slate-700">
-                    <h3 id="status-h" className="font-semibold text-wine-950 dark:text-white">Acesso da loja</h3>
-                    <div className="flex flex-wrap gap-2">
-                      <button disabled={busy} onClick={() => toggleSuspend(selected)} className={selected.status === 'suspended' ? btnPrimary : btnDanger}>
-                        {selected.status === 'suspended' ? 'Reativar loja' : 'Suspender loja'}
-                      </button>
-                      <button disabled={busy || selected.status === 'expired'} onClick={() => close(selected)} className={btnDanger}>Encerrar loja</button>
-                    </div>
-                  </section>
-
-                  <p className="text-xs text-wine-500 dark:text-slate-400 pt-3 border-t border-wine-100 dark:border-slate-700">
-                    Pagamento manual e cobrança: adiados pelo dono (decisões 5–12).
-                  </p>
-                </>
-              )}
-
-              {tab === 'plano' && (
-                <PlanChangePanel
-                  key={selected.id}
-                  storeId={selected.id}
-                  storeName={selected.name}
-                  currentPlan={isPlanCode(selected.plan) ? selected.plan : null}
-                  onChanged={load}
-                />
-              )}
-
-              {tab === 'modulos' && <ModuleOverridesPanel key={selected.id} storeId={selected.id} />}
-
-              {tab === 'excluir' && (
-                <DeleteStorePanel key={selected.id} storeId={selected.id} storeName={selected.name} onBusyChange={setDeleteBusy} onDeleted={o => afterDelete(selected, o.loginsKept)} onPartial={load} />
-              )}
-
-              {tab === 'equipe' && (
-                <TeamPanel key={selected.id} store={{ id: selected.id, name: selected.name, plan: selected.plan }} onChanged={load} />
-              )}
-            </div>
-          </aside>
-        </div>
-      )}
+            </aside>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

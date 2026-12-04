@@ -34,6 +34,7 @@ export async function loadManageUsers(t: TestDb, fnName: 'manage-users' | 'send-
     const where: string[] = [];
     const params: unknown[] = [];
     let cols = '*';
+    let countOnly = false; // select(c, { count: 'exact' }): devolve só a contagem, como o supabase-js
     let write: ((cond: string) => string) | null = null;
     const bind = (v: unknown) => { params.push(v); return `$${params.length}`; };
     const run = async () => {
@@ -41,13 +42,14 @@ export async function loadManageUsers(t: TestDb, fnName: 'manage-users' | 'send-
         const cond = where.length ? ` WHERE ${where.join(' AND ')}` : '';
         const q = write ? write(cond) : `SELECT ${cols} FROM public.${table}${cond}`;
         const rows = who ? await t.as<any>(who, q, params) : await t.sql<any>(q, params);
+        if (countOnly) return { data: null, count: rows.length, error: null };
         return { data: rows, error: null };
       } catch (e: any) {
         return { data: null, error: { message: String(e.message), code: e.code } };
       }
     };
     const q: any = {
-      select: (c: string) => { cols = c; return q; },
+      select: (c: string, o?: { count?: string; head?: boolean }) => { cols = c; countOnly = o?.count === 'exact'; return q; },
       eq: (c: string, v: unknown) => { where.push(`${c} = ${bind(v)}`); return q; },
       is: (c: string) => { where.push(`${c} IS NULL`); return q; },
       in: (c: string, v: unknown[]) => { where.push(`${c}::text = ANY(${bind(v)}::text[])`); return q; },

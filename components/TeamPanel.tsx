@@ -12,13 +12,15 @@ import {
   StoreMember, countSellers, createStoreMember, listStoreMembers,
   removeStoreMember, setStoreMemberPassword, updateStoreMember,
 } from '../lib/teamApi';
-import { planForLimits, planSellersLabel } from '../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, planForLimits, planSellersLabel, storeSellerLimit } from '../lib/plans';
+import { supabase } from '../lib/supabase';
 import { displayEmail, memberLabel } from '../lib/privacy';
 
 const ROLE_HELP: Record<StoreRole, string> = {
   OWNER: 'Acesso a todas as telas da loja e cadastra vendedores. Não cria lojas nem mexe em módulos.',
   MANAGER: 'Mesmo acesso do dono dentro da loja.',
   SELLER: 'Vê só as próprias vendas e orçamentos e as telas marcadas.',
+  ENTREGADOR: 'Vê só a tela de entregas, no celular. Não lê os dados da loja.',
 };
 
 const PASSWORD_HINT = `${PASSWORD_RULE_LABEL}; vazio = provisória ${DEFAULT_TEMP_PASSWORD}`;
@@ -81,13 +83,28 @@ export const TeamPanel: React.FC<{
   const legacyMode = store ? false : ctxLegacy;
   const storeId = store?.id ?? activeStore?.id ?? null;
   const storeName = store?.name ?? activeStore?.name ?? 'esta loja';
-  const limitPlan = planForLimits(store ? store.plan : subscription?.plan ?? null);
-  const sellerLimit = limitPlan?.maxSellers ?? null;
+  const planCode = store ? store.plan : subscription?.plan ?? null;
+  const isCustomPlan = planCode === CUSTOM_PLAN_CODE;
+  const limitPlan = isCustomPlan ? null : planForLimits(planCode);
+  // Personalizado: o limite está na própria loja (stores.custom_seller_limit). Membros leem a linha (stores_read).
+  const [customSellerLimit, setCustomSellerLimit] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isCustomPlan || !storeId) { setCustomSellerLimit(null); return; }
+    let cancelled = false;
+    supabase.from('stores').select('custom_seller_limit').eq('id', storeId).maybeSingle().then(({ data, error }) => {
+      if (!cancelled) setCustomSellerLimit(error ? null : ((data as any)?.custom_seller_limit ?? null));
+    });
+    return () => { cancelled = true; };
+  }, [isCustomPlan, storeId]);
+  const sellerLimit = storeSellerLimit(planCode, customSellerLimit);
+  const planLabel = isCustomPlan ? CUSTOM_PLAN_NAME : (limitPlan?.name ?? '');
+  const planRule = isCustomPlan ? 'limite definido para esta loja' : (limitPlan ? planSellersLabel(limitPlan).toLowerCase() : '');
   // No painel admin os módulos da outra loja não estão carregados: todas as telas ficam disponíveis.
   const moduleStates = store ? null : ctxModules;
 
-  const assignableRoles: StoreRole[] = isPlatformAdmin ? ['SELLER', 'MANAGER', 'OWNER'] : ['SELLER'];
-  const canManage = (m: StoreMember) => isPlatformAdmin || m.role === 'SELLER';
+  // Dono e gerente criam vendedor e entregador (decisão 74); o admin da plataforma cria qualquer papel.
+  const assignableRoles: StoreRole[] = isPlatformAdmin ? ['SELLER', 'MANAGER', 'OWNER'] : ['SELLER', 'ENTREGADOR'];
+  const canManage = (m: StoreMember) => isPlatformAdmin || m.role === 'SELLER' || m.role === 'ENTREGADOR';
 
   /** E-mail de outra pessoa como aparece na tela. */
   const shownEmail = (email: string) => displayEmail(email, isPlatformAdmin);
@@ -106,7 +123,7 @@ export const TeamPanel: React.FC<{
   const sellers = countSellers(members);
   const sellerLimitReached = sellerLimit !== null && sellers >= sellerLimit;
   const creatingSellerBlocked = form.role === 'SELLER' && sellerLimitReached;
-  const limitMessage = `Limite de ${sellerLimit} vendedor(es) do plano ${limitPlan?.name ?? ''} atingido. Remova um vendedor ou troque de plano para criar outro.`;
+  const limitMessage = `Limite de ${sellerLimit} vendedor(es) do plano ${planLabel} atingido. Remova um vendedor ou troque de plano para criar outro.`;
 
   const requireStoreId = () => {
     if (legacyMode) throw new Error('Aplique a migração multi-loja para gerenciar a equipe.');
@@ -218,13 +235,13 @@ export const TeamPanel: React.FC<{
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       <Card title={`Pessoas em ${storeName}`} className="xl:col-span-2">
-        {sellerLimit !== null && limitPlan && !loading && (
+        {sellerLimit !== null && planLabel && !loading && (
           <p
             role="status"
             data-testid="seller-count"
             className={`text-sm mb-3 ${sellerLimitReached ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-wine-600 dark:text-slate-400'}`}
           >
-            Vendedores: {sellers} de {sellerLimit} (plano {limitPlan.name}: {planSellersLabel(limitPlan).toLowerCase()}).
+            Vendedores: {sellers} de {sellerLimit} (plano {planLabel}: {planRule}).
             {sellerLimitReached && ' Limite atingido: novos vendedores ficam bloqueados.'}
           </p>
         )}
@@ -318,7 +335,7 @@ export const TeamPanel: React.FC<{
 
       {tempCred && <TempPasswordNotice email={tempCred.email} password={tempCred.password} onClose={() => setTempCred(null)} />}
 
-      <Card title={isPlatformAdmin ? 'Criar acesso' : 'Criar acesso de vendedor'}>
+      <Card title={isPlatformAdmin ? 'Criar acesso' : 'Criar acesso de vendedor ou entregador'}>
         <form onSubmit={handleCreate} className="space-y-4">
           <Input label="Nome" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} disabled={legacyMode} />
           <Input

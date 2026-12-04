@@ -28,6 +28,9 @@ interface MobileDashboardProps {
   transactions?: Transaction[];
   onNavigateTab: (tab: MobileTab) => void;
   onFilterInventoryCritical?: () => void;
+  /** A carga de vendas, transações ou produtos falhou: mostra erro, sem números. */
+  loadError?: boolean;
+  onRetry?: () => void;
 }
 
 export const MobileDashboard: React.FC<MobileDashboardProps> = ({
@@ -35,7 +38,9 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
   products = [],
   transactions = [],
   onNavigateTab,
-  onFilterInventoryCritical
+  onFilterInventoryCritical,
+  loadError = false,
+  onRetry
 }) => {
   const [timeFilter, setTimeFilter] = useState<TimeFilterOption>('MONTH');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
@@ -166,6 +171,32 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
     }).format(val);
   };
 
+  // Sem dado não há número: zeros nunca aparecem como se fossem a realidade da loja.
+  if (loadError) {
+    return (
+      <div role="alert" data-testid="mobile-dashboard-error" className="flex flex-col gap-4 pt-2">
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 space-y-3">
+          <div className="flex items-center gap-2 text-rose-300">
+            <AlertTriangle size={18} />
+            <p className="text-sm font-bold">Não foi possível carregar o painel</p>
+          </div>
+          <p className="text-xs text-slate-300">
+            Vendas, transações ou produtos não chegaram do servidor. Verifique a conexão e tente de novo.
+          </p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[44px] w-full px-4 rounded-xl bg-rose-600 text-white text-sm font-bold flex items-center justify-center"
+            >
+              Tentar de novo
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4 pb-2 animate-fade-in-fast">
       {/* Top Welcome & Minimalist Dropdown Filter */}
@@ -181,7 +212,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
         <div className="relative">
           <button
             onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#182234] border border-white/10 text-xs font-bold text-slate-200 hover:text-white hover:bg-[#1e2c42] active:scale-95 transition-all shadow-sm"
+            className="min-h-[44px] min-w-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-[#182234] border border-white/10 text-xs font-bold text-slate-200 hover:text-white hover:bg-[#1e2c42] active:scale-95 transition-all shadow-sm"
           >
             <Calendar size={13} className="text-rose-400" />
             <span>{filterLabels[timeFilter]}</span>
@@ -202,7 +233,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
                       setTimeFilter(option);
                       setIsFilterDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-3 py-2 rounded-xl font-medium transition-colors flex items-center justify-between ${
+                    className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl font-medium transition-colors flex items-center justify-between ${
                       timeFilter === option
                         ? 'bg-wine-900 text-white font-bold'
                         : 'text-slate-300 hover:bg-slate-700/60 hover:text-white'

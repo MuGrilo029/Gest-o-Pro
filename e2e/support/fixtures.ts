@@ -35,8 +35,9 @@ export const test = base.extend<{ db: MockDb | null }>({
 
 export { expect };
 
-export const login = async (page: Page, who: 'admin' | 'owner') => {
-  const acc: Account = accounts()[who];
+export const login = async (page: Page, who: 'admin' | 'owner' | 'seller') => {
+  const acc: Account | undefined = accounts()[who];
+  if (!acc) throw new Error(`Conta de teste "${who}" não configurada.`);
   await page.goto('/');
   await page.getByLabel(/e-?mail/i).first().fill(acc.email);
   await page.getByLabel(/senha/i).first().fill(acc.password);
@@ -46,4 +47,13 @@ export const login = async (page: Page, who: 'admin' | 'owner') => {
 /** Abre uma tela pelo menu lateral (busca do menu). */
 export const openFromMenu = async (page: Page, label: RegExp) => {
   await page.getByRole('button', { name: label }).first().click();
+};
+
+/**
+ * Venda no PDV desktop, do carrinho até a revisão: "Continuar" (carrinho só tem produtos)
+ * leva à tela de dados, entrega e pagamento; "Revisar Pedido" leva à confirmação.
+ */
+export const irParaRevisao = async (page: Page) => {
+  await page.getByRole('button', { name: /^continuar$/i }).click();
+  await page.getByRole('button', { name: /revisar pedido/i }).click();
 };

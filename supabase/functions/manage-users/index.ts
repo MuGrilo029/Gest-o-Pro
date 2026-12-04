@@ -10,7 +10,7 @@
 //
 // Quem pode:
 //   * Administrador da plataforma: qualquer papel, qualquer loja.
-//   * Dono/gerente da loja: só VENDEDORES da própria loja, e só contas que
+//   * Dono/gerente da loja: só VENDEDORES e ENTREGADORES da própria loja (decisão 74), e só contas que
 //     pertencem exclusivamente a essa loja (nunca contas de outras lojas nem
 //     administradores).
 //
@@ -26,7 +26,9 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-const VALID_ROLES = ['OWNER', 'MANAGER', 'SELLER'];
+const VALID_ROLES = ['OWNER', 'MANAGER', 'SELLER', 'ENTREGADOR'];
+// Papéis que dono e gerente podem criar (decisão 74): vendedor e entregador. Dono e gerente não criam dono nem gerente.
+const ROLES_DONO_E_GERENTE_CRIAM = ['SELLER', 'ENTREGADOR'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PERMISSION_RE = /^[A-Z0-9_]{1,40}$/;
@@ -122,7 +124,9 @@ Deno.serve(async (req: Request) => {
 
     if (!EMAIL_RE.test(email) || email.length > 254) return fail('Informe um e-mail válido.');
     if (!VALID_ROLES.includes(role)) return fail('Papel inválido.');
-    if (role !== 'SELLER' && !isAdmin) return fail('Dono e gerente só podem criar vendedores.', 403);
+    if (!ROLES_DONO_E_GERENTE_CRIAM.includes(role) && !isAdmin) {
+      return fail('Dono e gerente só podem criar vendedores e entregadores.', 403);
+    }
 
     // Procura conta existente pelo e-mail (profiles espelha auth.users).
     const { data: existingProfile } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
@@ -170,11 +174,11 @@ Deno.serve(async (req: Request) => {
     }
 
     if (wasExisting && !isAdmin) {
-      // Dono/gerente só mexe em quem já é VENDEDOR desta loja (atualiza permissões).
-      // Conta de outra loja, administrador, dono ou gerente: recusa genérica.
+      // Dono/gerente só mexe em quem já é membro desta loja com o MESMO papel pedido (vendedor ou entregador):
+      // atualiza permissões, nunca troca o papel. Conta de outra loja, administrador, dono ou gerente: recusa genérica.
       const { data: existing } = await admin
         .from('store_members').select('role').eq('store_id', storeId).eq('user_id', userId).maybeSingle();
-      if (!existing || existing.role !== 'SELLER') return fail(REFUSED, 409);
+      if (!existing || existing.role !== role || !ROLES_DONO_E_GERENTE_CRIAM.includes(role)) return fail(REFUSED, 409);
       wasExisting = false; // não revela nada ao chamador
     }
 
@@ -223,7 +227,10 @@ Deno.serve(async (req: Request) => {
     if (!member) return fail('Pessoa não encontrada nesta loja.', 404);
 
     if (!isAdmin) {
-      if (member.role !== 'SELLER') return fail('Dono e gerente só trocam a senha de vendedores.', 403);
+      // Decisão 75: dono e gerente redefinem senha de vendedor e de entregador (o gate acima já recusa vendedor e entregador como chamadores).
+      if (!['SELLER', 'ENTREGADOR'].includes(member.role)) {
+        return fail('Dono e gerente só trocam a senha de vendedores e entregadores.', 403);
+      }
 
       // Anti-sequestro de conta: dono/gerente só troca senha de quem pertence
       // SOMENTE a esta loja e não é administrador da plataforma.

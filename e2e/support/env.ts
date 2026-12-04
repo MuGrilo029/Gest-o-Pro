@@ -36,9 +36,13 @@ export const forbiddenStoreIds = (): string[] =>
 
 export interface Account { email: string; password: string }
 
-export const accounts = (): { admin: Account; owner: Account } => {
+export const accounts = (): { admin: Account; owner: Account; seller?: Account } => {
   if (e2eMode() === 'mock') {
-    return { admin: { email: 'admin@e2e.test', password: 'senha-admin' }, owner: { email: 'dono@e2e.test', password: 'senha-dono' } };
+    return {
+      admin: { email: 'admin@e2e.test', password: 'senha-admin' },
+      owner: { email: 'dono@e2e.test', password: 'senha-dono' },
+      seller: { email: 'vendedor1@e2e.test', password: 'x' },
+    };
   }
   const need = (k: string) => {
     const v = process.env[k];
@@ -48,5 +52,9 @@ export const accounts = (): { admin: Account; owner: Account } => {
   return {
     admin: { email: need('E2E_ADMIN_EMAIL'), password: need('E2E_ADMIN_PASSWORD') },
     owner: { email: need('E2E_OWNER_EMAIL'), password: need('E2E_OWNER_PASSWORD') },
+    // Vendedor de teste (opcional no modo env: sem ele, os specs de vendedor são pulados).
+    seller: process.env.E2E_SELLER_EMAIL && process.env.E2E_SELLER_PASSWORD
+      ? { email: process.env.E2E_SELLER_EMAIL, password: process.env.E2E_SELLER_PASSWORD }
+      : undefined,
   };
 };

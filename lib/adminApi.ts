@@ -67,6 +67,8 @@ export interface AdminStoreRow {
   createdAt: string | null;
   /** Exclusão começada e não concluída: o painel só oferece concluir. */
   deletionPending: boolean;
+  /** Loja marcada como teste (stores.is_test). Ausente até a lista do servidor devolver o campo. */
+  isTest?: boolean;
 }
 
 export interface AdminStorePage {
@@ -76,7 +78,7 @@ export interface AdminStorePage {
 
 export interface AdminStoreFilters {
   status?: StoreStatus | '';
-  plan?: PlanCode | '';
+  plan?: PlanCode | 'customizado' | '';
   emTeste?: boolean;
   q?: string;
 }
@@ -97,6 +99,7 @@ export const mapStoreRow = (r: any): AdminStoreRow => ({
   maxSellers: toNum(r.max_sellers),
   createdAt: r.created_at ?? null,
   deletionPending: r.exclusao_pendente === true,
+  isTest: r.is_test === true ? true : r.is_test === false ? false : undefined,
 });
 
 /** Lista de assinaturas (RPC 034, paginada por cursor composto). */
@@ -211,6 +214,21 @@ export interface PlanChangeResult { kind?: string; status?: string; effective?: 
 export const changePlan = (storeId: string, plan: PlanCode) =>
   requireAdminFunction<PlanChangeResult>('admin_request_plan_change', { p_store: storeId, p_plan: plan });
 
+export interface CustomPlanResult { plan?: string; monthly_cents?: number; seller_limit?: number; modules?: string[] }
+
+/**
+ * Entra ou ajusta o plano Personalizado (RPC 074). Valor em centavos, limite de 1 a 6, módulos sem os core.
+ * O banco confere dependências, cobrança manual e trial de novo.
+ */
+export const setCustomPlan = (storeId: string, monthlyCents: number, sellerLimit: number, modules: string[]) =>
+  requireAdminFunction<CustomPlanResult>('admin_set_custom_plan', {
+    p_store: storeId, p_monthly_cents: monthlyCents, p_seller_limit: sellerLimit, p_modules: modules,
+  });
+
+/** Sai do Personalizado para um plano padrão (RPC 074): apaga módulos e limite da loja. */
+export const clearCustomPlan = (storeId: string, toPlan: PlanCode) =>
+  requireAdminFunction<PlanChangeResult>('admin_clear_custom_plan', { p_store: storeId, p_to_plan: toPlan });
+
 // ---------------------------------------------------------------- módulos
 
 export type OverrideState = 'grant' | 'revoke' | null;
@@ -243,6 +261,8 @@ export const fetchStoreModules = async (storeId: string): Promise<AdminModuleSta
       override: (r.override ?? null) as OverrideState,
     }));
   }
+  // Fallback sem plan_enabled: planEnabled fica indefinido. O painel não grava nada nesse caso
+  // (ModuleOverridesPanel.act), porque sem o plano não dá para escolher entre override e "seguir o plano".
   const coreKeys = new Set(MODULES.filter(m => m.core).map(m => m.key as string));
   const enabled = await Promise.all(MODULE_KEYS.map(async key => {
     const { data, error } = await supabase.rpc('store_module_enabled', { p_store: storeId, p_module: key });

@@ -41,6 +41,7 @@ test.describe('imagens na pasta da loja', () => {
 
   test('orçamento: item avulso envia para {store_id}/ sem espaços no nome', async ({ page, db }) => {
     const mock = mustMock(db);
+    mock.stores[0].plan = 'avancado';
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Orçamentos');
     await page.getByText(/item avulso|item personalizado/i).first().click();
@@ -67,7 +68,7 @@ test.describe('imagens na pasta da loja', () => {
     await goTo(page, 'Vendas / PDV');
     await page.getByPlaceholder('Buscar produtos...').fill('Reforma E2E');
     await page.getByRole('heading', { name: 'Reforma E2E' }).click();
-    await page.getByRole('button', { name: /finalizar venda/i }).click();
+    await page.getByRole('button', { name: /^continuar$/i }).click();
     await page.locator('input[type="file"][accept="image/*"]').setInputFiles(png);
     await expect.poll(() => mock.uploads.length).toBe(1);
     expect(mock.uploads[0]).toMatch(inStoreFolder(mock, mock.stores[0].id, 'os-ref-'));
