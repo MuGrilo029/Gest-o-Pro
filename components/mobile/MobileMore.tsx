@@ -27,7 +27,7 @@ const SettingsPage = lazyPage(() => import('../../pages/Settings'), 'Settings');
 const Suppliers = lazyPage(() => import('../../pages/Suppliers'), 'Suppliers');
 const Orders = lazyPage(() => import('../../pages/Orders'), 'Orders');
 const Production = lazyPage(() => import('../../pages/Production'), 'Production');
-const Reports = lazyPage(() => import('../../pages/Reports'), 'Reports');
+const MobileReports = lazyPage(() => import('./MobileReports'), 'MobileReports');
 const Team = lazyPage(() => import('../../pages/Team'), 'Team');
 const StockEntries = lazyPage(() => import('../../pages/StockEntries'), 'StockEntries');
 
@@ -63,7 +63,7 @@ const renderPage = (view: AppView) => {
     case 'SUPPLIERS': return <MobileSuppliers />;
     case 'ORDERS': return <MobileOrders />;
     case 'PRODUCTION': return <MobileProduction />;
-    case 'REPORTS': return <Reports />;
+    case 'REPORTS': return <MobileReports />;
     case 'TEAM': return <Team />;
     case 'STOCK_LOGS': return <StockEntries />;
     default: return null;
