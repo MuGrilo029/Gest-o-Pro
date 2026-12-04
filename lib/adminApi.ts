@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { MODULES, ModuleKey } from './modules';
-import { PlanCode } from './plans';
+import { CUSTOM_PLAN_CODE, PlanCode } from './plans';
 import { callManageUsers } from './teamApi';
 import type { CreateStoreData } from './createStoreRequest';
 import { DeletionOutcome, DeletionPreview, parseDeletionOutcome, parseDeletionPreview } from './storeDeletion';
@@ -128,7 +128,10 @@ export const listStores = async (
 
 // ---------------------------------------------------------------- criação
 
-export type CreateStoreInput = CreateStoreData;
+/** Entrada da criação de loja: plano de PLANS, ou 'customizado' (Personalizado, definido depois pelo admin na ficha da loja). */
+export interface CreateStoreInput extends Omit<CreateStoreData, 'plan'> {
+  plan: PlanCode | typeof CUSTOM_PLAN_CODE;
+}
 
 export interface CreateStoreResult {
   storeId: string;

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { CreateStoreInput, CreateStoreResult, REQUEST_REUSED_PREFIX, createStore, friendlyDbError } from '../../lib/adminApi';
-import { PLANS, PlanCode, formatPlanPrice, planSellersLabel } from '../../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, PLANS, PlanCode, formatPlanPrice, planSellersLabel } from '../../lib/plans';
 import { forgetRequest, requestIdFor } from '../../lib/createStoreRequest';
 import { TempPasswordNotice } from '../TempPasswordNotice';
 
@@ -20,7 +20,7 @@ export const CreateStoreForm: React.FC<{
   const [storeName, setStoreName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [email, setEmail] = useState('');
-  const [plan, setPlan] = useState<PlanCode>('inicio');
+  const [plan, setPlan] = useState<PlanCode | typeof CUSTOM_PLAN_CODE>('inicio');
   const [mode, setMode] = useState<'trial' | 'paid'>('trial');
   const [days, setDays] = useState('30');
   const [busy, setBusy] = useState(false);
@@ -83,10 +83,16 @@ export const CreateStoreForm: React.FC<{
         <label className="block">Nome do dono *<input className={input} value={ownerName} onChange={e => setOwnerName(e.target.value)} /></label>
         <label className="block">E-mail do dono *<input type="email" autoComplete="off" className={input} value={email} onChange={e => setEmail(e.target.value)} /></label>
         <label className="block">Plano
-          <select className={input} value={plan} onChange={e => setPlan(e.target.value as PlanCode)}>
+          <select className={input} value={plan} onChange={e => setPlan(e.target.value as PlanCode | typeof CUSTOM_PLAN_CODE)}>
             {PLANS.map(p => <option key={p.code} value={p.code}>{p.name} — {formatPlanPrice(p.priceCents)}/mês · {planSellersLabel(p).toLowerCase()}</option>)}
+            <option value={CUSTOM_PLAN_CODE}>{CUSTOM_PLAN_NAME} — valor e módulos definidos depois, pelo admin</option>
           </select>
         </label>
+        {plan === CUSTOM_PLAN_CODE && (
+          <p role="note" className="text-xs rounded-xl border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-800 p-2.5 text-wine-700 dark:text-slate-300">
+            O valor mensal e os módulos do plano {CUSTOM_PLAN_NAME} são definidos depois, pelo admin, na ficha da loja.
+          </p>
+        )}
         <fieldset className="space-y-1">
           <legend className="font-medium">Tipo</legend>
           <label className="flex gap-2"><input type="radio" name="modo" checked={mode === 'trial'} onChange={() => setMode('trial')} /> Em teste (prazo padrão do sistema)</label>
