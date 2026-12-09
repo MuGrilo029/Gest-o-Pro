@@ -11,6 +11,8 @@ import { CreateStoreForm } from './CreateStoreForm';
 import { PlanChangePanel } from './PlanChangePanel';
 import { ModuleOverridesPanel } from './ModuleOverridesPanel';
 import { DeleteStorePanel } from './DeleteStorePanel';
+import { EndTrialPanel } from './EndTrialPanel';
+import { canEndTrial, cycleLabel, endTrialPlanName, endTrialPriceText } from '../../lib/endTrial';
 import { TeamPanel } from '../TeamPanel';
 
 /**
@@ -56,9 +58,10 @@ const PendingBadge: React.FC = () => (
   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap bg-[#F43F5E]/15 text-[#FB7185] border border-[#F43F5E]/30">Exclusão pendente</span>
 );
 
-type Tab = 'assinatura' | 'plano' | 'modulos' | 'equipe' | 'excluir';
+type Tab = 'assinatura' | 'contratar' | 'plano' | 'modulos' | 'equipe' | 'excluir';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'assinatura', label: 'Assinatura' },
+  { id: 'contratar', label: 'Encerrar teste' },
   { id: 'plano', label: 'Plano' },
   { id: 'modulos', label: 'Módulos' },
   { id: 'equipe', label: 'Equipe' },
@@ -69,6 +72,7 @@ const btn = 'px-3.5 py-2 rounded-lg text-sm font-semibold transition-all duratio
 const btnPrimary = `${btn} bg-[#6366F1] text-white hover:bg-[#5558E6] shadow-[0_0_20px_rgba(99,102,241,0.22)]`;
 const btnOutline = `${btn} border border-white/[0.1] bg-[#131826] text-slate-200 hover:bg-white/[0.06] hover:border-white/20`;
 const btnDanger = `${btn} border border-[#F43F5E]/35 bg-[#F43F5E]/10 text-[#FB7185] hover:bg-[#F43F5E]/20`;
+const END_TRIAL_LABEL = 'Encerrar teste e contratar';
 const field = 'rounded-lg border border-white/[0.08] px-3 py-2 text-sm bg-[#0D111C] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#6366F1]/50';
 
 export const AdminPanel: React.FC = () => {
@@ -87,6 +91,8 @@ export const AdminPanel: React.FC = () => {
   // Enquanto a criação está em andamento, o formulário não fecha.
   const [createBusy, setCreateBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  // Enquanto "Encerrar teste e contratar" envia, a ficha não fecha nem troca de aba.
+  const [endTrialBusy, setEndTrialBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [customDays, setCustomDays] = useState('30');
 
@@ -181,7 +187,8 @@ export const AdminPanel: React.FC = () => {
   // Loja com exclusão pendente só oferece concluir a exclusão.
   const openDetail = (s: AdminStoreRow) => { setOpenId(s.id); setTab(s.deletionPending ? 'excluir' : 'assinatura'); };
   const closeCreate = () => { if (!createBusy) setCreating(false); };
-  const closeDetail = () => { if (!deleteBusy) setOpenId(null); };
+  const closeDetail = () => { if (!deleteBusy && !endTrialBusy) setOpenId(null); };
+  const openEndTrial = (s: AdminStoreRow) => { setOpenId(s.id); setTab('contratar'); };
 
   /** Loja excluída: fecha o painel, tira da lista e sai dela se era a loja aberta. */
   const afterDelete = async (s: AdminStoreRow, loginsKept: number) => {
@@ -266,6 +273,9 @@ export const AdminPanel: React.FC = () => {
                     <p className="text-sm text-slate-300 tabular-nums">{planLabel(s.plan)} · {remainingText(s, now)}</p>
                     {s.ownerEmail && <p className="text-xs text-[#64748B] break-all">{s.ownerEmail}</p>}
                   </button>
+                  {canEndTrial(s) && (
+                    <button onClick={() => openEndTrial(s)} className={`${btnOutline} w-full mt-2`} aria-label={`${END_TRIAL_LABEL}: ${s.name}`}>{END_TRIAL_LABEL}</button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -310,6 +320,9 @@ export const AdminPanel: React.FC = () => {
                             : (
                               <>
                                 <button onClick={() => openStore(s)} className={`${btnOutline} flex items-center gap-1.5`} aria-label={`Abrir a loja ${s.name}`}><Eye size={14} aria-hidden="true" /> Abrir</button>
+                                {canEndTrial(s) && (
+                                  <button onClick={() => openEndTrial(s)} className={`${btnOutline} whitespace-nowrap`} aria-label={`${END_TRIAL_LABEL}: ${s.name}`}>{END_TRIAL_LABEL}</button>
+                                )}
                                 <button onClick={() => openDetail(s)} className={btnPrimary}>Gerenciar</button>
                               </>
                             )}
@@ -354,17 +367,17 @@ export const AdminPanel: React.FC = () => {
                 </div>
                 <div className="flex gap-2 shrink-0">
                   {!selected.deletionPending && <button onClick={() => openStore(selected)} className={`${btnOutline} flex items-center gap-1.5`}><Eye size={14} aria-hidden="true" /> Abrir loja</button>}
-                  <button onClick={closeDetail} disabled={deleteBusy} aria-label="Fechar" className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-40"><X size={18} /></button>
+                  <button onClick={closeDetail} disabled={deleteBusy || endTrialBusy} aria-label="Fechar" className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-40"><X size={18} /></button>
                 </div>
               </div>
 
               <nav className="flex gap-1 overflow-x-auto px-4 pt-2 border-b border-white/[0.06]" role="tablist">
-                {TABS.filter(t => !selected.deletionPending || t.id === 'excluir').map(t => (
+                {TABS.filter(t => (!selected.deletionPending || t.id === 'excluir') && (t.id !== 'contratar' || canEndTrial(selected))).map(t => (
                   <button
                     key={t.id}
                     role="tab"
                     aria-selected={tab === t.id}
-                    disabled={deleteBusy}
+                    disabled={deleteBusy || endTrialBusy}
                     onClick={() => setTab(t.id)}
                     className={`whitespace-nowrap px-3.5 py-2 text-sm rounded-t-lg transition-colors ${
                       tab === t.id
@@ -386,6 +399,14 @@ export const AdminPanel: React.FC = () => {
                       <div><dt className="text-[11px] uppercase tracking-[0.06em] text-[#94A3B8]">Vencimento</dt><dd className="mt-0.5 text-white tabular-nums">{selected.endsAt ? selected.endsAt.toLocaleString('pt-BR') : '—'}</dd></div>
                       <div><dt className="text-[11px] uppercase tracking-[0.06em] text-[#94A3B8]">Criada em</dt><dd className="mt-0.5 text-white tabular-nums">{selected.createdAt ? new Date(selected.createdAt).toLocaleDateString('pt-BR') : '—'}</dd></div>
                     </dl>
+
+                    {canEndTrial(selected) && (
+                      <section aria-labelledby="contratar-h" className="space-y-3 bg-[#131826] p-4 rounded-xl border border-[#6366F1]/30">
+                        <h3 id="contratar-h" className="font-semibold text-[#F8FAFC]">Teste grátis</h3>
+                        <p className="text-slate-400">Encerra o teste agora e começa a assinatura paga hoje, no plano e ciclo escolhidos.</p>
+                        <button disabled={busy} onClick={() => setTab('contratar')} className={btnPrimary}>{END_TRIAL_LABEL}</button>
+                      </section>
+                    )}
 
                     <section aria-labelledby="estender-h" className="space-y-3 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
                       <h3 id="estender-h" className="font-semibold text-[#F8FAFC]">Estender prazo</h3>
@@ -422,6 +443,23 @@ export const AdminPanel: React.FC = () => {
                       Cobrança automática e pagamento manual ainda não estão disponíveis nesta tela.
                     </p>
                   </>
+                )}
+
+                {tab === 'contratar' && canEndTrial(selected) && (
+                  <EndTrialPanel
+                    key={selected.id}
+                    store={selected}
+                    onBusyChange={setEndTrialBusy}
+                    onDone={async (res, sum) => {
+                      setTab('assinatura');
+                      await load();
+                      const until = res?.period_end ? ` Vale até ${new Date(res.period_end).toLocaleDateString('pt-BR')}.` : '';
+                      await alertDialog(
+                        `Teste encerrado. "${selected.name}" agora está no plano ${endTrialPlanName(sum.plan)} (${cycleLabel(sum.cycle).toLowerCase()}), ${endTrialPriceText(res?.price_cents ?? sum.priceCents, sum.cycle)}. A cobrança começa hoje.${until}`,
+                        'Pronto',
+                      );
+                    }}
+                  />
                 )}
 
                 {tab === 'plano' && (
