@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { MobileTab, MobileCartItem } from './types';
+import { MobileTab, MobileCartItem, MOBILE_TAB_VIEW, MOBILE_TAB_ORDER } from './types';
 import { MobileLayout } from './MobileLayout';
 import { MobileDashboard } from './MobileDashboard';
 import { MobileSalesPDV } from './MobileSalesPDV';
@@ -29,6 +29,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   // Try connecting to global App Store
   const store = useAppStore();
   const auth = useAuth();
+  const { role: storeRole, canAccessView } = useStore();
 
   const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
   // Orçamento convertido em venda: a venda salva é vinculada a ele (decisão do orçamento → venda).
@@ -186,6 +187,11 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
 
   // Stock Adjustment
   const handleUpdateProductStock = (productId: string, newQuantity: number, reason = 'Ajuste Mobile') => {
+    // Mesma regra do desktop: sem a tela de Estoque liberada (ou módulo desligado), não grava.
+    if (!canAccessView('INVENTORY')) {
+      addToast('Você não tem permissão para alterar o estoque.', 'error');
+      return;
+    }
     if (store && store.updateProduct) {
       const prod = (store.products || []).find((p) => p.id === productId);
       if (prod) {
@@ -199,14 +205,23 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
 
   const currentUserEmail = auth?.user?.email || 'usuario@loja.com';
   const currentUserName = currentUserEmail.split('@')[0].toUpperCase();
-  const { role: storeRole } = useStore();
   if (storeRole === 'ENTREGADOR') {
     return <MobileDelivererApp userName={currentUserName} darkMode={store?.darkMode ?? true} onLogout={auth?.signOut} />;
   }
 
+  // Mesma checagem do desktop (canAccessView): aba sem permissão ou módulo desligado não aparece.
+  // Se a aba salva (ou a inicial) não for permitida, abre a primeira aba liberada.
+  const tabAllowed = (tab: MobileTab) => {
+    const view = MOBILE_TAB_VIEW[tab];
+    return !view || canAccessView(view);
+  };
+  const visibleTab: MobileTab = tabAllowed(activeTab)
+    ? activeTab
+    : (MOBILE_TAB_ORDER.find(tabAllowed) ?? 'MORE');
+
   return (
     <MobileLayout
-      currentTab={activeTab}
+      currentTab={visibleTab}
       onTabChange={(tab) => {
         if (tab !== 'INVENTORY') setFilterCriticalInStock(false);
         setActiveTab(tab);
@@ -279,7 +294,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
         <div className="min-h-[60vh] flex items-center justify-center text-sm text-slate-400">
           Carregando dados do banco...
         </div>
-      ) : activeTab === 'DASHBOARD' ? (
+      ) : visibleTab === 'DASHBOARD' ? (
         <MobileDashboard
           sales={store?.sales}
           products={store?.products}
@@ -292,7 +307,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
             setActiveTab('INVENTORY');
           }}
         />
-      ) : activeTab === 'POS' ? (
+      ) : visibleTab === 'POS' ? (
         <MobileSalesPDV
           products={store?.products}
           customers={store?.customers}
@@ -304,19 +319,19 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
           onClearCart={handleClearCart}
           onCompleteSale={handleCompleteSale}
         />
-      ) : activeTab === 'HISTORY' ? (
+      ) : visibleTab === 'HISTORY' ? (
         <MobileSalesHistory
           sales={store?.sales}
           transactions={store?.transactions}
           companySettings={store?.companySettings}
         />
-      ) : activeTab === 'INVENTORY' ? (
+      ) : visibleTab === 'INVENTORY' ? (
         <MobileInventory
           products={store?.products}
           onUpdateProductStock={handleUpdateProductStock}
           initialFilterCritical={filterCriticalInStock}
         />
-      ) : activeTab === 'MORE' ? (
+      ) : visibleTab === 'MORE' ? (
         <MobileMore onSwitchToDesktop={onSwitchToDesktop} />
       ) : null}
     </MobileLayout>

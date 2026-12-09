@@ -1,4 +1,16 @@
+import { AppView } from '../../types';
+
 export type MobileTab = 'DASHBOARD' | 'POS' | 'HISTORY' | 'INVENTORY' | 'MORE';
+
+/** Tela do sistema correspondente a cada aba nativa do celular; 'MORE' agrupa as demais. */
+export const MOBILE_TAB_VIEW: Partial<Record<MobileTab, AppView>> = {
+  DASHBOARD: 'DASHBOARD',
+  POS: 'SALES',
+  HISTORY: 'SALES_HISTORY',
+  INVENTORY: 'INVENTORY',
+};
+
+export const MOBILE_TAB_ORDER: MobileTab[] = ['DASHBOARD', 'POS', 'HISTORY', 'INVENTORY', 'MORE'];
 
 export type TimeFilterOption = 'TODAY' | 'WEEK' | 'MONTH' | 'YEAR';
 

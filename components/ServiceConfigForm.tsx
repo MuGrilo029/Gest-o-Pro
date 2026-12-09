@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { FurnitureSpecs, Product } from '../types';
-import { Button, Input } from './UI';
+import { Button, Input, alertDialog } from './UI';
 import { Upload, Trash2, Loader2, Image as ImageIcon } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useStore } from '../contexts/StoreContext';
-import { storeFilePath } from '../lib/storagePath';
+import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 
 interface ServiceConfigFormProps {
     item: Product & { cartQty?: number };
@@ -98,23 +97,13 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
 
         setIsUploading(true);
         try {
-            const filePath = storeFilePath(activeStore?.id, file.name, 'os-ref-');
-            const { error: uploadError } = await supabase.storage
-                .from('products')
-                .upload(filePath, file);
+            const publicUrl = await uploadProductImage(activeStore?.id, file, 'os-ref-');
+            setOsData(prev => ({ ...prev, visualReference: publicUrl }));
 
-            if (uploadError) throw uploadError;
-
-            const { data } = supabase.storage.from('products').getPublicUrl(filePath);
-            setOsData(prev => ({ ...prev, visualReference: data.publicUrl }));
-
-        } catch (error) {
-            console.error('Upload failed, falling back to Base64', error);
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                setOsData(prev => ({ ...prev, visualReference: ev.target?.result as string }));
-            };
-            reader.readAsDataURL(file);
+        } catch (error: any) {
+            // Sem fallback em base64: a referência que não subiu não vai para o registro da OS.
+            console.error('Upload failed', error);
+            alertDialog(error?.message || 'Não foi possível enviar a referência. Tente novamente.');
         } finally {
             setIsUploading(false);
         }
@@ -346,7 +335,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
                                         <span className="text-[10px] text-wine-500 font-bold">Enviar Foto</span>
                                     </>
                                 )}
-                                <input type="file" className="hidden" accept="image/*" onChange={handleImageUpload} disabled={isUploading} />
+                                <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleImageUpload} disabled={isUploading} />
                             </label>
                         </div>
                     </div>

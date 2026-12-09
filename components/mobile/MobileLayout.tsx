@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../../store';
+import { useStore } from '../../contexts/StoreContext';
 import { getBrandInitials } from '../../lib/brand';
 import {
   LayoutDashboard,
@@ -17,7 +18,7 @@ import {
   MoreHorizontal,
   X
 } from 'lucide-react';
-import { MobileTab } from './types';
+import { MobileTab, MOBILE_TAB_VIEW } from './types';
 
 interface MobileLayoutProps {
   currentTab: MobileTab;
@@ -49,6 +50,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { companySettings } = useAppStore();
+  const { canAccessView } = useStore();
   const brandName = companySettings.name || 'Gestão Pro';
   const brandInitials = getBrandInitials(brandName);
 
@@ -151,7 +153,12 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
           role="navigation"
           aria-label="Navegação Principal"
         >
-          {navItems.map((item) => {
+          {navItems
+            .filter((item) => {
+              const view = MOBILE_TAB_VIEW[item.id];
+              return !view || canAccessView(view);
+            })
+            .map((item) => {
             const Icon = item.icon;
             const isActive = currentTab === item.id;
 
