@@ -84,6 +84,9 @@ BEGIN
     SELECT CASE WHEN p_cycle = 'yearly' THEN pl.annual_price_cents ELSE pl.price_cents END, pl.max_sellers
       INTO v_price, v_limit
       FROM public.plans pl WHERE pl.key = p_plan;
+    IF v_price IS NULL THEN
+      RAISE EXCEPTION 'Preço do plano % no ciclo % não configurado.', p_plan, p_cycle;
+    END IF;
     SELECT count(*)::integer INTO v_sellers FROM public.store_members m WHERE m.store_id = p_store AND m.role = 'SELLER';
     IF v_limit IS NOT NULL AND v_sellers > v_limit THEN
       RAISE EXCEPTION 'LIMITE_VENDEDORES: remova % vendedor(es) antes de contratar o plano % (limite %, a loja tem %).',
@@ -108,7 +111,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.subscriptions (store_id, plan_id, status, price_cents, billing_cycle, current_period_start, current_period_end)
-  VALUES (p_store, p_plan, 'active', COALESCE(v_price, 0), p_cycle, v_now, v_end)
+  VALUES (p_store, p_plan, 'active', v_price, p_cycle, v_now, v_end)
   ON CONFLICT (store_id) DO UPDATE
      SET plan_id = EXCLUDED.plan_id, status = 'active', price_cents = EXCLUDED.price_cents,
          billing_cycle = EXCLUDED.billing_cycle,
@@ -122,12 +125,12 @@ BEGIN
   END IF;
 
   PERFORM public.admin_log_audit(p_store, 'end_trial', jsonb_build_object(
-    'plan', p_plan, 'cycle', p_cycle, 'price_cents', COALESCE(v_price, 0),
+    'plan', p_plan, 'cycle', p_cycle, 'price_cents', v_price,
     'trial_ends_at_anterior', st.trial_ends_at, 'period_end', v_end));
   PERFORM public.admin_log_audit(p_store, 'trial_converted',
     jsonb_build_object('status_before', 'trial', 'from', v_cur, 'plan', p_plan));
 
-  RETURN jsonb_build_object('store_id', p_store, 'plan', p_plan, 'cycle', p_cycle, 'price_cents', COALESCE(v_price, 0),
+  RETURN jsonb_build_object('store_id', p_store, 'plan', p_plan, 'cycle', p_cycle, 'price_cents', v_price,
                             'period_start', v_now, 'period_end', v_end);
 END $$;
 

@@ -206,4 +206,18 @@ describe('encerrar teste e contratar (085)', () => {
     expect(depois.conversao_trial_para_pago.lojas_convertidas.valor - antes.conversao_trial_para_pago.lojas_convertidas.valor).toBe(1);
     expect(depois.novos_pagantes.valor - antes.novos_pagantes.valor).toBe(1);
   });
+
+  it('recusa plano padrão se o preço do ciclo (price_cents ou annual_price_cents) for NULL', async () => {
+    const { store } = await novaLoja('avancado');
+    const [{ annual_price_cents: origAnnual }] = await t.sql<any>(`SELECT annual_price_cents FROM public.plans WHERE key = 'inicio'`);
+    try {
+      await t.sql(`ALTER TABLE public.plans ALTER COLUMN annual_price_cents DROP NOT NULL`);
+      await t.sql(`UPDATE public.plans SET annual_price_cents = NULL WHERE key = 'inicio'`);
+      expect(await falha(admin, store, 'inicio', 'yearly')).toMatch(/Preço do plano inicio no ciclo yearly não configurado/);
+      expect(await loja(store)).toMatchObject({ status: 'trial', sub_status: 'trialing' });
+    } finally {
+      await t.sql(`UPDATE public.plans SET annual_price_cents = $1 WHERE key = 'inicio'`, [origAnnual]);
+      await t.sql(`ALTER TABLE public.plans ALTER COLUMN annual_price_cents SET NOT NULL`);
+    }
+  });
 });
