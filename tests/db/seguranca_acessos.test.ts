@@ -22,6 +22,7 @@ beforeAll(async () => {
   storeB = await t.createStore('Loja B', ownerB, { plan: 'avancado' });
   await t.addMember(storeA, managerA, 'MANAGER');
   await t.addMember(storeA, sellerA, 'SELLER');
+  await t.sql(`UPDATE public.store_members SET permissions = ARRAY['DASHBOARD','SALES','SALES_HISTORY','QUOTES','CUSTOMERS','DELIVERIES'] WHERE store_id = $1 AND user_id = $2`, [storeA, sellerA]);
   await t.sql(`INSERT INTO public.store_members (store_id, user_id, role) VALUES ($1, $2, 'ENTREGADOR')`, [storeA, entrA]);
   await t.sql(`UPDATE public.profiles SET active_store_id = $1 WHERE id = $2`, [storeA, entrA]);
   [{ id: deliveryA }] = await t.sql(`INSERT INTO public.deliveries (store_id, customer_name, address, status) VALUES ($1, 'Cliente A', 'Rua 1', 'PENDING') RETURNING id`, [storeA]);
