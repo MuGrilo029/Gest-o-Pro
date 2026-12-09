@@ -9,9 +9,12 @@
 --   B09  quotes_update: o WITH CHECK repete a regra do USING (vendedor não passa o orçamento para outra pessoa).
 --   B10  remove_store_member: dono e gerente também removem ENTREGADOR (antes só SELLER).
 --   B11  admin_audit_logs: sem INSERT direto pela API; a trilha só é gravada pelas funções do servidor.
---   B12  anon sem nenhum privilégio em tabelas do public (só SELECT em plans, ver B13); authenticated sem
+--   B12  anon sem nenhum privilégio em tabelas do public; authenticated sem
 --        TRUNCATE/TRIGGER/REFERENCES; funções auxiliares sem EXECUTE para anon. Defesa em profundidade.
--- Fora desta migração: B06/B07 e F02/F03 (088), B13 (espera a consulta C5), B14 (espera C4), B15–B18 (painel ou dono).
+--   B13  plans: leitura só para authenticated (C5: sem campo interno; nenhum código do app lê plans com a chave anon,
+--        os preços vêm de lib/plans.ts e a escolha é pela RPC choose_plan).
+-- Fora desta migração: B06/B07 e F02/F03 (088), B14 (search_path='' exige reescrever ~18 funções com nomes
+-- qualificados; não entra aqui), B15–B18 (painel ou dono, decisões 31/53/B18).
 -- Idempotente.
 
 BEGIN;
@@ -131,7 +134,6 @@ DROP POLICY IF EXISTS admin_audit_logs_admin_insert ON public.admin_audit_logs;
 
 -- B12 -----------------------------------------------------------------------------------------------------------
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
-GRANT SELECT ON public.plans TO anon;  -- plans_public_read (B13 decide depois da C5)
 REVOKE TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA public FROM authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE TRUNCATE, TRIGGER, REFERENCES ON TABLES FROM authenticated;
@@ -144,5 +146,10 @@ REVOKE EXECUTE ON FUNCTION public._is_card_method(text), public._is_debit_method
 GRANT EXECUTE ON FUNCTION public._is_card_method(text), public._is_debit_method(text), public._is_finite(numeric),
   public._plan_rank(text), public.store_effective_status(text, timestamptz, timestamptz) TO authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION public.update_push_subscriptions_updated_at() FROM authenticated;
+
+-- B13 -----------------------------------------------------------------------------------------------------------
+DROP POLICY IF EXISTS plans_public_read ON public.plans;
+DROP POLICY IF EXISTS plans_read ON public.plans;
+CREATE POLICY plans_read ON public.plans FOR SELECT TO authenticated USING (true);
 
 COMMIT;

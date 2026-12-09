@@ -107,8 +107,9 @@ describe('o acesso não mudou', () => {
     expect((await t.as(admin, `UPDATE store_modules SET enabled = enabled WHERE store_id = $1 RETURNING 1`, [storeA])).length).toBe(daA);
   });
 
-  it('plans: anônimo lê, só admin grava', async () => {
-    expect((await t.as(null, `SELECT key FROM plans`)).length).toBeGreaterThan(0);
+  it('plans: só logado lê (B13), só admin grava', async () => {
+    expect(await t.fails(null, `SELECT key FROM plans`)).toMatch(/permission denied/);
+    expect((await t.as(ownerA, `SELECT key FROM plans`)).length).toBeGreaterThan(0);
     expect(await t.as(ownerA, `UPDATE plans SET name = name RETURNING key`)).toHaveLength(0);
     expect((await t.as(admin, `UPDATE plans SET name = name RETURNING key`)).length).toBeGreaterThan(0);
   });

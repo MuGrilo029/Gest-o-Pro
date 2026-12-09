@@ -146,13 +146,13 @@ describe('B11: trilha de auditoria só pelo servidor', () => {
 });
 
 describe('B12: privilégios de anon e authenticated', () => {
-  it('anon não tem privilégio em tabela do public, fora o SELECT em plans', async () => {
+  it('anon não tem privilégio em nenhuma tabela do public (plans inclusive, B13)', async () => {
     const rows = await t.sql(`
       SELECT c.relname, p.privilege_type FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public',
              LATERAL unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p(privilege_type)
        WHERE c.relkind IN ('r', 'v', 'm', 'p') AND has_table_privilege('anon', c.oid, p.privilege_type)
        ORDER BY 1, 2`);
-    expect(rows).toEqual([{ relname: 'plans', privilege_type: 'SELECT' }]);
+    expect(rows).toEqual([]);
   });
 
   it('authenticated sem TRUNCATE, TRIGGER e REFERENCES em tabela do public', async () => {
@@ -184,8 +184,9 @@ describe('B12: privilégios de anon e authenticated', () => {
     expect(await t.fails(ownerA, `SELECT apply_plan_modules($1, 'avancado')`, [storeA])).toMatch(/administrador/);
   });
 
-  it('o app segue lendo planos sem login e o membro segue lendo a loja', async () => {
-    expect((await t.as(null, `SELECT key FROM plans`)).length).toBeGreaterThan(0);
+  it('B13: plans só para logado; o membro segue lendo a loja', async () => {
+    expect(await t.fails(null, `SELECT key FROM plans`)).toMatch(/permission denied/);
+    expect((await t.as(sellerA, `SELECT key FROM plans`)).length).toBeGreaterThan(0);
     expect(await t.as(sellerA, `SELECT id FROM deliveries`)).toHaveLength(1);
   });
 });
