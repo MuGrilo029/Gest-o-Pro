@@ -66,7 +66,7 @@ describe('estrutura (avisos do Supabase)', () => {
        WHERE schemaname = 'public' AND policyname ~ '_(write|manage)(_|$)' ORDER BY 1, 2`);
     const old = rows.filter(r => /_(write|manage)$/.test(r.policyname));
     expect(old).toEqual([]);
-    expect(rows).toHaveLength(21);
+    expect(rows).toHaveLength(22); // 21 da 086 + transaction_payments_manage_insert (087, B05)
     for (const r of rows) expect(r.roles).toEqual(['authenticated']);
   });
 });
