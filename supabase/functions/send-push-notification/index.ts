@@ -7,11 +7,10 @@
 //   low_stock     estoque baixo         record.id = products.id
 //   overdue_bill  conta vencida         record.id = transactions.id
 //
-// Dois chamadores aceitos:
-//   1. Gatilho/job do banco (migração 054): cabeçalho x-webhook-secret igual a PUSH_WEBHOOK_SECRET.
-//      O registro é relido do banco pelo id; o corpo nunca é confiado (nome, valor e loja vêm da tabela).
-//   2. App (usuário logado, só "sale"): Authorization = JWT. A venda é lida com a identidade dele (RLS),
-//      então só funciona para vendas da loja ativa dele.
+// Chamador aceito (E05):
+//   Somente gatilho/job do banco (migração 054): cabeçalho x-webhook-secret igual a PUSH_WEBHOOK_SECRET.
+//   O registro é relido do banco pelo id; o corpo nunca é confiado (nome, valor e loja vêm da tabela).
+//   O caminho via JWT foi removido (era código morto no front e permitia spam de membro ao dono).
 //
 // Segredos (Supabase > Edge Functions > Secrets): VAPID_PUBLIC_KEY,
 // VAPID_PRIVATE_KEY, VAPID_SUBJECT, PUSH_WEBHOOK_SECRET, ALLOWED_ORIGINS.
@@ -19,10 +18,10 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0';
 import webpush from 'https://esm.sh/web-push@3.6.7';
 import { buildCorsHeaders } from '../_shared/cors.ts';
-import { allow, clientKey } from '../_shared/rateLimit.ts';
+import { allowGlobal, clientKey } from '../_shared/rateLimit.ts';
+import { safeEqual } from '../_shared/safeEqual.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const WEBHOOK_SECRET = Deno.env.get('PUSH_WEBHOOK_SECRET') || '';
 
@@ -35,14 +34,6 @@ webpush.setVapidDetails(
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EVENT_TYPES = ['sale', 'low_stock', 'overdue_bill'] as const;
 type EventType = typeof EVENT_TYPES[number];
-
-/** Comparação em tempo constante para o segredo do webhook. */
-const safeEqual = (a: string, b: string) => {
-  if (!a || !b || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-};
 
 const clean = (v: unknown, max = 60) => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, max);
 const brl = (v: unknown) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -57,13 +48,16 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return respond({ error: 'Método não permitido.' }, 405);
 
-  // O segredo vem antes do limite: o gatilho do banco avisa todas as lojas pelo mesmo IP e não pode perder
-  // notificação. O limite vale só para quem não tem o segredo (por IP, que o cliente pode forjar, e por usuário).
-  const fromDb = safeEqual(req.headers.get('x-webhook-secret') || '', WEBHOOK_SECRET);
-  const tooMany = () => respond({ error: 'Muitas requisições. Tente novamente em instantes.' }, 429);
-  if (!fromDb && !allow(clientKey(req, 'send-push'), 30, 60_000)) return tooMany();
-
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
+  // O segredo vem antes do limite: o gatilho do banco avisa todas as lojas pelo mesmo IP e não pode perder
+  // notificação. Quem não tem o segredo válido sofre limite global por IP e é recusado com 401 (E04/E05).
+  const fromDb = await safeEqual(req.headers.get('x-webhook-secret') || '', WEBHOOK_SECRET);
+  const tooMany = () => respond({ error: 'Muitas requisições. Tente novamente em instantes.' }, 429);
+  if (!fromDb) {
+    if (!(await allowGlobal(admin, clientKey(req, 'send-push'), 30, 60_000))) return tooMany();
+    return respond({ error: 'Não autorizado.' }, 401);
+  }
 
   try {
     let body: any;
@@ -78,27 +72,11 @@ Deno.serve(async (req: Request) => {
     const recordId = typeof rawId === 'string' ? rawId : '';
     if (!UUID_RE.test(recordId)) return respond({ error: 'Registro não informado.' }, 400);
 
-    // --- 1. Autenticação do chamador e leitura do registro ------------------
+    // --- 1. Leitura do registro (o chamador já foi autenticado pelo segredo) -
     let content: PushContent | null = null;
 
     if (type === 'sale') {
-      let sale: { id: string; store_id: string; customer_name: string | null; total: number | null } | null = null;
-      if (fromDb) {
-        const { data } = await admin.from('sales').select('id, store_id, customer_name, total').eq('id', recordId).maybeSingle();
-        sale = data;
-      } else {
-        const authHeader = req.headers.get('Authorization');
-        if (!authHeader) return respond({ error: 'Faça login novamente.' }, 401);
-        const caller = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-          global: { headers: { Authorization: authHeader } },
-          auth: { persistSession: false },
-        });
-        const { data: userData, error: userError } = await caller.auth.getUser();
-        if (userError || !userData?.user) return respond({ error: 'Faça login novamente.' }, 401);
-        if (!allow(`send-push:user:${userData.user.id}`, 30, 60_000)) return tooMany();
-        const { data } = await caller.from('sales').select('id, store_id, customer_name, total').eq('id', recordId).maybeSingle();
-        sale = data;
-      }
+      const { data: sale } = await admin.from('sales').select('id, store_id, customer_name, total').eq('id', recordId).maybeSingle();
       if (sale?.store_id) {
         content = {
           storeId: sale.store_id,
@@ -109,8 +87,6 @@ Deno.serve(async (req: Request) => {
         };
       }
     } else {
-      // Estoque baixo e conta vencida só chegam pelo banco.
-      if (!fromDb) return respond({ error: 'Evento não permitido.' }, 403);
       if (type === 'low_stock') {
         const { data: p } = await admin.from('products').select('id, store_id, name, quantity, min_stock').eq('id', recordId).maybeSingle();
         if (p?.store_id) {
