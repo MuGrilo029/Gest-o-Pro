@@ -19,7 +19,8 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0';
 import { buildCorsHeaders } from '../_shared/cors.ts';
-import { allow, clientKey } from '../_shared/rateLimit.ts';
+import { allowGlobal, clientKey } from '../_shared/rateLimit.ts';
+import { telasPermitidas } from '../_shared/permissoes.ts';
 import { createStore, deleteStore, previewDeleteStore, UNCONFIRMED_MEMBER } from '../_shared/storeAdmin.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -31,7 +32,6 @@ const VALID_ROLES = ['OWNER', 'MANAGER', 'SELLER', 'ENTREGADOR'];
 const ROLES_DONO_E_GERENTE_CRIAM = ['SELLER', 'ENTREGADOR'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PERMISSION_RE = /^[A-Z0-9_]{1,40}$/;
 
 // Política de senha (decisão 42 do dono): 8 a 72 caracteres, sem exigir números. Igual a lib/utils.ts.
 const PASSWORD_MIN = 8;
@@ -66,10 +66,11 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return fail('Método não permitido.', 405);
 
-  // Rate limit por IP (30 req/min por instância)
-  if (!allow(clientKey(req, 'manage-users'), 30, 60_000)) {
-    return fail('Muitas requisições. Tente novamente em instantes.', 429);
-  }
+  const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const muitas = () => fail('Muitas requisições. Tente novamente em instantes.', 429);
+
+  // Limite por IP (último item do x-forwarded-for, global no banco) e, abaixo, por conta (E01).
+  if (!(await allowGlobal(admin, clientKey(req, 'manage-users'), 30, 60_000))) return muitas();
 
   const authHeader = req.headers.get('Authorization');
   if (!authHeader) return fail('Faça login novamente.', 401);
@@ -79,12 +80,14 @@ Deno.serve(async (req: Request) => {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false },
   });
-  const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
   // getUser precisa do token do chamador: com persistSession false não há sessão guardada.
   const callerToken = authHeader.replace(/^Bearer\s+/i, '').trim();
   const { data: userData, error: userError } = await caller.auth.getUser(callerToken);
   if (userError || !userData?.user) return fail('Faça login novamente.', 401);
+
+  // Por conta: um atacante com uma conta não ganha mais chamadas trocando de IP.
+  if (!(await allowGlobal(admin, `manage-users:user:${userData.user.id}`, 30, 60_000))) return muitas();
 
   let body: any;
   try {
@@ -118,9 +121,8 @@ Deno.serve(async (req: Request) => {
     const email = String(body.email || '').trim().toLowerCase();
     const name = String(body.name || '').trim().slice(0, 120);
     const role = String(body.role || 'SELLER');
-    const permissions: string[] = Array.isArray(body.permissions)
-      ? body.permissions.map(String).filter((p: string) => PERMISSION_RE.test(p)).slice(0, 40)
-      : [];
+    // E07: só telas da lista branca do vendedor (_shared/permissoes.ts); o resto é descartado.
+    const permissions: string[] = Array.isArray(body.permissions) ? telasPermitidas(body.permissions) : [];
 
     if (!EMAIL_RE.test(email) || email.length > 254) return fail('Informe um e-mail válido.');
     if (!VALID_ROLES.includes(role)) return fail('Papel inválido.');

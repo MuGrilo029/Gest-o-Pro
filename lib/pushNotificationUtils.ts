@@ -1,38 +1,3 @@
-import { supabase } from '../lib/supabase';
-
-interface SaleNotificationData {
-  saleId: string;
-  userId: string;
-  customerName: string;
-  total: number;
-}
-
-/**
- * Dispara uma notificação push para os dispositivos do usuário
- * Chamada pela store quando uma nova venda é inserida
- */
-export async function triggerPushNotificationForSale(saleData: SaleNotificationData) {
-  try {
-    // Chamar a Edge Function do Supabase
-    const { data, error } = await supabase.functions.invoke('send-push-notification', {
-      body: {
-        saleData
-      }
-    });
-
-    if (error) {
-      console.error('❌ Erro ao disparar notificação:', error);
-      return false;
-    }
-
-    console.log('✅ Notificação disparada:', data);
-    return true;
-  } catch (error) {
-    console.error('❌ Erro ao chamar função de notificação:', error);
-    return false;
-  }
-}
-
 /**
  * Testador local de Web Push (para desenvolvimento)
  * Simula uma notificação push localmente

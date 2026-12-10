@@ -104,10 +104,12 @@ describe('send-push: limite de taxa depois do segredo', () => {
     expect((await fn.request({ ...ip, 'x-webhook-secret': 'segredo-de-teste' }, body())).status).toBe(200);
   });
 
-  it('usuário logado é limitado por conta mesmo trocando o IP', async () => {
+  it('E05: membro logado (vendedor ou dono) sem o segredo não dispara push, nem trocando o IP', async () => {
+    const antes = ((globalThis as any).__pushSent as unknown[]).length;
     const codes: number[] = [];
-    for (let i = 0; i < 32; i++) codes.push((await fn.request({ 'x-forwarded-for': `198.51.100.${i}`, Authorization: `Bearer ${ownerA}` }, body())).status);
-    expect(codes.slice(0, 30).every(c => c === 200)).toBe(true);
-    expect(codes.slice(30)).toEqual([429, 429]);
+    for (let i = 0; i < 5; i++) codes.push((await fn.request({ 'x-forwarded-for': `198.51.100.${i}`, Authorization: `Bearer ${ownerA}` }, body())).status);
+    for (let i = 0; i < 5; i++) codes.push((await fn.request({ 'x-forwarded-for': `198.51.101.${i}`, Authorization: `Bearer ${sellerA}` }, body())).status);
+    expect(codes.every(c => c === 401)).toBe(true);
+    expect(((globalThis as any).__pushSent as unknown[]).length).toBe(antes);
   });
 });
