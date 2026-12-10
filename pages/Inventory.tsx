@@ -5,10 +5,9 @@ import { useAppStore } from '../store';
 import { Card, Button, Input, Table, Badge, Modal, Select, EmptyState, alertDialog } from '../components/UI';
 import { Plus, Trash2, AlertTriangle, DollarSign, Package, TrendingUp, TrendingDown, Upload, Image as ImageIcon, Loader2, Layers } from 'lucide-react';
 import { Product, ProductVariant } from '../types';
-import { supabase } from '../lib/supabase';
 import { formatDisplayDate, formatISO, getUUID } from '../lib/utils';
 import { ManagerOnly } from '../components/ManagerOnly';
-import { storeFilePath } from '../lib/storagePath';
+import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
 
 export const Inventory: React.FC = () => {
@@ -101,25 +100,14 @@ export const Inventory: React.FC = () => {
     setIsUploading(true);
 
     try {
-      // 1. Upload to Supabase Storage (Bucket 'products'), sempre na pasta da loja ativa
-      const filePath = storeFilePath(activeStoreId, file.name);
-      const { error: uploadError } = await supabase.storage
-        .from('products')
-        .upload(filePath, file);
-
-      if (uploadError) {
-        throw uploadError;
-      }
-
-      // 2. Get Public URL
-      const { data } = supabase.storage.from('products').getPublicUrl(filePath);
-
-      setFormData(prev => ({ ...prev, image: data.publicUrl }));
+      // Tipo, tamanho e pasta da loja: lib/productImage.ts
+      const publicUrl = await uploadProductImage(activeStoreId, file);
+      setFormData(prev => ({ ...prev, image: publicUrl }));
       alertDialog('Imagem enviada com sucesso!');
 
     } catch (error: any) {
       console.error('Error uploading image:', error);
-      alertDialog('Erro ao enviar imagem. Tente novamente.');
+      alertDialog(error?.message || 'Erro ao enviar imagem. Tente novamente.');
     } finally {
       setIsUploading(false);
     }
@@ -382,7 +370,7 @@ export const Inventory: React.FC = () => {
                       <span className="text-sm font-medium">Clique para enviar foto</span>
                     </div>
                   )}
-                  <input type="file" className="hidden" accept="image/*" onChange={handleImageUpload} disabled={isUploading} />
+                  <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleImageUpload} disabled={isUploading} />
                 </label>
               </div>
             </div>

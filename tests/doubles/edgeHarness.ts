@@ -13,7 +13,9 @@ export interface Faults {
   storageNoop?: boolean;
 }
 
-export async function loadManageUsers(t: TestDb, fnName: 'manage-users' | 'send-push-notification' = 'manage-users') {
+export type EdgeName = 'manage-users' | 'send-push-notification' | 'billing-webhook';
+
+export async function loadManageUsers(t: TestDb, fnName: EdgeName = 'manage-users') {
   const faults: Faults = {};
   const calls = { createUser: 0, deleteUser: 0, updateUser: 0, removed: [] as string[] };
 
@@ -74,6 +76,17 @@ export async function loadManageUsers(t: TestDb, fnName: 'manage-users' | 'send-
 
   const adminClient = {
     from: from(null),
+    /** RPC como service_role (sem RLS): chama a função do banco local pelo nome, com parâmetros nomeados. */
+    rpc: async (name: string, params: Record<string, unknown> = {}) => {
+      const keys = Object.keys(params);
+      try {
+        const args = keys.map((k, i) => `${k} => $${i + 1}`).join(', ');
+        const [row] = await t.sql<any>(`SELECT public.${name}(${args}) AS r`, keys.map(k => params[k] ?? null));
+        return { data: row.r, error: null };
+      } catch (e: any) {
+        return { data: null, error: { message: String(e.message), code: e.code } };
+      }
+    },
     auth: {
       admin: {
         getUserById: async (id: string) => {
@@ -121,7 +134,10 @@ export async function loadManageUsers(t: TestDb, fnName: 'manage-users' | 'send-
   };
 
   const g = globalThis as any;
-  const env: Record<string, string> = { SUPABASE_URL: 'http://local', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', PUSH_WEBHOOK_SECRET: 'segredo-de-teste' };
+  const env: Record<string, string> = {
+    SUPABASE_URL: 'http://local', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service',
+    PUSH_WEBHOOK_SECRET: 'segredo-de-teste', BILLING_WEBHOOK_TOKEN: 'token-billing-de-teste',
+  };
   let handler!: (req: Request) => Promise<Response>;
   g.Deno = { env: { get: (k: string) => env[k] }, serve: (h: typeof handler) => { handler = h; } };
   g.__edgeCreateClient = (_url: string, key: string, opts: any) => {
@@ -135,7 +151,11 @@ export async function loadManageUsers(t: TestDb, fnName: 'manage-users' | 'send-
     };
   };
   // import.meta.glob: o Vite carrega o index.ts (com o alias do esm.sh) e o tsc não segue para o código Deno.
-  const entries = import.meta.glob(['../../supabase/functions/manage-users/index.ts', '../../supabase/functions/send-push-notification/index.ts']);
+  const entries = import.meta.glob([
+    '../../supabase/functions/manage-users/index.ts',
+    '../../supabase/functions/send-push-notification/index.ts',
+    '../../supabase/functions/billing-webhook/index.ts',
+  ]);
   await entries[`../../supabase/functions/${fnName}/index.ts`]();
 
   let ip = 0;

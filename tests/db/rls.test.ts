@@ -56,7 +56,8 @@ describe('isolamento entre lojas', () => {
   });
 
   it('anônimo não lê nada', async () => {
-    expect(await t.as(null, `SELECT id FROM products`)).toHaveLength(0);
+    // 087 (B12): anon sem privilégio nas tabelas; antes voltava vazio pelo RLS, agora é recusado.
+    expect(await t.fails(null, `SELECT id FROM products`)).toMatch(/permission denied/);
   });
 
   it('set_active_store para loja de outro dono é recusado', async () => {

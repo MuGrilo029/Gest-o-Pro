@@ -3,6 +3,7 @@ import { MODULES, ModuleKey } from './modules';
 import { CUSTOM_PLAN_CODE, PlanCode } from './plans';
 import { callManageUsers } from './teamApi';
 import type { CreateStoreData } from './createStoreRequest';
+import type { EndTrialCycle, EndTrialPlan } from './endTrial';
 import { DeletionOutcome, DeletionPreview, parseDeletionOutcome, parseDeletionPreview } from './storeDeletion';
 
 /**
@@ -56,6 +57,8 @@ export interface AdminStoreRow {
   id: string;
   name: string;
   status: StoreStatus;
+  /** stores.status gravado: um teste vencido continua 'trial' aqui, mas `status` (efetivo) vira 'expired'. */
+  storedStatus?: string | null;
   /** Plano da assinatura (subscriptions.plan_id); null = sem assinatura. */
   plan: string | null;
   subscriptionStatus: string | null;
@@ -91,6 +94,7 @@ export const mapStoreRow = (r: any): AdminStoreRow => ({
   name: r.name ?? '',
   // effective_status considera prazo vencido; status é o gravado.
   status: (r.effective_status ?? r.status ?? 'active') as StoreStatus,
+  storedStatus: r.status ?? null,
   plan: r.plano ?? r.plan_id ?? null,
   subscriptionStatus: r.assinatura_status ?? null,
   endsAt: toDate(r.fim) ?? toDate(r.current_period_end) ?? toDate(r.trial_ends_at) ?? toDate(r.valid_until),
@@ -231,6 +235,51 @@ export const setCustomPlan = (storeId: string, monthlyCents: number, sellerLimit
 /** Sai do Personalizado para um plano padrão (RPC 074): apaga módulos e limite da loja. */
 export const clearCustomPlan = (storeId: string, toPlan: PlanCode) =>
   requireAdminFunction<PlanChangeResult>('admin_clear_custom_plan', { p_store: storeId, p_to_plan: toPlan });
+
+// ---------------------------------------------------------------- encerrar teste
+
+export interface EndTrialInput {
+  storeId: string;
+  plan: EndTrialPlan;
+  cycle: EndTrialCycle;
+  /** Só no Personalizado: valor mensal em centavos, limite de vendedores e módulos opcionais (sem os essenciais, nem Financeiro). */
+  custom?: { monthlyCents: number; sellerLimit: number; modules: string[] };
+}
+
+export interface EndTrialResult {
+  store_id: string;
+  plan: string;
+  cycle: EndTrialCycle;
+  price_cents: number;
+  period_start: string;
+  period_end: string;
+}
+
+/**
+ * Encerra o teste e contrata (RPC admin_end_trial, migração 085): os dias de teste restantes somem e a cobrança começa hoje.
+ * Ciclo 'monthly' ou 'yearly' (anual = 10 mensalidades, 12 meses). Personalizado: só mensal.
+ * Planos padrão não mandam valor, limite nem módulos (o servidor recusa se vierem).
+ * Erro do banco vem em português e vai direto para a tela.
+ */
+export const endTrial = (input: EndTrialInput) => {
+  const custom = input.plan === CUSTOM_PLAN_CODE ? input.custom : undefined;
+  if (input.plan === CUSTOM_PLAN_CODE && !custom) {
+    return Promise.reject(new Error('Informe valor, limite e módulos do plano Personalizado.'));
+  }
+  if (custom && input.cycle !== 'monthly') {
+    return Promise.reject(new Error('O plano Personalizado é só mensal.'));
+  }
+  return requireAdminFunction<EndTrialResult>('admin_end_trial', {
+    p_store: input.storeId,
+    p_plan: input.plan,
+    p_cycle: input.cycle,
+    ...(custom ? {
+      p_custom_monthly_cents: custom.monthlyCents,
+      p_custom_seller_limit: custom.sellerLimit,
+      p_custom_modules: custom.modules,
+    } : {}),
+  });
+};
 
 // ---------------------------------------------------------------- módulos
 

@@ -17,8 +17,8 @@ describe('papel entregador (083)', () => {
     owner = await t.createUser('dono@teste.local');
     entr = await t.createUser('entregador@teste.local');
     outro = await t.createUser('outro@teste.local');
-    lojaA = await t.createStore('Loja A', owner, { plan: 'inicio' });
-    lojaB = await t.createStore('Loja B', outro, { plan: 'inicio' });
+    lojaA = await t.createStore('Loja A', owner, { plan: 'avancado' });
+    lojaB = await t.createStore('Loja B', outro, { plan: 'avancado' });
 
     // Entregador entra só na loja A.
     await t.sql(`INSERT INTO public.store_members (store_id, user_id, role) VALUES ($1, $2, 'ENTREGADOR')`, [lojaA, entr]);

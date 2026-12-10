@@ -3,13 +3,13 @@ import { Loader2, Trash2 } from 'lucide-react';
 import { changePlan, clearCustomPlan, setCustomPlan } from '../../lib/adminApi';
 import { StoreMember, listStoreMembers, removeStoreMember } from '../../lib/teamApi';
 import {
-  CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, CUSTOM_SELLER_MAX, CUSTOM_SELLER_MIN,
+  CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME,
   PLANS, PlanCode, formatPlanPrice, getPlan, planSellersLabel,
 } from '../../lib/plans';
 import {
-  CUSTOM_MODULE_OPTIONS, customLimitFromInput, customPlanTrialNotice, formatReais, optionalModuleKeys, parseReaisToCents, serverModuleKeys,
-  validateCustomPlan, withParents, withoutDependents,
+  CUSTOM_MODULE_OPTIONS, customPlanTrialNotice, formatReais, serverModuleKeys, withParents,
 } from '../../lib/customPlan';
+import { CustomPlanDraft, CustomPlanFields, EMPTY_CUSTOM_DRAFT, readCustomDraft } from './CustomPlanFields';
 import { fetchStoreModules } from '../../lib/adminApi';
 import { alertDialog, confirmDialog } from '../UI';
 
@@ -41,10 +41,9 @@ export const PlanChangePanel: React.FC<{
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Formulário do Personalizado. Os valores atuais da loja não são lidos aqui: confira antes de salvar.
-  const [customModules, setCustomModules] = useState<string[]>([]);
-  // Começa vazio: o formulário não lê o limite atual da loja, então não pré-seleciona um número (salvar sem escolher derrubaria a loja).
-  const [customLimit, setCustomLimit] = useState<string>('');
-  const [customValue, setCustomValue] = useState<string>('');
+  // Limite começa vazio: o formulário não lê o limite atual da loja, então não pré-seleciona um número (salvar sem escolher derrubaria a loja).
+  const [draft, setDraft] = useState<CustomPlanDraft>(EMPTY_CUSTOM_DRAFT);
+  const customModules = draft.modules;
   // Módulos que a loja já tem no Personalizado (overrides concedidos). Usados para carregar o formulário e avisar o que sai.
   const [previousModules, setPreviousModules] = useState<string[]>([]);
   const [modulesError, setModulesError] = useState(false);
@@ -58,7 +57,7 @@ export const PlanChangePanel: React.FC<{
         const granted = mods.filter(m => !m.core && m.override === 'grant').map(m => m.key as string);
         setPreviousModules(granted);
         // Só preenche se o admin ainda não mexeu nos módulos.
-        setCustomModules(prev => (prev.length ? prev : withParents(granted)));
+        setDraft(prev => (prev.modules.length ? prev : { ...prev, modules: withParents(granted) }));
       })
       .catch(() => { if (!cancelled) setModulesError(true); });
     return () => { cancelled = true; };
@@ -78,24 +77,13 @@ export const PlanChangePanel: React.FC<{
 
   const isCustomTarget = target === CUSTOM_PLAN_CODE;
   const standard = target === CUSTOM_PLAN_CODE ? null : getPlan(target);
-  const customLimitNum = customLimitFromInput(customLimit);
-  const customCents = parseReaisToCents(customValue);
-  const customProblem = validateCustomPlan({
-    monthlyCents: customCents,
-    sellerLimit: customLimitNum,
-    // Os essenciais (ex.: Financeiro) contam para a dependência, mesmo sem ir ao servidor.
-    modules: withParents([...customModules, ...CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key as string)]),
-  });
+  const { cents: customCents, limit: customLimitNum, problem: customProblem } = readCustomDraft(draft);
 
   const sellers = (members || []).filter(m => m.role === 'SELLER');
   const limitForTarget = standard ? standard.maxSellers : (Number.isInteger(customLimitNum) ? customLimitNum : null);
   const excess = members && limitForTarget !== null ? Math.max(0, sellers.length - limitForTarget) : 0;
   const same = !isCustomTarget && target === currentPlan;
   const canChange = !!members && !busy && excess === 0 && (isCustomTarget ? customProblem === null : !same);
-
-  const toggleModule = (key: string, checked: boolean) => {
-    setCustomModules(checked ? withParents([...customModules, key]) : withoutDependents(customModules, key));
-  };
 
   const removeSeller = async (m: StoreMember) => {
     if (!(await confirmDialog(`Excluir ${m.name || m.email} da loja "${storeName}"? A pessoa perde o acesso.`, { title: 'Excluir vendedor', confirmLabel: 'Excluir', danger: true }))) return;
@@ -186,58 +174,14 @@ export const PlanChangePanel: React.FC<{
       </fieldset>
 
       {isCustomTarget && (
-        <fieldset className="space-y-3 p-3 rounded-lg border border-wine-100 dark:border-slate-700" data-testid="custom-plan-form">
-          <legend className="font-semibold text-wine-950 dark:text-white px-1">{CUSTOM_PLAN_NAME} desta loja</legend>
+        <CustomPlanFields draft={draft} onChange={setDraft} valueTouched={valueTouched} onValueTouched={() => setValueTouched(true)}>
           {isCustomNow && (
             <p role="note" className="text-xs text-amber-800 dark:text-amber-200">
               Valor e limite atuais não aparecem nesta tela: confira e preencha antes de salvar.
               {modulesError && ' Não foi possível ler os módulos atuais: marque-os de novo.'}
             </p>
           )}
-          <label className="block">Valor mensal (R$) *
-            <input
-              inputMode="decimal"
-              placeholder="0,00"
-              value={customValue}
-              onChange={e => { setCustomValue(e.target.value); setValueTouched(true); }}
-              onBlur={() => setValueTouched(true)}
-              aria-describedby="custom-value-help"
-              className="mt-1 w-full rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-900"
-            />
-          </label>
-          <p id="custom-value-help" className="text-xs text-wine-500 dark:text-slate-400">Zero é aceito. Cobrança fora do Asaas (contrato manual).</p>
-          <label className="block">Limite de vendedores *
-            <select value={customLimit} onChange={e => setCustomLimit(e.target.value)} aria-describedby="custom-limit-help" className="mt-1 w-full rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-900">
-              <option value="" disabled>Escolha o limite</option>
-              {Array.from({ length: CUSTOM_SELLER_MAX - CUSTOM_SELLER_MIN + 1 }, (_, i) => CUSTOM_SELLER_MIN + i).map(n => (
-                <option key={n} value={n}>{n} vendedor{n > 1 ? 'es' : ''}</option>
-              ))}
-            </select>
-          </label>
-          <p id="custom-limit-help" className={`text-xs ${customLimitNum === null ? 'text-amber-800 dark:text-amber-200 font-semibold' : 'text-wine-500 dark:text-slate-400'}`}>
-            {customLimitNum === null
-              ? 'Escolha o limite de vendedores para salvar. A tela não mostra o limite atual da loja.'
-              : `Limite de ${customLimitNum} vendedor(es) para esta loja.`}
-          </p>
-          <fieldset className="space-y-1">
-            <legend className="font-medium">Módulos</legend>
-            {CUSTOM_MODULE_OPTIONS.map(o => o.core ? (
-              <label key={o.key} className="flex gap-2 text-wine-600 dark:text-slate-400">
-                <input type="checkbox" checked disabled /> {o.name} (essencial)
-              </label>
-            ) : (
-              <label key={o.key} className="flex gap-2">
-                <input
-                  type="checkbox"
-                  checked={customModules.includes(o.key)}
-                  onChange={e => toggleModule(o.key, e.target.checked)}
-                /> {o.name}
-              </label>
-            ))}
-          </fieldset>
-          <p className="text-xs text-wine-500 dark:text-slate-400">Marcar um módulo marca o que ele exige (ex.: Boletos marca Financeiro).</p>
-          {customProblem && (valueTouched || customValue !== '') && <p role="status" className="text-xs text-amber-800 dark:text-amber-200">{customProblem}</p>}
-        </fieldset>
+        </CustomPlanFields>
       )}
 
       {loadError && <p role="alert" className="text-red-700">{loadError}</p>}
