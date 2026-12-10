@@ -19,6 +19,7 @@ import {
   Receipt
 } from 'lucide-react';
 import { MobileTab, TimeFilterOption } from './types';
+import { useStore } from '../../contexts/StoreContext';
 import { Sale, Product, Transaction } from '../../types';
 import { isInRange, formatISO } from '../../lib/utils';
 
@@ -42,6 +43,10 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
   loadError = false,
   onRetry
 }) => {
+  const { canAccessView } = useStore();
+  const canPos = canAccessView('SALES');
+  const canInventory = canAccessView('INVENTORY');
+  const canHistory = canAccessView('SALES_HISTORY');
   const [timeFilter, setTimeFilter] = useState<TimeFilterOption>('MONTH');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
 
@@ -315,8 +320,8 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
 
         {/* Card 3: Valor do Estoque */}
         <div
-          onClick={() => onNavigateTab('INVENTORY')}
-          className="bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-indigo-500/30 active:scale-98 cursor-pointer transition-all group"
+          onClick={canInventory ? () => onNavigateTab('INVENTORY') : undefined}
+          className={`bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 transition-all group ${canInventory ? 'hover:border-indigo-500/30 active:scale-98 cursor-pointer' : ''}`}
         >
           <div className="flex items-start justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
@@ -343,13 +348,13 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
 
         {/* Card 4: Itens Críticos */}
         <div
-          onClick={() => {
+          onClick={canInventory ? () => {
             if (onFilterInventoryCritical) onFilterInventoryCritical();
             onNavigateTab('INVENTORY');
-          }}
-          className={`border rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 active:scale-98 cursor-pointer transition-all group ${
+          } : undefined}
+          className={`border rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 transition-all group ${canInventory ? 'active:scale-98 cursor-pointer ' : ''}${
             metrics.criticalItemsCount > 0
-              ? 'bg-gradient-to-br from-red-950/40 via-[#182234] to-[#121a29] border-rose-800/40 hover:border-rose-500/60'
+              ? `bg-gradient-to-br from-red-950/40 via-[#182234] to-[#121a29] border-rose-800/40 ${canInventory ? 'hover:border-rose-500/60' : ''}`
               : 'bg-gradient-to-br from-[#182234] to-[#121a29] border-white/10'
           }`}
         >
@@ -373,48 +378,56 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-rose-900/40 text-rose-300 text-[10px] font-extrabold border border-rose-700/40">
               Estoque Baixo
             </span>
-            <span className="text-[10px] text-rose-400 underline">repor agora</span>
+            {canInventory && <span className="text-[10px] text-rose-400 underline">repor agora</span>}
           </div>
         </div>
       </div>
 
       {/* Quick Action Shortcuts */}
-      <div className="flex flex-col gap-2 pt-1">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Ações Rápidas
-        </span>
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            onClick={() => onNavigateTab('POS')}
-            className="p-3 rounded-2xl bg-gradient-to-br from-red-950 to-wine-900 border border-rose-800/40 hover:border-rose-500/50 flex flex-col items-center justify-center gap-1.5 shadow-md shadow-red-950/40 active:scale-95 transition-all text-center"
-          >
-            <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-white">
-              <ShoppingCart size={16} />
-            </div>
-            <span className="text-[11px] font-bold text-white leading-tight">Nova Venda</span>
-          </button>
+      {(canPos || canInventory || canHistory) && (
+        <div className="flex flex-col gap-2 pt-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Ações Rápidas
+          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {canPos && (
+              <button
+                onClick={() => onNavigateTab('POS')}
+                className="p-3 rounded-2xl bg-gradient-to-br from-red-950 to-wine-900 border border-rose-800/40 hover:border-rose-500/50 flex flex-col items-center justify-center gap-1.5 shadow-md shadow-red-950/40 active:scale-95 transition-all text-center"
+              >
+                <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-white">
+                  <ShoppingCart size={16} />
+                </div>
+                <span className="text-[11px] font-bold text-white leading-tight">Nova Venda</span>
+              </button>
+            )}
 
-          <button
-            onClick={() => onNavigateTab('INVENTORY')}
-            className="p-3 rounded-2xl bg-[#182234] border border-white/10 hover:border-white/20 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center"
-          >
-            <div className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-slate-200">
-              <Layers size={16} />
-            </div>
-            <span className="text-[11px] font-bold text-slate-200 leading-tight">Ver Estoque</span>
-          </button>
+            {canInventory && (
+              <button
+                onClick={() => onNavigateTab('INVENTORY')}
+                className="p-3 rounded-2xl bg-[#182234] border border-white/10 hover:border-white/20 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center"
+              >
+                <div className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-slate-200">
+                  <Layers size={16} />
+                </div>
+                <span className="text-[11px] font-bold text-slate-200 leading-tight">Ver Estoque</span>
+              </button>
+            )}
 
-          <button
-            onClick={() => onNavigateTab('HISTORY')}
-            className="p-3 rounded-2xl bg-[#182234] border border-white/10 hover:border-white/20 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center"
-          >
-            <div className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-slate-200">
-              <Clock size={16} />
-            </div>
-            <span className="text-[11px] font-bold text-slate-200 leading-tight">Histórico</span>
-          </button>
+            {canHistory && (
+              <button
+                onClick={() => onNavigateTab('HISTORY')}
+                className="p-3 rounded-2xl bg-[#182234] border border-white/10 hover:border-white/20 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center"
+              >
+                <div className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-slate-200">
+                  <Clock size={16} />
+                </div>
+                <span className="text-[11px] font-bold text-slate-200 leading-tight">Histórico</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Mini Performance Bar / Status Summary */}
       <div className="bg-[#182234] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 shadow-lg shadow-black/20">

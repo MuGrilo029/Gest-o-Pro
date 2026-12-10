@@ -7,11 +7,10 @@ import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, 
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
 import { Search, ShoppingCart, Trash, Plus, Minus, ArrowRight, ArrowLeft, Printer, FileText, Check, DollarSign, UserCheck, Calendar, Clock, History, Edit, CheckCircle, Trash2, Info, Upload, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 
 import { ServiceConfigForm } from '../components/ServiceConfigForm';
 import { ManagerOnly } from '../components/ManagerOnly';
-import { storeFilePath } from '../lib/storagePath';
+import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
 
 interface CartItem extends Product {
@@ -115,19 +114,12 @@ export const Quotes: React.FC = () => {
         setIsUploading(true);
 
         try {
-            const filePath = storeFilePath(activeStoreId, file.name);
-            const { error: uploadError } = await supabase.storage
-                .from('products')
-                .upload(filePath, file);
-
-            if (uploadError) throw uploadError;
-
-            const { data } = supabase.storage.from('products').getPublicUrl(filePath);
-            setCustomItemForm(prev => ({ ...prev, image: data.publicUrl }));
+            const publicUrl = await uploadProductImage(activeStoreId, file);
+            setCustomItemForm(prev => ({ ...prev, image: publicUrl }));
             addNotification('Imagem enviada com sucesso!', 'success');
         } catch (error: any) {
             console.error('Error uploading image:', error);
-            addNotification('Erro ao enviar imagem.', 'error');
+            addNotification(error?.message || 'Erro ao enviar imagem.', 'error');
         } finally {
             setIsUploading(false);
         }
@@ -1384,7 +1376,7 @@ export const Quotes: React.FC = () => {
                                             <span className="text-sm font-medium text-center">Clique para enviar <br />Foto/Referência</span>
                                         </div>
                                     )}
-                                    <input type="file" className="hidden" accept="image/*" onChange={handleImageUpload} disabled={isUploading} />
+                                    <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleImageUpload} disabled={isUploading} />
                                 </label>
                             </div>
                         </div>

@@ -55,7 +55,7 @@ test.describe('imagens na pasta da loja', () => {
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Configurações');
     await page.getByRole('button', { name: 'Emissão de Pedido' }).click();
-    await page.locator('input[type="file"][accept="image/*"]').setInputFiles(png);
+    await page.locator('input[type="file"][accept=".jpg,.jpeg,.png,.webp"]').setInputFiles(png);
     await expect(page.getByText('Logo enviada com sucesso!')).toBeVisible();
     expect(mock.uploads[0]).toMatch(inStoreFolder(mock, mock.stores[0].id, 'company_logo_'));
   });
@@ -69,7 +69,7 @@ test.describe('imagens na pasta da loja', () => {
     await page.getByPlaceholder('Buscar produtos...').fill('Reforma E2E');
     await page.getByRole('heading', { name: 'Reforma E2E' }).click();
     await page.getByRole('button', { name: /^continuar$/i }).click();
-    await page.locator('input[type="file"][accept="image/*"]').setInputFiles(png);
+    await page.locator('input[type="file"][accept=".jpg,.jpeg,.png,.webp"]').setInputFiles(png);
     await expect.poll(() => mock.uploads.length).toBe(1);
     expect(mock.uploads[0]).toMatch(inStoreFolder(mock, mock.stores[0].id, 'os-ref-'));
   });
@@ -83,9 +83,32 @@ test.describe('imagens na pasta da loja', () => {
     await expect(page.getByText(/loja aberta pelo admin/i)).toBeVisible();
     await goTo(page, 'Configurações');
     await page.getByRole('button', { name: 'Emissão de Pedido' }).click();
-    await page.locator('input[type="file"][accept="image/*"]').setInputFiles(png);
+    await page.locator('input[type="file"][accept=".jpg,.jpeg,.png,.webp"]').setInputFiles(png);
     await expect(page.getByText('Logo enviada com sucesso!')).toBeVisible();
     expect(mock.uploads[0]).toMatch(inStoreFolder(mock, other.id, 'company_logo_'));
+  });
+
+  test('arquivo que não é imagem (SVG) é recusado antes do envio, com mensagem clara', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const svg = { name: 'pagina.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>') };
+    await login(page, 'owner'); await ready(page);
+    await goTo(page, 'Configurações');
+    await page.getByRole('button', { name: 'Emissão de Pedido' }).click();
+    await page.locator('input[type="file"][accept=".jpg,.jpeg,.png,.webp"]').setInputFiles(svg);
+    await expect(page.getByText('Envie uma imagem JPG, PNG ou WEBP.')).toBeVisible();
+    expect(mock.uploads).toEqual([]);
+    expect(mock.refusedUploads).toEqual([]);
+  });
+
+  test('imagem acima de 5 MB é recusada antes do envio', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const grande = { name: 'grande.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) };
+    await login(page, 'owner'); await ready(page);
+    await goTo(page, 'Configurações');
+    await page.getByRole('button', { name: 'Emissão de Pedido' }).click();
+    await page.locator('input[type="file"][accept=".jpg,.jpeg,.png,.webp"]').setInputFiles(grande);
+    await expect(page.getByText('A imagem passa de 5 MB. Reduza o tamanho e tente de novo.')).toBeVisible();
+    expect(mock.uploads).toEqual([]);
   });
 
   test('o Storage falso recusa caminho sem a pasta da loja, como a RLS', async ({ page, db }) => {

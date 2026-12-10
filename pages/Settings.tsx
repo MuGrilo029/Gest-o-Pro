@@ -5,7 +5,6 @@ import { useAppStore } from '../store';
 import { Card, Button, Input, Select, Table, Modal, formatCpfCnpj, formatPhone, confirmDialog, alertDialog } from '../components/UI';
 import { Settings as SettingsIcon, Users, Tag, FileText, Building, Trash2, Plus, UserPlus, Briefcase, ShoppingBag, Truck, DollarSign, Edit, CheckSquare, Square, Upload, Image as ImageIcon, Loader2, Palette, FileSpreadsheet, Download, AlertCircle, ArrowRight, Check, KeyRound } from 'lucide-react';
 import { Category, User, CategoryType, UserRole, CategoryGroup, CardFee } from '../types';
-import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../contexts/StoreContext';
 import { formatCurrency, formatISO, getUUID } from '../lib/utils';
@@ -14,7 +13,7 @@ import { PushNotificationStatus } from '../components/PushNotificationProvider';
 import { PlanChoice } from '../components/PlanChoice';
 import { ChangeOwnPassword } from '../components/ChangeOwnPassword';
 import { SellerDiscountLimitField } from '../components/SellerDiscountLimitField';
-import { storeFilePath } from '../lib/storagePath';
+import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 
 
 export const Settings: React.FC = () => {
@@ -128,21 +127,13 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
     setIsUploading(true);
 
     try {
-      const filePath = storeFilePath(activeStore?.id, file.name, 'company_logo_');
-      const { error: uploadError } = await supabase.storage
-        .from('products') // Using 'products' bucket as it is already configured with public policies
-        .upload(filePath, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data } = supabase.storage.from('products').getPublicUrl(filePath);
-
-      setGeneralForm(prev => ({ ...prev, logo: data.publicUrl }));
+      const publicUrl = await uploadProductImage(activeStore?.id, file, 'company_logo_');
+      setGeneralForm(prev => ({ ...prev, logo: publicUrl }));
       alertDialog('Logo enviada com sucesso!');
 
     } catch (error: any) {
       console.error('Error uploading logo:', error);
-      alertDialog('Erro ao enviar logo. Tente novamente.');
+      alertDialog(error?.message || 'Erro ao enviar logo. Tente novamente.');
     } finally {
       setIsUploading(false);
     }
@@ -825,7 +816,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                                 <span className="text-xs text-wine-400">PNG, JPG (Max 2MB)</span>
                               </div>
                             )}
-                            <input type="file" className="hidden" accept="image/*" onChange={handleLogoUpload} disabled={isUploading} />
+                            <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleLogoUpload} disabled={isUploading} />
                           </label>
                         </div>
                       </div>

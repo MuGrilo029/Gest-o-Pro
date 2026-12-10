@@ -157,18 +157,3 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'sync-sales') {
-    event.waitUntil(
-      fetch('/api/sync-sales')
-        .then((response) => {
-          if (response.ok) {
-            console.log('[SW] vendas sincronizadas');
-          }
-        })
-        .catch((error) => {
-          console.error('[SW] erro ao sincronizar vendas:', error);
-        })
-    );
-  }
-});
