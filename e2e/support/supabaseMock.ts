@@ -82,7 +82,11 @@ export class MockDb {
   /** create_store: pedidos já atendidos (chave de repetição → resposta). */
   createRequests = new Map<string, { storeId: string; accountCreated: boolean; email: string }>();
   /** Falhas e demora injetadas pelos testes no manage-users. */
-  faults: { createLogin?: number; lostResponse?: number; deleteStore?: number; deletePartial?: number; blocker?: string; delayMs?: number } = {};
+  faults: {
+    createLogin?: number; lostResponse?: number; deleteStore?: number; deletePartial?: number; blocker?: string; delayMs?: number;
+    /** admin_end_trial: mensagem de erro do servidor (uma vez) e demora da resposta. */
+    endTrialError?: string; endTrialDelayMs?: number;
+  } = {};
   /** Arquivos aceitos pelo Storage falso ("bucket/caminho") e tentativas recusadas. */
   uploads: string[] = [];
   refusedUploads: string[] = [];
@@ -155,6 +159,8 @@ const storeRow = (db: MockDb, s: MockStore) => ({
   id: s.id,
   name: s.name,
   status: s.status,
+  // Como store_effective_status: teste com prazo vencido aparece como 'expired', mas o status gravado continua 'trial'.
+  effective_status: s.status === 'trial' && s.endsAt && new Date(s.endsAt).getTime() <= Date.now() ? 'expired' : s.status,
   plano: s.plan,
   assinatura_status: s.plan ? 'active' : null,
   fim: s.endsAt,
@@ -294,6 +300,50 @@ const RPC: Record<string, RpcHandler> = {
     s.customCents = undefined;
     db.overrides = db.overrides.filter(o => o.storeId !== a.p_store);
     return { body: { kind: 'saida_personalizado', status: 'aplicado', plan: a.p_to_plan } };
+  },
+  // Encerrar teste e contratar (085): a assinatura paga começa hoje; 'yearly' = 10 mensalidades, 12 meses. Mensagens como a 085.
+  admin_end_trial: (a, db) => {
+    const deny = requireAdmin(db); if (deny) return deny;
+    const fail = (message: string) => ({ status: 400, body: { code: 'P0001', message } });
+    if (db.faults.endTrialError) { const m = db.faults.endTrialError; db.faults.endTrialError = undefined; return fail(m); }
+    const s = db.stores.find(x => x.id === a.p_store);
+    if (!s) return fail('Loja não encontrada.');
+    if (s.deletedAt) return fail('Loja excluída: não há teste para encerrar.');
+    if (!['inicio', 'crescimento', 'avancado', 'customizado'].includes(a.p_plan)) return fail(`Plano inválido: ${a.p_plan}. Use inicio, crescimento, avancado ou customizado.`);
+    if (!['monthly', 'yearly'].includes(a.p_cycle)) return fail(`Ciclo inválido: ${a.p_cycle}. Use monthly (mensal) ou yearly (anual).`);
+    const custom = a.p_plan === 'customizado';
+    const PRICES: Record<string, number> = { inicio: 4900, crescimento: 9900, avancado: 19900 };
+    if (custom) {
+      if (a.p_cycle !== 'monthly') return fail('O plano Personalizado é só mensal.');
+      if (a.p_custom_monthly_cents == null || a.p_custom_seller_limit == null || a.p_custom_modules == null) {
+        return fail('Personalizado: informe valor mensal, limite de vendedores e módulos.');
+      }
+    } else if (a.p_custom_monthly_cents != null || a.p_custom_seller_limit != null || a.p_custom_modules != null) {
+      return fail('Valor, limite e módulos próprios só valem para o plano Personalizado.');
+    }
+    if (s.status !== 'trial') {
+      const sit: Record<string, string> = { active: 'paga', suspended: 'suspensa', expired: 'encerrada' };
+      return fail(`A loja não está em teste (situação: ${sit[s.status] ?? s.status}). Só loja em teste pode encerrar o teste e contratar.`);
+    }
+    const limit = custom ? a.p_custom_seller_limit : PLAN_LIMITS[a.p_plan];
+    const sellers = db.sellers(s.id).length;
+    if (sellers > limit) return fail(`LIMITE_VENDEDORES: remova ${sellers - limit} vendedor(es) antes de contratar o plano ${a.p_plan} (limite ${limit}, a loja tem ${sellers}).`);
+    const monthly = custom ? a.p_custom_monthly_cents : PRICES[a.p_plan];
+    const annual = a.p_cycle === 'yearly';
+    const price = annual ? monthly * 10 : monthly;
+    const start = new Date();
+    const end = new Date(start);
+    end.setMonth(end.getMonth() + (annual ? 12 : 1));
+    s.status = 'active';
+    s.plan = a.p_plan;
+    s.endsAt = end.toISOString();
+    db.overrides = db.overrides.filter(o => o.storeId !== s.id);
+    if (custom) {
+      s.customLimit = a.p_custom_seller_limit;
+      s.customCents = a.p_custom_monthly_cents;
+      for (const m of a.p_custom_modules as string[]) db.overrides.push({ storeId: s.id, module: m, enabled: true });
+    }
+    return { body: { store_id: s.id, plan: a.p_plan, cycle: a.p_cycle, price_cents: price, period_start: start.toISOString(), period_end: end.toISOString() } };
   },
   admin_store_modules: (a, db) => {
     const deny = requireAdmin(db); if (deny) return deny;
@@ -643,6 +693,7 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       const name = path.slice('/rest/v1/rpc/'.length);
       db.calls.push({ name, args: body || {} });
       const h = RPC[name];
+      if (name === 'admin_end_trial' && db.faults.endTrialDelayMs) await new Promise(r => setTimeout(r, db.faults.endTrialDelayMs));
       if (!h) return json(route, 404, { code: 'PGRST202', message: `Could not find the function public.${name}` });
       const res = h(body || {}, db);
       return json(route, res.status ?? 200, res.body);
