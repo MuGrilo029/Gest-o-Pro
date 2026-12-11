@@ -13,7 +13,7 @@ import {
   removeStoreMember, setStoreMemberPassword, updateStoreMember,
 } from '../lib/teamApi';
 import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, planForLimits, planSellersLabel, storeSellerLimit } from '../lib/plans';
-import { supabase } from '../lib/supabase';
+import { fetchStoreCustomValues } from '../lib/storeCustomPlan';
 import { displayEmail, memberLabel } from '../lib/privacy';
 
 const ROLE_HELP: Record<StoreRole, string> = {
@@ -86,19 +86,19 @@ export const TeamPanel: React.FC<{
   const planCode = store ? store.plan : subscription?.plan ?? null;
   const isCustomPlan = planCode === CUSTOM_PLAN_CODE;
   const limitPlan = isCustomPlan ? null : planForLimits(planCode);
-  // Personalizado: o limite está na própria loja (stores.custom_seller_limit). Membros leem a linha (stores_read).
+  // Personalizado: o limite vem da mesma leitura da aba Plano (stores.custom_seller_limit), para os dois números baterem.
   const [customSellerLimit, setCustomSellerLimit] = useState<number | null>(null);
   useEffect(() => {
     if (!isCustomPlan || !storeId) { setCustomSellerLimit(null); return; }
     let cancelled = false;
-    supabase.from('stores').select('custom_seller_limit').eq('id', storeId).maybeSingle().then(({ data, error }) => {
-      if (!cancelled) setCustomSellerLimit(error ? null : ((data as any)?.custom_seller_limit ?? null));
-    });
+    fetchStoreCustomValues(storeId)
+      .then(v => { if (!cancelled) setCustomSellerLimit(v.sellerLimit); })
+      .catch(() => { if (!cancelled) setCustomSellerLimit(null); });
     return () => { cancelled = true; };
   }, [isCustomPlan, storeId]);
   const sellerLimit = storeSellerLimit(planCode, customSellerLimit);
   const planLabel = isCustomPlan ? CUSTOM_PLAN_NAME : (limitPlan?.name ?? '');
-  const planRule = isCustomPlan ? 'limite definido para esta loja' : (limitPlan ? planSellersLabel(limitPlan).toLowerCase() : '');
+  const planRule = isCustomPlan ? 'limite definido na aba Plano' : (limitPlan ? planSellersLabel(limitPlan).toLowerCase() : '');
   // No painel admin os módulos da outra loja não estão carregados: todas as telas ficam disponíveis.
   const moduleStates = store ? null : ctxModules;
 

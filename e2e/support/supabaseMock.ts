@@ -709,9 +709,18 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
 
       if (table === 'stores' && method === 'GET') {
         const found = db.stores.filter(s => filters.every(([k, v]) => k !== 'id' || s.id === v))
-          .map(s => ({ id: s.id, name: s.name, seller_max_discount_percent: s.maxDiscount ?? 10 }));
+          .map(s => ({ id: s.id, name: s.name, seller_max_discount_percent: s.maxDiscount ?? 10, custom_seller_limit: s.customLimit ?? null }));
         if (wantsObject) return found.length ? json(route, 200, found[0]) : json(route, 406, { code: 'PGRST116', message: 'no rows' });
         return json(route, 200, found);
+      }
+
+      // Assinatura do Personalizado (subscriptions, como o banco): valor mensal salvo da loja, se houver.
+      if (table === 'subscriptions' && method === 'GET') {
+        const subs = db.stores
+          .filter(s => s.plan === 'customizado' && s.customCents !== undefined && filters.every(([k, v]) => k !== 'store_id' || s.id === v))
+          .map(s => ({ store_id: s.id, plan_id: 'customizado', status: 'active', price_cents: s.customCents, current_period_start: s.createdAt }));
+        if (wantsObject) return subs.length ? json(route, 200, subs[0]) : json(route, 406, { code: 'PGRST116', message: 'no rows' });
+        return json(route, 200, subs);
       }
 
       if (table === 'profiles' && method === 'GET') {
