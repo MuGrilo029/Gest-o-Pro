@@ -356,7 +356,7 @@ export const AdminPanel: React.FC = () => {
 
         {selected && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:flex md:justify-end" onClick={closeDetail}>
-            <aside role="dialog" aria-modal="true" aria-label={`Gerenciar ${selected.name}`} onClick={e => e.stopPropagation()} className="dark bg-[#0D111C] border-l border-white/[0.08] text-slate-100 w-full md:w-[640px] h-full overflow-y-auto shadow-2xl">
+            <aside role="dialog" aria-modal="true" aria-label={`Gerenciar ${selected.name}`} onClick={e => e.stopPropagation()} className={`dark bg-[#0D111C] border-l border-white/[0.08] text-slate-100 w-full h-full overflow-y-auto shadow-2xl ${tab === 'equipe' ? 'md:w-[min(1040px,100vw)]' : 'md:w-[640px]'}`}>
               <div className="flex items-start justify-between gap-2 p-5 border-b border-white/[0.06]">
                 <div className="min-w-0">
                   <h2 className="font-semibold text-lg text-[#F8FAFC] break-words">{selected.name}</h2>

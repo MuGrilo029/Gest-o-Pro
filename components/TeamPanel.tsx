@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, Plus, Check, KeyRound } from 'lucide-react';
+import { Trash2, Plus, Check, KeyRound, Pencil } from 'lucide-react';
 import { Card, Button, Input, Select, Badge, confirmDialog } from './UI';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
@@ -38,13 +38,13 @@ const PermissionPicker: React.FC<{
       <legend className="text-xs font-semibold text-wine-700 dark:text-slate-300 uppercase mb-2">
         Telas liberadas para o vendedor
       </legend>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {SELLER_ASSIGNABLE_VIEWS.map(v => {
           const available = isViewAvailable(v.view);
           return (
             <label
               key={v.view}
-              className={`flex items-center gap-2 text-sm rounded-lg px-3 py-2 border border-wine-100 dark:border-slate-700 ${available ? 'cursor-pointer text-wine-900 dark:text-slate-200' : 'opacity-50 cursor-not-allowed text-wine-500'}`}
+              className={`flex items-start gap-2 text-sm rounded-lg px-3 py-2 border border-wine-100 dark:border-slate-700 min-w-0 ${available ? 'cursor-pointer text-wine-900 dark:text-slate-200' : 'opacity-50 cursor-not-allowed text-wine-500'}`}
               title={available ? undefined : 'Módulo desligado nesta loja'}
             >
               <input
@@ -52,9 +52,9 @@ const PermissionPicker: React.FC<{
                 checked={value.includes(v.view)}
                 disabled={!available}
                 onChange={() => toggle(v.view)}
-                className="accent-wine-700"
+                className="accent-wine-700 mt-0.5 shrink-0"
               />
-              {v.label}
+              <span className="min-w-0 break-words leading-snug">{v.label}</span>
             </label>
           );
         })}
@@ -233,8 +233,8 @@ export const TeamPanel: React.FC<{
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-      <Card title={`Pessoas em ${storeName}`} className="xl:col-span-2">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
+      <Card title={`Pessoas em ${storeName}`}>
         {sellerLimit !== null && planLabel && !loading && (
           <p
             role="status"
@@ -272,15 +272,15 @@ export const TeamPanel: React.FC<{
                     </div>
                   </div>
                   {canManage(m) && (
-                    <div className="flex gap-2 shrink-0 flex-wrap justify-end">
-                      <Button variant="outline" onClick={() => { setPasswordFor(null); setEditing({ ...m, permissions: m.permissions.length ? m.permissions : SELLER_DEFAULT_VIEWS }); }}>
-                        Editar
+                    <div className="flex w-full sm:w-auto gap-2 flex-wrap justify-start sm:justify-end sm:shrink-0">
+                      <Button variant="outline" className="px-3 py-1.5 text-sm" onClick={() => { setPasswordFor(null); setEditing({ ...m, permissions: m.permissions.length ? m.permissions : SELLER_DEFAULT_VIEWS }); }} aria-label={`Editar ${who(m)}`}>
+                        <Pencil size={14} /> Editar
                       </Button>
-                      <Button variant="outline" onClick={() => { setEditing(null); setPasswordFor({ userId: m.userId, value: '' }); }} aria-label={`Trocar senha de ${who(m)}`}>
-                        <KeyRound size={16} />
+                      <Button variant="outline" className="px-3 py-1.5 text-sm" onClick={() => { setEditing(null); setPasswordFor({ userId: m.userId, value: '' }); }} aria-label={`Trocar senha de ${who(m)}`}>
+                        <KeyRound size={14} /> Trocar senha
                       </Button>
-                      <Button variant="danger" onClick={() => handleRemove(m)} aria-label={`Remover ${who(m)}`}>
-                        <Trash2 size={16} />
+                      <Button variant="danger" className="px-3 py-1.5 text-sm" onClick={() => handleRemove(m)} aria-label={`Remover ${who(m)}`}>
+                        <Trash2 size={14} /> Remover
                       </Button>
                     </div>
                   )}
