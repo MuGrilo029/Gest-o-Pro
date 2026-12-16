@@ -166,7 +166,7 @@ describe('só o admin decide', () => {
     expect((await audit('signup_approved', r.id))[0].details.member_elsewhere_confirmed).toBe(true);
   });
 
-  it('a fila mostra o e-mail atual do login; conta apagada deixa o pedido e a auditoria', async () => {
+  it('a fila mostra o e-mail atual do login; conta apagada anonimiza o pedido e mantém a auditoria', async () => {
     const { id } = await signup('fila9@teste.local');
     const r = await requestOf(id);
     await t.sql(`UPDATE auth.users SET email = 'fila9-novo@teste.local' WHERE id = $1`, [id]);
@@ -175,7 +175,7 @@ describe('só o admin decide', () => {
     await t.as(admin, `SELECT admin_refuse_signup($1)`, [r.id]);
     await t.sql('DELETE FROM auth.users WHERE id = $1', [id]);
     const kept = (await t.sql<any>('SELECT * FROM signup_requests WHERE id = $1', [r.id]))[0];
-    expect(kept).toMatchObject({ user_id: null, email: 'fila9@teste.local', status: 'refused' });
+    expect(kept).toMatchObject({ user_id: null, email: 'conta-apagada', full_name: null, status: 'refused', store_name: expect.any(String) });
     expect(await audit('signup_refused', r.id)).toHaveLength(1);
   });
 });
@@ -216,6 +216,10 @@ describe('isolamento e limites', () => {
     await t.sql(`DELETE FROM signup_rate_limit WHERE scope = 'ip'`);
     expect(await t.fails(id, `SELECT start_self_trial('Loja limite')`)).toMatch(/muitos cadastros hoje/);
     expect(await requestOf(id)).toBeUndefined();
+    // Valor inválido vale o padrão 50: não derruba o cadastro.
+    await t.sql(`UPDATE private.app_settings SET value = 'abc' WHERE key = 'signup_queue_daily_cap'`);
+    const ok = await signup('fila-cap-invalido@teste.local');
+    expect(await requestOf(ok.id)).toMatchObject({ status: 'pending' });
     await t.sql(`UPDATE private.app_settings SET value = '50' WHERE key = 'signup_queue_daily_cap'`);
   });
 });

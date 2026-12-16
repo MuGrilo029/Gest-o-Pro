@@ -14,8 +14,11 @@
 --   * A aprovação confere no banco o e-mail confirmado e se a conta já é dona de outra loja (não confia na Edge).
 --   * Conta que já é membro (ex.: vendedor) de outra loja só é aprovada com confirmação explícita (p_confirm_member).
 --   * A fila mostra o e-mail ATUAL do login, não só o do pedido.
---   * user_id fica NULL se a conta for apagada; e-mail e nome ficam gravados no pedido e na auditoria.
---   * Limite global de pedidos novos por 24 h (private.app_settings 'signup_queue_daily_cap', padrão 50).
+--   * user_id fica NULL se a conta for apagada e o pedido é anonimizado (e-mail 'conta-apagada', nome NULL);
+--     ficam id, status, datas e nome da loja. O bloqueio por e-mail continua (hash em signup_rate_limit).
+--     A cópia em admin_audit_logs segue a regra de retenção da auditoria (pendência B18, decisão do dono).
+--   * Limite global de pedidos novos por 24 h (private.app_settings 'signup_queue_daily_cap', padrão 50;
+--     valor inválido vale 50, nunca derruba o cadastro).
 --   * Regra herdada da 015: o e-mail que já pediu (aprovado ou recusado) não pede de novo; recusado fica bloqueado
 --     para sempre. Para reabrir, só o admin cria a loja pelo painel (Criar loja).
 --   * A própria pessoa vê só status e nome da loja, nunca o motivo da recusa.
@@ -45,6 +48,22 @@ CREATE INDEX IF NOT EXISTS signup_requests_decided_by ON public.signup_requests 
 CREATE INDEX IF NOT EXISTS signup_requests_created_store ON public.signup_requests (created_store_id);
 
 INSERT INTO private.app_settings (key, value) VALUES ('signup_queue_daily_cap', '50') ON CONFLICT (key) DO NOTHING;
+
+-- Conta apagada: o FK anula user_id e este gatilho tira e-mail e nome do pedido (LGPD).
+CREATE OR REPLACE FUNCTION public._signup_request_anonymize()
+RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $function$
+BEGIN
+  IF OLD.user_id IS NOT NULL AND NEW.user_id IS NULL THEN
+    NEW.email := 'conta-apagada';
+    NEW.full_name := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public._signup_request_anonymize() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS signup_request_anonymize ON public.signup_requests;
+CREATE TRIGGER signup_request_anonymize BEFORE UPDATE OF user_id ON public.signup_requests
+  FOR EACH ROW EXECUTE FUNCTION public._signup_request_anonymize();
 
 ALTER TABLE public.signup_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.signup_requests FROM PUBLIC, anon, authenticated;
@@ -126,7 +145,8 @@ BEGIN
   END IF;
 
   -- Limite global da fila: sem Turnstile, 3 por IP não basta contra inundação.
-  SELECT coalesce(nullif(s.value, '')::int, 50) INTO v_cap FROM private.app_settings s WHERE s.key = 'signup_queue_daily_cap';
+  SELECT CASE WHEN s.value ~ '^\s*[0-9]{1,6}\s*$' THEN trim(s.value)::int END INTO v_cap
+    FROM private.app_settings s WHERE s.key = 'signup_queue_daily_cap';
   SELECT count(*) INTO v_count FROM public.signup_requests r WHERE r.created_at > now() - interval '24 hours';
   IF v_count >= coalesce(v_cap, 50) THEN
     RAISE EXCEPTION 'Recebemos muitos cadastros hoje. Tente amanhã ou fale com a gente no WhatsApp.';
