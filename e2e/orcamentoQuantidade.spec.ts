@@ -58,9 +58,6 @@ test.describe('Orçamento — quantidade no carrinho (390px)', () => {
     await mais.click();
     await expect(carrinho.getByTestId('orc-qtd-valor')).toHaveText('3');
     await expect(carrinho.getByTestId('orc-item-total')).toHaveText('R$ 4500.00');
-    await testInfo.attach('orcamento-390-qtd-3', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await page.screenshot({ path: testInfo.outputPath('orcamento-390-qtd-3.png') });
   });
 });
