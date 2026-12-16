@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Trash2 } from 'lucide-react';
-import { changePlan, clearCustomPlan, setCustomPlan } from '../../lib/adminApi';
+import { changePlan, clearCustomPlan, fetchStoreModules, setCustomPlan } from '../../lib/adminApi';
 import { StoreMember, listStoreMembers, removeStoreMember } from '../../lib/teamApi';
+import { StoreCustomValues, fetchStoreCustomValues } from '../../lib/storeCustomPlan';
 import {
   CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME,
   PLANS, PlanCode, formatPlanPrice, getPlan, planSellersLabel,
 } from '../../lib/plans';
 import {
-  CUSTOM_MODULE_OPTIONS, customPlanTrialNotice, formatReais, serverModuleKeys, withParents,
+  CUSTOM_MODULE_OPTIONS, customPlanTrialNotice, describeCustomChange, formatCentsInput, formatReais, serverModuleKeys, withParents,
 } from '../../lib/customPlan';
 import { CustomPlanDraft, CustomPlanFields, EMPTY_CUSTOM_DRAFT, readCustomDraft } from './CustomPlanFields';
-import { fetchStoreModules } from '../../lib/adminApi';
 import { alertDialog, confirmDialog } from '../UI';
 
 type PlanOrCustom = PlanCode | typeof CUSTOM_PLAN_CODE;
@@ -40,26 +40,33 @@ export const PlanChangePanel: React.FC<{
   const [members, setMembers] = useState<StoreMember[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Formulário do Personalizado. Os valores atuais da loja não são lidos aqui: confira antes de salvar.
-  // Limite começa vazio: o formulário não lê o limite atual da loja, então não pré-seleciona um número (salvar sem escolher derrubaria a loja).
+  // Formulário do Personalizado: começa com os valores salvos da loja (valor, limite e módulos).
   const [draft, setDraft] = useState<CustomPlanDraft>(EMPTY_CUSTOM_DRAFT);
   const customModules = draft.modules;
-  // Módulos que a loja já tem no Personalizado (overrides concedidos). Usados para carregar o formulário e avisar o que sai.
+  // Valores salvos (valor mensal e limite) e módulos extras já salvos. Usados para preencher o formulário e mostrar o que muda.
+  const [saved, setSaved] = useState<StoreCustomValues | null>(null);
   const [previousModules, setPreviousModules] = useState<string[]>([]);
-  const [modulesError, setModulesError] = useState(false);
+  const [savedError, setSavedError] = useState<string | null>(null);
+  const customLoading = isCustomNow && saved === null && savedError === null;
 
   useEffect(() => {
     if (!isCustomNow) return;
     let cancelled = false;
-    fetchStoreModules(storeId)
-      .then(mods => {
+    setSavedError(null);
+    Promise.all([fetchStoreCustomValues(storeId), fetchStoreModules(storeId)])
+      .then(([values, mods]) => {
         if (cancelled) return;
         const granted = mods.filter(m => !m.core && m.override === 'grant').map(m => m.key as string);
+        setSaved(values);
         setPreviousModules(granted);
-        // Só preenche se o admin ainda não mexeu nos módulos.
-        setDraft(prev => (prev.modules.length ? prev : { ...prev, modules: withParents(granted) }));
+        // Preenche só o que o admin ainda não digitou.
+        setDraft(prev => ({
+          value: prev.value || (values.monthlyCents !== null ? formatCentsInput(values.monthlyCents) : ''),
+          limit: prev.limit || (values.sellerLimit !== null ? String(values.sellerLimit) : ''),
+          modules: prev.modules.length ? prev.modules : withParents(granted),
+        }));
       })
-      .catch(() => { if (!cancelled) setModulesError(true); });
+      .catch((e: any) => { if (!cancelled) setSavedError(e?.message || 'Não foi possível ler os valores salvos desta loja.'); });
     return () => { cancelled = true; };
   }, [storeId, isCustomNow]);
 
@@ -83,7 +90,7 @@ export const PlanChangePanel: React.FC<{
   const limitForTarget = standard ? standard.maxSellers : (Number.isInteger(customLimitNum) ? customLimitNum : null);
   const excess = members && limitForTarget !== null ? Math.max(0, sellers.length - limitForTarget) : 0;
   const same = !isCustomTarget && target === currentPlan;
-  const canChange = !!members && !busy && excess === 0 && (isCustomTarget ? customProblem === null : !same);
+  const canChange = !!members && !busy && excess === 0 && (isCustomTarget ? customProblem === null && !customLoading : !same);
 
   const removeSeller = async (m: StoreMember) => {
     if (!(await confirmDialog(`Excluir ${m.name || m.email} da loja "${storeName}"? A pessoa perde o acesso.`, { title: 'Excluir vendedor', confirmLabel: 'Excluir', danger: true }))) return;
@@ -107,7 +114,8 @@ export const PlanChangePanel: React.FC<{
       const removedText = removed.length
         ? ` Saem: ${removed.map(k => CUSTOM_MODULE_OPTIONS.find(o => o.key === k)?.name ?? k).join(', ')}.`
         : '';
-      const text = `Colocar "${storeName}" no plano ${CUSTOM_PLAN_NAME}: ${formatReais(cents)}/mês, até ${customLimitNum} vendedor(es), ${modules.length} módulo(s) extra?${removedText}`;
+      const changeText = saved ? ` ${describeCustomChange(saved, { monthlyCents: cents, sellerLimit: customLimitNum })}` : '';
+      const text = `Salvar o ${CUSTOM_PLAN_NAME} de "${storeName}": ${formatReais(cents)}/mês, até ${customLimitNum} vendedor(es), ${modules.length} módulo(s) extra?${changeText}${removedText}`;
       if (!(await confirmDialog(text, { title: 'Plano Personalizado', confirmLabel: 'Salvar' }))) return;
       setBusy(true);
       try {
@@ -148,7 +156,27 @@ export const PlanChangePanel: React.FC<{
 
   return (
     <div className="space-y-4" data-testid="plan-change">
-      <p>Plano atual: <strong>{currentLabel}</strong>{members && <> · {sellers.length} vendedor(es)</>}</p>
+      <p>
+        Plano atual: <strong>{currentLabel}</strong>
+        {members && <> · {sellers.length} vendedor(es){isCustomNow && saved?.sellerLimit != null && <> de {saved.sellerLimit}</>}</>}
+      </p>
+
+      {isCustomNow && (
+        <div className="p-3 rounded-lg bg-wine-50 dark:bg-slate-800 space-y-1 text-sm" data-testid="custom-saved-values">
+          <p className="font-semibold text-wine-950 dark:text-white">Salvo hoje</p>
+          {savedError ? (
+            <p role="alert" className="text-red-700 dark:text-red-300">{savedError} Confira antes de salvar.</p>
+          ) : saved === null ? (
+            <p className="flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Lendo os valores salvos…</p>
+          ) : (
+            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+              <li>Valor mensal: <strong>{saved.monthlyCents !== null ? `${formatReais(saved.monthlyCents)}/mês` : 'não encontrado'}</strong></li>
+              <li>Limite de vendedores: <strong>{saved.sellerLimit ?? 'não encontrado'}</strong></li>
+              <li>Vendedores hoje: <strong>{sellers.length}</strong></li>
+            </ul>
+          )}
+        </div>
+      )}
 
       <fieldset className="space-y-2">
         <legend className="font-semibold text-wine-950 dark:text-white mb-1">Novo plano</legend>
@@ -175,11 +203,8 @@ export const PlanChangePanel: React.FC<{
 
       {isCustomTarget && (
         <CustomPlanFields draft={draft} onChange={setDraft} valueTouched={valueTouched} onValueTouched={() => setValueTouched(true)}>
-          {isCustomNow && (
-            <p role="note" className="text-xs text-amber-800 dark:text-amber-200">
-              Valor e limite atuais não aparecem nesta tela: confira e preencha antes de salvar.
-              {modulesError && ' Não foi possível ler os módulos atuais: marque-os de novo.'}
-            </p>
+          {isCustomNow && savedError && (
+            <p role="note" className="text-xs text-amber-800 dark:text-amber-200">Não foi possível ler os módulos atuais: marque-os de novo.</p>
           )}
         </CustomPlanFields>
       )}
@@ -193,7 +218,9 @@ export const PlanChangePanel: React.FC<{
             {standard
               ? <>O plano {standard.name} aceita {standard.maxSellers} vendedor(es) e a loja tem {sellers.length}.</>
               : <>O limite do {CUSTOM_PLAN_NAME} é {limitForTarget} vendedor(es) e a loja tem {sellers.length}.</>}
-            {' '}Exclua {excess} vendedor(es) antes de trocar.
+            {' '}{isCustomTarget
+              ? <>Remova {excess} vendedor(es) antes de salvar. Nada é apagado automaticamente.</>
+              : <>Exclua {excess} vendedor(es) antes de trocar.</>}
           </p>
           <ul className="divide-y divide-amber-200 dark:divide-amber-800">
             {sellers.map(m => (

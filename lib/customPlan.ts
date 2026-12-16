@@ -130,3 +130,14 @@ export const optionalModuleKeys = (keys: string[]): string[] => {
   const core = new Set(CUSTOM_MODULE_OPTIONS.filter(o => o.core).map(o => o.key as string));
   return keys.filter(k => !core.has(k));
 };
+
+/** Texto do que muda ao salvar o Personalizado: o valor e o limite atuais contra os novos. */
+export const describeCustomChange = (
+  from: { monthlyCents: number | null; sellerLimit: number | null },
+  to: { monthlyCents: number; sellerLimit: number },
+): string => {
+  const fromText = from.monthlyCents === null || from.sellerLimit === null
+    ? 'sem valores salvos'
+    : `${formatReais(from.monthlyCents)}/mês, até ${from.sellerLimit} vendedor(es)`;
+  return `Hoje: ${fromText}. Novo: ${formatReais(to.monthlyCents)}/mês, até ${to.sellerLimit} vendedor(es).`;
+};

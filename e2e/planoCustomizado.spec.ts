@@ -66,6 +66,50 @@ test.describe('plano Personalizado (admin)', () => {
     }
   });
 
+  test('loja pagante mostra o valor e o limite salvos, altera e a aba Equipe mostra o mesmo limite', async ({ page, db }) => {
+    // 1) Vira Personalizado (150,00, limite 3) e salva.
+    let drawer = await openPlanTab(page);
+    await drawer.getByLabel(/^Personalizado/).check();
+    let form = drawer.getByTestId('custom-plan-form');
+    await form.getByLabel(/valor mensal/i).fill('150,00');
+    await form.getByLabel(/limite de vendedores/i).selectOption('3');
+    await drawer.getByRole('button', { name: /salvar personalizado/i }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /^salvar$/i }).click();
+    await expect(page.getByText(/plano de "loja e2e móveis": personalizado, r\$ 150,00\/mês/i)).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button').first().click();
+
+    // 2) Reabre a loja: os valores salvos aparecem na própria tela, sem campo vazio.
+    // Sai da aba Plano e volta: o painel remonta e lê os valores salvos do servidor de novo.
+    await drawer.getByRole('tab', { name: 'Equipe' }).click();
+    await drawer.getByRole('tab', { name: 'Plano' }).click();
+    const saved = drawer.getByTestId('custom-saved-values');
+    await expect(saved).toContainText('R$ 150,00/mês');
+    await expect(saved).toContainText('Limite de vendedores: 3');
+    form = drawer.getByTestId('custom-plan-form');
+    await expect(form.getByLabel(/valor mensal/i)).toHaveValue('150,00');
+    await expect(form.getByLabel(/limite de vendedores/i)).toHaveValue('3');
+    await drawer.screenshot({ path: test.info().outputPath('plano-pagante-valores-salvos.png') });
+
+    // 3) Altera para 200,00 e limite 4: a confirmação mostra o atual contra o novo.
+    await form.getByLabel(/valor mensal/i).fill('200,00');
+    await form.getByLabel(/limite de vendedores/i).selectOption('4');
+    await drawer.getByRole('button', { name: /salvar personalizado/i }).click();
+    await expect(page.getByRole('alertdialog')).toContainText('Hoje: R$ 150,00/mês, até 3 vendedor(es). Novo: R$ 200,00/mês, até 4 vendedor(es).');
+    await page.getByRole('alertdialog').getByRole('button', { name: /^salvar$/i }).click();
+    await expect(page.getByText(/plano de "loja e2e móveis": personalizado, r\$ 200,00\/mês/i)).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button').first().click();
+    if (db) {
+      const s = db.stores.find(x => x.name === 'Loja E2E Móveis')!;
+      expect(s.customLimit).toBe(4);
+      expect(s.customCents).toBe(20000);
+    }
+
+    // 4) Aba Equipe: mesmo limite da aba Plano.
+    await drawer.getByRole('tab', { name: 'Equipe' }).click();
+    await expect(drawer.getByText(/vendedores: 3 de 4/i)).toBeVisible();
+    await drawer.screenshot({ path: test.info().outputPath('equipe-limite-coerente.png') });
+  });
+
   test('limite menor que os vendedores da loja mostra os excedentes e bloqueia o botão', async ({ page, db }) => {
     const drawer = await openPlanTab(page);
     await drawer.getByLabel(/^Personalizado/).check();
@@ -74,7 +118,7 @@ test.describe('plano Personalizado (admin)', () => {
     await form.getByLabel(/limite de vendedores/i).selectOption('1');
 
     const warning = drawer.getByTestId('downgrade-warning');
-    await expect(warning).toContainText('Exclua 2 vendedor(es)');
+    await expect(warning).toContainText('Remova 2 vendedor(es) antes de salvar. Nada é apagado automaticamente.');
     await expect(drawer.getByRole('button', { name: /salvar personalizado/i })).toBeDisabled();
 
     if (db) expect(db.stores.find(x => x.name === 'Loja E2E Móveis')!.plan).toBe('crescimento');
@@ -111,5 +155,42 @@ test.describe('plano Personalizado (admin)', () => {
     expect(s.plan).toBe('crescimento');
     expect(s.customLimit).toBeUndefined();
     expect(db!.overrides.filter(o => o.storeId === s.id)).toHaveLength(0);
+  });
+
+  test.describe('celular 390px', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('loja pagante mostra valor, limite e Equipe no celular sem campo vazio', async ({ page, db }) => {
+      await login(page, 'admin');
+      // No celular a lista vira cards: o próprio card abre a loja. O menu lateral começa aberto e cobre a lista.
+      // O botão "Alternar Menu" fica sob a barra lateral aberta no celular: disparo o clique no elemento.
+      await page.getByRole('button', { name: 'Alternar Menu' }).evaluate((el: HTMLElement) => el.click());
+      await page.getByRole('list').getByRole('button', { name: /Loja E2E Móveis/ }).click();
+      const drawer = page.getByRole('dialog', { name: /gerenciar loja e2e móveis/i });
+      await drawer.getByRole('tab', { name: 'Plano' }).click();
+      await drawer.getByLabel(/^Personalizado/).check();
+      const form = drawer.getByTestId('custom-plan-form');
+      await form.getByLabel(/valor mensal/i).fill('150,00');
+      await form.getByLabel(/limite de vendedores/i).selectOption('3');
+      await drawer.getByRole('button', { name: /salvar personalizado/i }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: /^salvar$/i }).click();
+      await expect(page.getByText(/plano de "loja e2e móveis": personalizado, r\$ 150,00\/mês/i)).toBeVisible();
+      await page.getByRole('alertdialog').getByRole('button').first().click();
+
+      await drawer.getByRole('tab', { name: 'Equipe' }).click();
+      await drawer.getByRole('tab', { name: 'Plano' }).click();
+      const saved = drawer.getByTestId('custom-saved-values');
+      await expect(saved).toContainText('R$ 150,00/mês');
+      await expect(saved).toContainText('Limite de vendedores: 3');
+      await drawer.screenshot({ path: test.info().outputPath('plano-celular-390.png') });
+
+      // Sem rolagem horizontal: a largura do conteúdo não passa da tela.
+      const overflow = await drawer.evaluate(el => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+
+      await drawer.getByRole('tab', { name: 'Equipe' }).click();
+      await expect(drawer.getByText(/vendedores: 3 de 3/i)).toBeVisible();
+      await drawer.screenshot({ path: test.info().outputPath('equipe-celular-390.png') });
+    });
   });
 });
