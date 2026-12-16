@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
 import { Product, Customer, Quote, QuoteItem, FurnitureSpecs, Sale, QuoteStatus, PendingSale } from '../types';
+import { nextCartQuantity } from '../lib/cartQuantity';
 import { formatBrazilDateTime, formatCurrency, formatDisplayDate, getUUID } from '../lib/utils';
 import { docProblem, findDocOwner } from '../lib/documents';
 import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, confirmDialog, alertDialog } from '../components/UI';
@@ -15,6 +16,8 @@ import { useStore } from '../contexts/StoreContext';
 
 interface CartItem extends Product {
     quantity: number;
+    // Estoque do produto no momento em que entrou no carrinho (product.quantity é sobrescrito pela quantidade do carrinho)
+    stock?: number;
     variantId?: string;
     variantName?: string;
     // Service Fields
@@ -304,7 +307,7 @@ export const Quotes: React.FC = () => {
             if (exists) {
                 return prev.map(item => item.id === product.id && item.variantId === variantId && item.category !== 'Serviços' ? { ...item, quantity: item.quantity + 1 } : item);
             }
-            return [...prev, { ...product, price: variant?.price ?? product.price, quantity: 1, variantId, variantName: variant?.name, cartId: `${product.id} - ${getUUID()}` }];
+            return [...prev, { ...product, price: variant?.price ?? product.price, quantity: 1, stock: product.quantity, variantId, variantName: variant?.name, cartId: `${product.id} - ${getUUID()}` }];
         });
     };
 
@@ -353,14 +356,9 @@ export const Quotes: React.FC = () => {
     const removeFromCart = (cartId: string) => setCart(prev => prev.filter(item => item.cartId !== cartId));
 
     const updateQuantity = (cartId: string, delta: number) => {
-        setCart(prev => prev.map(item => {
-            if (item.cartId === cartId) {
-                const newQty = Math.max(1, item.quantity + delta);
-                const available = item.variantId ? item.variants?.find(v => v.id === item.variantId)?.quantity : item.quantity;
-                return { ...item, quantity: Math.min(available && available > 0 ? available : newQty, newQty) };
-            }
-            return item;
-        }));
+        setCart(prev => prev.map(item => item.cartId === cartId
+            ? { ...item, quantity: nextCartQuantity(item, delta) }
+            : item));
     };
 
     const updatePrice = (cartId: string, newPrice: number) => {
@@ -648,7 +646,7 @@ export const Quotes: React.FC = () => {
             </div>
 
             {/* Right: Cart Sidebar */}
-            <div className="w-full lg:w-[400px] flex flex-col bg-white dark:bg-slate-800 border-l dark:border-slate-700 shadow-xl lg:h-full rounded-tl-xl lg:rounded-none z-20">
+            <div data-testid="orc-carrinho" className="w-full lg:w-[400px] flex flex-col bg-white dark:bg-slate-800 border-l dark:border-slate-700 shadow-xl lg:h-full rounded-tl-xl lg:rounded-none z-20">
                 <div className="p-4 bg-wine-900 text-white flex justify-between items-center font-bold">
                     <div className="flex items-center gap-2">
                         <ShoppingCart size={20} /> Orçamento
@@ -685,13 +683,13 @@ export const Quotes: React.FC = () => {
                                     </button>
                                 </div>
                                 <div className="flex items-center justify-between pt-2 border-t dark:border-slate-700">
-                                    <div className="font-bold text-wine-700 dark:text-wine-300 text-sm">
+                                    <div data-testid="orc-item-total" className="font-bold text-wine-700 dark:text-wine-300 text-sm">
                                         R$ {(item.price * item.quantity).toFixed(2)}
                                     </div>
                                     <div className="flex items-center gap-2 bg-white dark:bg-slate-700 rounded border dark:border-slate-600">
                                         <button onClick={() => updateQuantity(item.cartId, -1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-l"><Minus size={14} /></button>
-                                        <span className="w-8 text-center text-sm font-medium">{item.quantity}</span>
-                                        <button onClick={() => updateQuantity(item.cartId, 1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-r"><Plus size={14} /></button>
+                                        <span data-testid="orc-qtd-valor" className="w-8 text-center text-sm font-medium">{item.quantity}</span>
+                                        <button data-testid="orc-qtd-mais" onClick={() => updateQuantity(item.cartId, 1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-r"><Plus size={14} /></button>
                                     </div>
                                 </div>
                             </div>
