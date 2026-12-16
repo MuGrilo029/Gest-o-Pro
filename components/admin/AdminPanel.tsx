@@ -14,6 +14,7 @@ import { DeleteStorePanel } from './DeleteStorePanel';
 import { EndTrialPanel } from './EndTrialPanel';
 import { canEndTrial, cycleLabel, endTrialPlanName, endTrialPriceText } from '../../lib/endTrial';
 import { TeamPanel } from '../TeamPanel';
+import { SignupQueuePanel } from './SignupQueuePanel';
 
 /**
  * Painel admin da plataforma: uma tela de assinaturas (decisões 33–38 e 41).
@@ -223,6 +224,8 @@ export const AdminPanel: React.FC = () => {
             <button onClick={load} className={`${btnOutline} flex items-center gap-2`}><RefreshCcw size={14} aria-hidden="true" /> Atualizar</button>
           </div>
         </header>
+
+        <SignupQueuePanel onApproved={load} />
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
           <input aria-label="Buscar loja ou e-mail do dono" placeholder="Buscar loja ou e-mail do dono" value={search} onChange={e => setSearch(e.target.value)} className={field} />

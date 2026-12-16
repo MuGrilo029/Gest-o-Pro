@@ -43,6 +43,12 @@ export interface MockStore {
   customCents?: number;
 }
 
+/** Fila de cadastros públicos (090). */
+export interface MockSignupRequest {
+  id: string; userId: string; email: string; fullName: string | null; storeName: string;
+  status: 'pending' | 'approved' | 'refused'; createdAt: string; plan?: string; storeId?: string; reason?: string | null;
+}
+
 export interface MockMember { storeId: string; userId: string; email: string; name: string; role: 'OWNER' | 'MANAGER' | 'SELLER' | 'ENTREGADOR'; permissions: string[] }
 
 const PLAN_LIMITS: Record<string, number> = { inicio: 1, crescimento: 3, avancado: 6, trial: 6 };
@@ -96,6 +102,7 @@ export class MockDb {
   currentUserId: string | null = null;
   activeStore: Record<string, string> = {};
   calls: { name: string; args: Row }[] = [];
+  signupRequests: MockSignupRequest[] = [];
 
   table(name: string) {
     if (!this.tables[name]) this.tables[name] = [];
@@ -496,6 +503,53 @@ const RPC: Record<string, RpcHandler> = {
   },
   edit_sale_items: () => ({ body: null }),
   start_self_trial: () => ({ body: null }),
+  // 090: fila de cadastros públicos (mesmas regras do banco, simplificadas).
+  my_signup_request: (_a, db) => {
+    const r = db.signupRequests.find(x => x.userId === db.currentUserId);
+    return { body: r ? [{ status: r.status, store_name: r.storeName, created_at: r.createdAt }] : [] };
+  },
+  admin_list_signup_requests: (_a, db) => {
+    if (!db.user()?.isPlatformAdmin) return { status: 400, body: { message: 'Apenas o administrador da plataforma pode fazer isso.' } };
+    return {
+      body: db.signupRequests.filter(r => r.status === 'pending').map(r => ({
+        id: r.id, full_name: r.fullName, email: db.users.find(u => u.id === r.userId)?.email ?? r.email, store_name: r.storeName,
+        created_at: r.createdAt, member_elsewhere: db.members.some(m => m.userId === r.userId),
+      })),
+    };
+  },
+  admin_approve_signup: (a, db) => {
+    const err = (message: string) => ({ status: 400, body: { message } });
+    if (!db.user()?.isPlatformAdmin) return err('Apenas o administrador da plataforma pode fazer isso.');
+    const r = db.signupRequests.find(x => x.id === a.p_request);
+    if (!r) return err('PEDIDO_INEXISTENTE: cadastro não encontrado.');
+    if (r.status !== 'pending') return err('PEDIDO_JA_DECIDIDO: este cadastro já foi decidido.');
+    if (!PLAN_LIMITS[a.p_plan] && a.p_plan !== 'customizado') return err(`Plano inválido: ${a.p_plan}.`);
+    if (a.p_plan === 'customizado' && a.p_mode !== 'paid') return err('O plano Personalizado é só para loja paga (contrato manual).');
+    if (!a.p_confirm_member && db.members.some(m => m.userId === r.userId)) return err('MEMBRO_DE_OUTRA_LOJA: esta conta já participa de outra loja. Confirme para aprovar mesmo assim.');
+    const u = db.users.find(x => x.id === r.userId)!;
+    const trial = a.p_mode === 'trial';
+    const now = Date.now();
+    const st: MockStore = {
+      id: uuid(), name: r.storeName, status: trial ? 'trial' : 'active', plan: a.p_plan, ownerEmail: u.email,
+      endsAt: new Date(now + (trial ? 3600000 : (a.p_days || 30) * 86400000)).toISOString(), createdAt: new Date(now).toISOString(),
+    };
+    db.stores.push(st);
+    db.members.push({ storeId: st.id, userId: u.id, email: u.email, name: u.name, role: 'OWNER', permissions: [] });
+    db.activeStore[u.id] = st.id;
+    Object.assign(r, { status: 'approved', plan: a.p_plan, storeId: st.id });
+    db.table('admin_audit_logs').push({ id: uuid(), admin_id: db.currentUserId, store_id: st.id, action: 'signup_approved', details: { request_id: r.id, plan: a.p_plan, mode: a.p_mode, days: a.p_days } });
+    return { body: { store_id: st.id } };
+  },
+  admin_refuse_signup: (a, db) => {
+    const err = (message: string) => ({ status: 400, body: { message } });
+    if (!db.user()?.isPlatformAdmin) return err('Apenas o administrador da plataforma pode fazer isso.');
+    const r = db.signupRequests.find(x => x.id === a.p_request);
+    if (!r) return err('PEDIDO_INEXISTENTE: cadastro não encontrado.');
+    if (r.status !== 'pending') return err('PEDIDO_JA_DECIDIDO: este cadastro já foi decidido.');
+    Object.assign(r, { status: 'refused', reason: a.p_reason ?? null });
+    db.table('admin_audit_logs').push({ id: uuid(), admin_id: db.currentUserId, store_id: null, action: 'signup_refused', details: { request_id: r.id } });
+    return { body: null };
+  },
 };
 
 /** manage-users: create_store, delete_store_preview e delete_store (contrato do Backend, 956ad91). */
