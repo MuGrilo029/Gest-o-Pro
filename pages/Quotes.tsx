@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
 import { Product, Customer, Quote, QuoteItem, FurnitureSpecs, Sale, QuoteStatus, PendingSale } from '../types';
-import { nextCartQuantity } from '../lib/cartQuantity';
+import { nextCartQuantity, isAtStockLimit, cartStockLimit } from '../lib/cartQuantity';
 import { formatBrazilDateTime, formatCurrency, formatDisplayDate, getUUID } from '../lib/utils';
 import { docProblem, findDocOwner } from '../lib/documents';
 import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, confirmDialog, alertDialog } from '../components/UI';
@@ -305,7 +305,7 @@ export const Quotes: React.FC = () => {
 
             const exists = prev.find(item => item.id === product.id && item.variantId === variantId && item.category !== 'Serviços');
             if (exists) {
-                return prev.map(item => item.id === product.id && item.variantId === variantId && item.category !== 'Serviços' ? { ...item, quantity: item.quantity + 1 } : item);
+                return prev.map(item => item.id === product.id && item.variantId === variantId && item.category !== 'Serviços' ? { ...item, quantity: nextCartQuantity(item, 1) } : item);
             }
             return [...prev, { ...product, price: variant?.price ?? product.price, quantity: 1, stock: product.quantity, variantId, variantName: variant?.name, cartId: `${product.id} - ${getUUID()}` }];
         });
@@ -689,9 +689,14 @@ export const Quotes: React.FC = () => {
                                     <div className="flex items-center gap-2 bg-white dark:bg-slate-700 rounded border dark:border-slate-600">
                                         <button onClick={() => updateQuantity(item.cartId, -1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-l"><Minus size={14} /></button>
                                         <span data-testid="orc-qtd-valor" className="w-8 text-center text-sm font-medium">{item.quantity}</span>
-                                        <button data-testid="orc-qtd-mais" onClick={() => updateQuantity(item.cartId, 1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-r"><Plus size={14} /></button>
+                                        <button data-testid="orc-qtd-mais" aria-label={`Aumentar quantidade de ${item.name}`} onClick={() => updateQuantity(item.cartId, 1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-r"><Plus size={14} /></button>
                                     </div>
                                 </div>
+                                {isAtStockLimit(item) && (
+                                    <p data-testid="orc-aviso-estoque" role="status" className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                                        Limite do estoque: só há {cartStockLimit(item)} unidade(s) disponível(is).
+                                    </p>
+                                )}
                             </div>
                         ))
                     )}

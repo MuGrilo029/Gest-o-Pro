@@ -1,13 +1,22 @@
 import { test, expect, login } from './support/fixtures';
+import type { Page } from '@playwright/test';
 
-// Carrinho do orçamento: o botão + precisa aumentar a quantidade e o total acompanhar (preço x quantidade).
-// Produto de teste: "Sofá E2E 3 lugares", preço 1500, estoque 5.
+// Carrinho do orçamento. Regra do dono: a quantidade vai até o estoque disponível; produto sem
+// estoque cadastrado (0) segue como encomenda e não tem limite fixo. Total = preço x quantidade.
 
-const SOFA = 'Sofá E2E 3 lugares';
+const SOFA = 'Sofá E2E 3 lugares'; // preço 1500, estoque 5 (seed)
+const MESA = 'Mesa E2E'; // preço 800, estoque 2 (seed)
+const CADEIRAS = 'Conjunto Cadeira E2E'; // preço 560, estoque 12
+const SOB_ENCOMENDA = 'Poltrona sob encomenda E2E'; // preço 300, sem estoque cadastrado
 
-async function abrirNovoOrcamento(page: import('@playwright/test').Page, db: any) {
+async function abrirNovoOrcamento(page: Page, db: any) {
   // Orçamentos é do plano Avançado.
   db.stores[0].plan = 'avancado';
+  const base = db.table('products')[0];
+  db.table('products').push(
+    { ...base, id: '11111111-1111-4111-8111-111111111112', name: CADEIRAS, sku: 'E2E-CAD', price: 560, cost: 200, quantity: 12, category: 'Cadeiras' },
+    { ...base, id: '11111111-1111-4111-8111-111111111113', name: SOB_ENCOMENDA, sku: 'E2E-POL', price: 300, cost: 100, quantity: 0, category: 'Poltronas' },
+  );
   await login(page, 'owner');
   // Em 390px a barra lateral abre sobre a tela: o botão Orçamentos fica disponível do mesmo jeito.
   await page.getByRole('button', { name: /^orçamentos$/i }).first().click();
@@ -15,49 +24,73 @@ async function abrirNovoOrcamento(page: import('@playwright/test').Page, db: any
   await expect(page.getByText(SOFA).first()).toBeVisible();
 }
 
-test.describe('Orçamento — quantidade no carrinho (desktop)', () => {
-  test('+ sobe de 1 até 3, total acompanha, e adicionar de novo pela lista soma', async ({ page, db }, testInfo) => {
-    await abrirNovoOrcamento(page, db);
+const linha = (page: Page, nome: string) =>
+  page.getByTestId('orc-carrinho').locator('div.p-3, div[class*="rounded"]').filter({ has: page.getByTestId('orc-qtd-valor') }).filter({ hasText: nome }).last();
 
-    // Adiciona o produto pela lista
-    await page.getByText(SOFA, { exact: false }).first().click();
-    const carrinho = page.getByTestId('orc-carrinho');
-    await expect(carrinho.getByText(SOFA)).toBeVisible();
+async function adicionar(page: Page, nome: string) {
+  await page.getByText(nome, { exact: true }).first().click();
+  await expect(linha(page, nome).getByTestId('orc-qtd-valor')).toBeVisible();
+}
 
-    // Clica + até 3 (o 3º botão de + do carrinho é o da linha do sofá)
-    const mais = carrinho.getByTestId('orc-qtd-mais');
-    await mais.click();
-    await mais.click();
-    await expect(carrinho.getByTestId('orc-qtd-valor')).toHaveText('3');
-    await expect(carrinho.getByTestId('orc-item-total')).toHaveText('R$ 4500.00');
-    await carrinho.screenshot({ path: testInfo.outputPath('orcamento-desktop-qtd-3.png') });
+async function clicarMais(page: Page, nome: string, vezes: number) {
+  const mais = page.getByRole('button', { name: `Aumentar quantidade de ${nome}` });
+  for (let i = 0; i < vezes; i++) await mais.click();
+}
 
-    // Adiciona o mesmo produto de novo pela lista: soma (3 + 1 = 4)
-    await page.getByText(SOFA, { exact: false }).first().click();
-    await expect(carrinho.getByTestId('orc-qtd-valor')).toHaveText('4');
-    await expect(carrinho.getByTestId('orc-item-total')).toHaveText('R$ 6000.00');
-    await testInfo.attach('orcamento-desktop-soma', {
-      body: await carrinho.screenshot(),
-      contentType: 'image/png',
+for (const [nome, opts] of [
+  ['desktop', {}],
+  ['390px', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
+] as const) {
+  test.describe(`Orçamento — quantidade no carrinho (${nome})`, () => {
+    test.use(opts as any);
+
+    test('conjunto de 12 cadeiras chega a 12 (R$ 560 x 12) e para no estoque com aviso', async ({ page, db }, testInfo) => {
+      await abrirNovoOrcamento(page, db);
+      await adicionar(page, CADEIRAS);
+      const item = linha(page, CADEIRAS);
+      await clicarMais(page, CADEIRAS, 11);
+      await expect(item.getByTestId('orc-qtd-valor')).toHaveText('12');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 6720.00');
+      await expect(item.getByTestId('orc-aviso-estoque')).toContainText('12');
+      await page.getByTestId('orc-carrinho').screenshot({ path: testInfo.outputPath(`orcamento-12-${nome}.png`) });
+
+      // Mais um clique não passa do estoque
+      await clicarMais(page, CADEIRAS, 1);
+      await expect(item.getByTestId('orc-qtd-valor')).toHaveText('12');
+    });
+
+    test('produto sem controle de estoque passa de 3 sem limite', async ({ page, db }) => {
+      await abrirNovoOrcamento(page, db);
+      await adicionar(page, SOB_ENCOMENDA);
+      const item = linha(page, SOB_ENCOMENDA);
+      await clicarMais(page, SOB_ENCOMENDA, 7);
+      await expect(item.getByTestId('orc-qtd-valor')).toHaveText('8');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 2400.00');
+      await expect(item.getByTestId('orc-aviso-estoque')).toHaveCount(0);
+    });
+
+    test('estoque menor que o pedido trava no estoque e avisa (+ e adicionar pela lista)', async ({ page, db }) => {
+      await abrirNovoOrcamento(page, db);
+      await adicionar(page, MESA);
+      const item = linha(page, MESA);
+      await clicarMais(page, MESA, 3); // pede 4, estoque 2
+      await expect(item.getByTestId('orc-qtd-valor')).toHaveText('2');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 1600.00');
+      await expect(item.getByTestId('orc-aviso-estoque')).toContainText('2');
+      // Adicionar de novo pela lista também respeita o estoque
+      await page.getByText(MESA, { exact: true }).first().click();
+      await expect(item.getByTestId('orc-qtd-valor')).toHaveText('2');
+    });
+
+    test('adicionar o mesmo produto de novo pela lista soma', async ({ page, db }) => {
+      await abrirNovoOrcamento(page, db);
+      await adicionar(page, SOFA);
+      const item = linha(page, SOFA);
+      await clicarMais(page, SOFA, 2);
+      await expect(item.getByTestId('orc-qtd-valor')).toHaveText('3');
+      await page.getByText(SOFA, { exact: true }).first().click();
+      await expect(item.getByTestId('orc-qtd-valor')).toHaveText('4');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 6000.00');
     });
   });
-});
-
-test.describe('Orçamento — quantidade no carrinho (390px)', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-  test('+ sobe de 1 até 3 e o total acompanha no celular', async ({ page, db }, testInfo) => {
-    await abrirNovoOrcamento(page, db);
-
-    await page.getByText(SOFA, { exact: false }).first().click();
-    const carrinho = page.getByTestId('orc-carrinho');
-    await expect(carrinho.getByText(SOFA)).toBeVisible();
-
-    const mais = carrinho.getByTestId('orc-qtd-mais');
-    await mais.click();
-    await mais.click();
-    await expect(carrinho.getByTestId('orc-qtd-valor')).toHaveText('3');
-    await expect(carrinho.getByTestId('orc-item-total')).toHaveText('R$ 4500.00');
-    await page.screenshot({ path: testInfo.outputPath('orcamento-390-qtd-3.png') });
-  });
-});
+}

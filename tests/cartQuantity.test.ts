@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nextCartQuantity } from '../lib/cartQuantity';
+import { nextCartQuantity, isAtStockLimit, cartStockLimit } from '../lib/cartQuantity';
 
 describe('nextCartQuantity (carrinho do orçamento)', () => {
   it('aumenta de 1 até 3 em produto simples com estoque 5', () => {
@@ -34,5 +34,30 @@ describe('nextCartQuantity (carrinho do orçamento)', () => {
     };
     expect(nextCartQuantity(item, 1)).toBe(2);
     expect(nextCartQuantity({ ...item, quantity: 2 }, 1)).toBe(2);
+  });
+});
+
+describe('regra do dono: até o estoque, sem teto fixo', () => {
+  it('conjunto de 12 cadeiras chega a 12 e para', () => {
+    let item = { quantity: 1, stock: 12 };
+    for (let i = 0; i < 20; i++) item = { ...item, quantity: nextCartQuantity(item, 1) };
+    expect(item.quantity).toBe(12);
+    expect(isAtStockLimit(item)).toBe(true);
+    expect(cartStockLimit(item)).toBe(12);
+  });
+
+  it('produto sem controle de estoque passa de 3 sem limite', () => {
+    let item = { quantity: 1, stock: 0 };
+    for (let i = 0; i < 49; i++) item = { ...item, quantity: nextCartQuantity(item, 1) };
+    expect(item.quantity).toBe(50);
+    expect(isAtStockLimit(item)).toBe(false);
+    expect(cartStockLimit(item)).toBeNull();
+  });
+
+  it('estoque menor que o pedido trava no estoque e marca o aviso', () => {
+    const item = { quantity: 2, stock: 2 };
+    expect(nextCartQuantity(item, 1)).toBe(2);
+    expect(isAtStockLimit(item)).toBe(true);
+    expect(isAtStockLimit({ quantity: 1, stock: 2 })).toBe(false);
   });
 });
