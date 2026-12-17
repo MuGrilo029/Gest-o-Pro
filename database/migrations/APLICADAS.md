@@ -105,3 +105,11 @@ Método: o banco local (PGlite) foi montado com `MASTER_SCHEMA.sql.example` + as
 - **065 a 069 e 073 a 083**: aplicadas no `yfyckreoprwfwhjadfkl` pelo Tonny, sem erro.
 - **Correção de acentos**: o SQL dessas migrações foi enviado com acentos corrompidos (ex.: "nÃ£o") em 17 funções. O Tonny recriou as 17 com o texto correto, em transação; conferência: 0 funções com acento quebrado e nenhuma tabela com dado afetado.
 - **084_criacao_loja_personalizado**: aplicada no `yfyckreoprwfwhjadfkl` pelo Tonny, sem erro (067 e 074 confirmadas lá antes). `admin_create_client` e `admin_create_store_with_owner` aceitam `customizado`; anon sem EXECUTE.
+
+## Aplicação da 090 (16/12/2026, SeniorDev, com aprovação do dono via Tonny Stark)
+
+- **Projeto:** `gestao-pro-teste` (ref yfyckreoprwfwhjadfkl).
+- **Snapshot antes:** schema `snapshot_20261216_090` (42 tabelas: 40 de `public` mais `_functions` com 116 definições e `_policies`), sem acesso para anon e authenticated. Lojas: 21 na origem e 21 na cópia. Não copiou `auth`.
+- **090_fila_cadastro_publico** aplicada sem erro (HTTP 201), em transação (BEGIN/COMMIT).
+- **Verificação por leitura (depois):** `signup_requests` com RLS ligado e sem grant para anon, authenticated ou PUBLIC; `start_self_trial(text,text)` com uma única versão, sem EXECUTE para anon; `admin_approve_signup` sem EXECUTE para anon; teto `signup_queue_daily_cap` = 50; gatilho `signup_request_anonymize` presente; 5 índices na tabela; 0 funções com acento quebrado; lojas 21 = snapshot; fila vazia (0 pedidos).
+- **Não feito:** nenhum cadastro de teste gravado; a fila só recebe pedidos novos a partir de agora.
