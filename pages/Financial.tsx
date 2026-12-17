@@ -12,6 +12,7 @@ import { Plus, CheckCircle, Trash2, Filter, X, Calendar, DollarSign, AlertCircle
 import { parseISO, formatISO, formatDisplayDate, getUUID, isInRange as utilsIsInRange } from '../lib/utils';
 import { Transaction, Sale } from '../types';
 import { SaleSummaryModal } from '../components/SaleSummaryModal';
+import { enderecoParaImpressao } from '../lib/receiptAddress';
 
 export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' }> = ({ type }) => {
   const { transactions, addTransaction, updateTransaction, deleteTransaction, splitTransactionPayment, categories, categoryGroups, addCategory, addCategoryGroup, navigateTo, addNotification, setEditingSaleId } = useAppStore();
@@ -25,7 +26,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
   const [paymentNotes, setPaymentNotes] = useState('');
-  const [printingReceipt, setPrintingReceipt] = useState<{ transaction: Transaction } | null>(null);
+  const [printingReceipt, setPrintingReceipt] = useState<{ transaction: Transaction; sale?: Sale | null } | null>(null);
   const [viewingSale, setViewingSale] = useState<Sale | null>(null);
 
   const findSaleForTransaction = (t: Transaction): Sale | null => {
@@ -381,10 +382,10 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
     }
   };
 
-  const { sales, companySettings } = useAppStore();
+  const { sales, companySettings, customers } = useAppStore();
 
-  const handlePrintReceipt = (transaction: Transaction) => {
-    setPrintingReceipt({ transaction });
+  const handlePrintReceipt = (transaction: Transaction, sale?: Sale) => {
+    setPrintingReceipt({ transaction, sale: sale ?? findSaleForTransaction(transaction) });
     setTimeout(() => window.print(), 100);
   };
 
@@ -966,7 +967,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
         sale={viewingSale}
         onClose={() => setViewingSale(null)}
         transactions={transactions}
-        onPrintReceipt={(sale, trans) => handlePrintReceipt(trans)}
+        onPrintReceipt={(sale, trans) => handlePrintReceipt(trans, sale)}
         onEditSale={(sale) => {
           setEditingSaleId(sale.id);
           navigateTo('SALES');
@@ -1429,6 +1430,9 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
               <p className="text-lg"> a quantia de: </p>
               <p className="text-2xl font-black"> R$ {printingReceipt.transaction.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} </p>
               <p className="text-sm text-gray-600 italic mt-4"> {printingReceipt.transaction.description} </p>
+              {enderecoParaImpressao(printingReceipt.sale, customers) && (
+                <p className="text-sm" data-testid="recibo-endereco"><span className="font-bold">Endereço de entrega:</span> {enderecoParaImpressao(printingReceipt.sale, customers)}</p>
+              )}
             </div>
 
             <div className="mt-20 flex flex-col items-center">
