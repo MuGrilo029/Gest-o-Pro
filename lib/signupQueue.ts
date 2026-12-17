@@ -56,6 +56,12 @@ export async function refuseSignup(id: string): Promise<void> {
   if (error) fail(error);
 }
 
+/** Novo pedido da própria conta depois de recusada (migração 092 libera o pedido). */
+export async function sendSignupAgain(storeName: string): Promise<void> {
+  const { error } = await supabase.rpc('start_self_trial', { p_name: storeName });
+  if (error) fail(error);
+}
+
 /** Pedido da própria conta (tela de espera). null = sem pedido ou banco sem a 090. */
 export async function mySignupRequest(): Promise<MySignupRequest | null> {
   const { data, error } = await supabase.rpc('my_signup_request');

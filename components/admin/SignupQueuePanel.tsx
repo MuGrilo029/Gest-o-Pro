@@ -7,8 +7,11 @@ import { SignupRequestRow, approveSignup, listSignupRequests, refuseSignup } fro
 /**
  * Fila de cadastros públicos (migração 090). Só o dono do SaaS vê esta tela; o banco confere de novo.
  * - Aprovar: escolhe plano, modo e prazo (mesmas regras do "Criar loja"), confirma e a loja nasce pronta.
- * - Recusar: confirma; sai da fila, a conta continua sem acesso e fica na auditoria. Nada é apagado.
+ * - Recusar: confirma; sai da fila, os dados pessoais do pedido são apagados (e-mail, nome e loja) e a recusa fica na auditoria.
+ * - Atualiza sozinha a cada 15 s (só com a aba aberta); pedidos novos aparecem sem recarregar.
  */
+
+const REFRESH_MS = 15_000;
 
 const btn = 'px-3.5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 disabled:opacity-50';
 const btnPrimary = `${btn} bg-[#6366F1] text-white hover:bg-[#5558E6]`;
@@ -96,6 +99,14 @@ export const SignupQueuePanel: React.FC<{ onApproved: () => void }> = ({ onAppro
 
   useEffect(() => { load(); }, [load]);
 
+  // Atualização automática: consulta simples e segura (a fila é pequena e a tabela não tem realtime aberto).
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !sending.current) load();
+    }, REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [load]);
+
   const run = async (id: string, action: () => Promise<void>) => {
     if (sending.current) return;
     sending.current = true;
@@ -129,7 +140,7 @@ export const SignupQueuePanel: React.FC<{ onApproved: () => void }> = ({ onAppro
 
   const refuse = (row: SignupRequestRow) => run(row.id, async () => {
     const ok = await confirmDialog(
-      `Recusar o cadastro de ${row.fullName || row.email} (${row.email})? A pessoa sai da fila e continua sem acesso. Nada é apagado e a recusa fica registrada.`,
+      `Recusar o cadastro de ${row.fullName || row.email} (${row.email})? A pessoa sai da fila e continua sem acesso. Os dados dela saem do pedido (e-mail, nome e loja); a recusa fica registrada na auditoria. Ela pode enviar um novo pedido depois.`,
       { title: 'Recusar cadastro', confirmLabel: 'Recusar', danger: true },
     );
     if (!ok) return;

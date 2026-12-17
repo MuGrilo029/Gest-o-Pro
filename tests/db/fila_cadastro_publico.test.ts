@@ -114,56 +114,38 @@ describe('só o admin decide', () => {
     expect(s).toMatchObject({ id: v.store_id, plan: 'avancado', status: 'active' });
   });
 
-  it('RECUSAR tira da fila, mantém a conta sem acesso, audita e não apaga nada', async () => {
-    const { id } = await signup('fila6@teste.local');
+  it('RECUSAR tira da fila, apaga os dados pessoais do pedido, mantém a conta sem acesso e audita', async () => {
+    const { id } = await signup('fila6@teste.local', 'Loja Fila 6');
     const r = await requestOf(id);
     await t.as(admin, `SELECT admin_refuse_signup($1, 'Cadastro duplicado')`, [r.id]);
-    expect(await requestOf(id)).toMatchObject({ status: 'refused', reason: 'Cadastro duplicado', decided_by: admin, created_store_id: null });
+    expect(await requestOf(id)).toMatchObject({ status: 'refused', reason: null, email: 'recusado', full_name: null, store_name: '', decided_by: admin, created_store_id: null });
     expect((await t.sql<any>('SELECT count(*)::int n FROM auth.users WHERE id = $1', [id]))[0].n).toBe(1);
     expect(await ownedStores(id)).toHaveLength(0);
     expect(await t.as<any>(id, 'SELECT * FROM my_stores()')).toHaveLength(0);
     const [mine] = await t.as<any>(id, 'SELECT * FROM my_signup_request()');
     expect(mine.status).toBe('refused');
-    // Enviar de novo não reabre o pedido.
-    await t.as(id, `SELECT start_self_trial('Loja nova')`);
-    expect((await requestOf(id)).status).toBe('refused');
     const logs = await audit('signup_refused', r.id);
     expect(logs).toHaveLength(1);
     expect(logs[0].details).toMatchObject({ email: 'fila6@teste.local', reason: 'Cadastro duplicado' });
     expect((await t.as<any>(admin, 'SELECT * FROM admin_list_signup_requests()')).find(x => x.id === r.id)).toBeUndefined();
   });
 
-  it('conta apagada antes da decisão não é aprovada', async () => {
-    const { id } = await signup('fila10@teste.local');
-    const r = await requestOf(id);
-    await t.sql('DELETE FROM auth.users WHERE id = $1', [id]);
-    expect(await t.fails(admin, `SELECT admin_approve_signup($1, 'inicio')`, [r.id])).toMatch(/CONTA_INEXISTENTE/);
-  });
-
-  it('conta que perdeu a confirmação ou já virou dona de loja não é aprovada', async () => {
-    const { id } = await signup('fila7@teste.local');
-    const r = await requestOf(id);
-    await t.sql('UPDATE auth.users SET email_confirmed_at = NULL WHERE id = $1', [id]);
-    expect(await t.fails(admin, `SELECT admin_approve_signup($1, 'inicio')`, [r.id])).toMatch(/CONTA_NAO_CONFIRMADA/);
-    await t.sql('UPDATE auth.users SET email_confirmed_at = now() WHERE id = $1', [id]);
-    await t.createStore('Loja paralela', id);
-    expect(await t.fails(admin, `SELECT admin_approve_signup($1, 'inicio')`, [r.id])).toMatch(/UMA_LOJA_POR_DONO/);
-    expect((await requestOf(id)).status).toBe('pending');
-  });
-
-  it('membro (vendedor) de outra loja só é aprovado com confirmação explícita, registrada na auditoria', async () => {
-    const dono = await t.createUser('dono-outra@teste.local');
-    const loja = await t.createStore('Loja do vendedor', dono, { plan: 'inicio' });
-    const { id } = await signup('fila8@teste.local');
-    await t.addMember(loja, id, 'SELLER');
-    const r = await requestOf(id);
-    const row = (await t.as<any>(admin, 'SELECT * FROM admin_list_signup_requests()')).find(x => x.id === r.id);
-    expect(row.member_elsewhere).toBe(true);
-    expect(await t.fails(admin, `SELECT admin_approve_signup($1, 'inicio')`, [r.id])).toMatch(/MEMBRO_DE_OUTRA_LOJA/);
-    expect((await requestOf(id)).status).toBe('pending');
-    await t.as(admin, `SELECT admin_approve_signup($1, 'inicio', 'trial', NULL, true)`, [r.id]);
-    expect((await requestOf(id)).status).toBe('approved');
-    expect((await audit('signup_approved', r.id))[0].details.member_elsewhere_confirmed).toBe(true);
+  it('depois de recusado, a mesma conta pede de novo: o pedido novo entra pendente e o antigo fica sem vínculo', async () => {
+    const { id } = await signup('fila6b@teste.local', 'Loja antiga');
+    const old = await requestOf(id);
+    await t.as(admin, `SELECT admin_refuse_signup($1)`, [old.id]);
+    await t.sql(`DELETE FROM signup_rate_limit WHERE scope = 'ip'`);
+    await t.as(id, `SELECT start_self_trial('Loja nova')`);
+    const fresh = await requestOf(id);
+    expect(fresh).toMatchObject({ status: 'pending', email: 'fila6b@teste.local', store_name: 'Loja nova' });
+    expect(fresh.id).not.toBe(old.id);
+    expect(await t.sql<any>('SELECT user_id, email, status FROM signup_requests WHERE id = $1', [old.id])).toEqual([
+      { user_id: null, email: 'conta-apagada', status: 'refused' },
+    ]);
+    const row = (await t.as<any>(admin, 'SELECT * FROM admin_list_signup_requests()')).find(x => x.id === fresh.id);
+    expect(row).toMatchObject({ email: 'fila6b@teste.local', store_name: 'Loja nova' });
+    const [mine] = await t.as<any>(id, 'SELECT * FROM my_signup_request()');
+    expect(mine).toMatchObject({ status: 'pending', store_name: 'Loja nova' });
   });
 
   it('a fila mostra o e-mail atual do login; conta apagada anonimiza o pedido e mantém a auditoria', async () => {

@@ -100,20 +100,45 @@ for (const [nome, opts] of [
       expect(mock.stores.find(s => s.name === 'Móveis da Ana')).toBeUndefined();
     });
 
-    test('RECUSAR: confirma, sai da fila, fica na auditoria e nada é apagado', async ({ page, db }, testInfo) => {
+    test('RECUSAR: confirma, sai da fila, apaga os dados pessoais do pedido e fica na auditoria', async ({ page, db }, testInfo) => {
       const mock = mustMock(db);
       const { user, request } = pending(mock, 'bruno@cadastro.test', 'Bruno Lima', 'Casa do Bruno');
       const fila = await openQueue(page);
       await fila.getByRole('button', { name: 'Recusar cadastro de bruno@cadastro.test' }).click();
       const confirm = page.getByRole('alertdialog', { name: 'Recusar cadastro' });
-      await expect(confirm).toContainText('Nada é apagado');
+      await expect(confirm).toContainText('Os dados dela saem do pedido');
       await page.screenshot({ path: testInfo.outputPath(`fila-confirmar-recusar-${nome}.png`) });
       await confirm.getByRole('button', { name: 'Recusar' }).click();
       await expect(fila.getByTestId('fila-contagem')).toHaveText('0');
       expect(request.status).toBe('refused');
+      expect(request).toMatchObject({ email: 'recusado', fullName: null, storeName: '' });
       expect(mock.users.find(u => u.id === user.id)).toBeTruthy();
       expect(mock.stores.find(s => s.name === 'Casa do Bruno')).toBeUndefined();
       expect(mock.table('admin_audit_logs').map(l => l.action)).toEqual(['signup_refused']);
+    });
+
+    test('pedido novo aparece na fila sem recarregar a página', async ({ page, db }) => {
+      const mock = mustMock(db);
+      const fila = await openQueue(page);
+      await expect(fila.getByTestId('fila-contagem')).toHaveText('0');
+      pending(mock, 'novo@cadastro.test', 'Novo Cliente', 'Loja Nova');
+      // A fila consulta sozinha a cada 15 s.
+      await expect(fila.getByTestId('fila-contagem')).toHaveText('1', { timeout: 25_000 });
+    });
+
+    test('recusado envia novo pedido e vê "em análise"', async ({ page, db }) => {
+      const mock = mustMock(db);
+      const refused = pending(mock, 'bruno@cadastro.test', 'Bruno Lima', 'Casa do Bruno');
+      refused.request.status = 'refused' as any;
+      await loginAs(page, 'bruno@cadastro.test', 'senha-cadastro');
+      await expect(page.getByTestId('cadastro-recusado')).toContainText('não foi aprovado');
+      await page.getByLabel('Nome da loja').fill('Casa Nova do Bruno');
+      await page.getByRole('button', { name: 'Enviar novo pedido' }).click();
+      await expect(page.getByTestId('cadastro-em-analise')).toBeVisible();
+      const pendentes = mock.signupRequests.filter(r => r.userId === refused.user.id && r.status === 'pending');
+      expect(pendentes).toHaveLength(1);
+      expect(pendentes[0].storeName).toBe('Casa Nova do Bruno');
+      expect(refused.request.userId).toBeNull();
     });
 
     test('conta que já é vendedora em outra loja: aviso e confirmação explícita', async ({ page, db }) => {

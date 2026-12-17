@@ -502,7 +502,18 @@ const RPC: Record<string, RpcHandler> = {
     return { body: { sale_id: sale.id, estoque_devolvido: estoque, lancamentos: before - db.table('transactions').length, itens: items.length, ordens_producao: 0, entregas: 0, encomendas: 0 } };
   },
   edit_sale_items: () => ({ body: null }),
-  start_self_trial: () => ({ body: null }),
+  start_self_trial: (a, db) => {
+    const uid = db.currentUserId;
+    if (!uid) return { status: 400, body: { message: 'Faça login para enviar o cadastro.' } };
+    if (db.signupRequests.some(x => x.userId === uid && (x.status === 'pending' || x.status === 'approved'))) return { body: null };
+    const nome = String(a.p_name ?? '').trim();
+    if (nome.length < 2) return { status: 400, body: { message: 'Informe o nome da loja (de 2 a 100 caracteres).' } };
+    const user = db.users.find(u => u.id === uid);
+    // 092: pedido recusado sai do vínculo e perde os dados pessoais; o novo entra pendente.
+    for (const x of db.signupRequests) if (x.userId === uid && x.status === 'refused') Object.assign(x, { userId: null, email: 'conta-apagada', fullName: null });
+    db.signupRequests.push({ id: uuid(), userId: uid, email: user?.email ?? '', fullName: user?.name ?? null, storeName: nome, status: 'pending', createdAt: new Date().toISOString() });
+    return { body: null };
+  },
   // 090: fila de cadastros públicos (mesmas regras do banco, simplificadas).
   my_signup_request: (_a, db) => {
     const r = db.signupRequests.find(x => x.userId === db.currentUserId);
@@ -546,7 +557,8 @@ const RPC: Record<string, RpcHandler> = {
     const r = db.signupRequests.find(x => x.id === a.p_request);
     if (!r) return err('PEDIDO_INEXISTENTE: cadastro não encontrado.');
     if (r.status !== 'pending') return err('PEDIDO_JA_DECIDIDO: este cadastro já foi decidido.');
-    Object.assign(r, { status: 'refused', reason: a.p_reason ?? null });
+    // 092: recusa apaga e-mail, nome e loja do pedido; o motivo vai só para a auditoria.
+    Object.assign(r, { status: 'refused', reason: null, email: 'recusado', fullName: null, storeName: '' });
     db.table('admin_audit_logs').push({ id: uuid(), admin_id: db.currentUserId, store_id: null, action: 'signup_refused', details: { request_id: r.id } });
     return { body: null };
   },

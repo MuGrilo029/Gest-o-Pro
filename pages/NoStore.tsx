@@ -3,7 +3,7 @@ import { Store, LogOut, RefreshCcw, Clock, Ban } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../contexts/StoreContext';
 import { MODULES } from '../lib/modules';
-import { MySignupRequest, mySignupRequest } from '../lib/signupQueue';
+import { MySignupRequest, mySignupRequest, sendSignupAgain } from '../lib/signupQueue';
 
 /**
  * Tela para quem entrou mas ainda não participa de nenhuma loja.
@@ -19,6 +19,9 @@ export const NoStore: React.FC = () => {
   const [error, setError] = useState('');
   const [request, setRequest] = useState<MySignupRequest | null>(null);
   const [checking, setChecking] = useState(false);
+  const [againName, setAgainName] = useState('');
+  const [againBusy, setAgainBusy] = useState(false);
+  const [againError, setAgainError] = useState('');
 
   useEffect(() => {
     if (isPlatformAdmin) return;
@@ -46,6 +49,22 @@ export const NoStore: React.FC = () => {
     }, 5000);
     return () => window.clearInterval(id);
   }, [isPlatformAdmin, request?.status, reload]);
+
+  const sendAgain = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nome = againName.trim();
+    if (nome.length < 2) { setAgainError('Informe o nome da loja (de 2 a 100 caracteres).'); return; }
+    setAgainBusy(true);
+    setAgainError('');
+    try {
+      await sendSignupAgain(nome);
+      setRequest(await mySignupRequest());
+    } catch (err: any) {
+      setAgainError(err?.message || 'Não foi possível enviar o pedido.');
+    } finally {
+      setAgainBusy(false);
+    }
+  };
 
   const checkAgain = async () => {
     setChecking(true);
@@ -131,6 +150,28 @@ export const NoStore: React.FC = () => {
               O cadastro de <strong className="text-wine-900 dark:text-white">{user?.email}</strong> não foi aprovado.
               Se acha que é um engano, fale com a gente no WhatsApp.
             </p>
+            <form onSubmit={sendAgain} className="space-y-3" data-testid="cadastro-recusado-novo-pedido">
+              <p className="text-center text-sm text-wine-600 dark:text-slate-400">
+                Quer tentar de novo? Envie um novo pedido com o nome da loja.
+              </p>
+              <input
+                aria-label="Nome da loja"
+                value={againName}
+                onChange={e => setAgainName(e.target.value)}
+                maxLength={100}
+                placeholder="Nome da loja"
+                disabled={againBusy}
+                className="w-full rounded-lg border border-wine-200 dark:border-white/10 bg-white dark:bg-[#0D111C] px-3 py-2 text-sm"
+              />
+              {againError && <p role="alert" className="text-sm text-red-600">{againError}</p>}
+              <button
+                type="submit"
+                disabled={againBusy}
+                className="w-full py-3 rounded-lg bg-wine-900 text-white font-semibold hover:bg-wine-800 disabled:opacity-60 transition-colors"
+              >
+                {againBusy ? 'Enviando...' : 'Enviar novo pedido'}
+              </button>
+            </form>
           </div>
         ) : (
           <>
