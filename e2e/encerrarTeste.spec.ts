@@ -6,6 +6,7 @@ import { MockDb, uuid } from './support/supabaseMock';
 
 /**
  * "Encerrar teste e contratar" (pedido do dono de 09/12): só o admin da plataforma, em Assinaturas.
+ * Desde 17/12 o único plano é o Personalizado: mensal, valor digitado pelo admin, limite e módulos escolhidos.
  * Só no modo mock: a RPC admin_end_trial é simulada em e2e/support/supabaseMock.ts.
  */
 const CAPTURE_DIR = process.env.E2E_CAPTURE_DIR || 'C:/Users/muril/OpenBot/Shared/gestao-pro-analise/encerrar-teste';
@@ -44,6 +45,13 @@ const openFromRow = async (page: Page, name: string) => {
   const drawer = page.getByRole('dialog', { name: `Gerenciar ${name}` });
   await expect(drawer.getByTestId('end-trial-form')).toBeVisible();
   return drawer;
+};
+
+/** Preenche o Personalizado (valor mensal em reais e limite de vendedores). */
+const fillCustom = async (drawer: ReturnType<Page['getByRole']> extends never ? never : any, value: string, limit: string) => {
+  const form = drawer.getByTestId('end-trial-custom-form');
+  await form.getByLabel(/valor mensal/i).fill(value);
+  await form.getByLabel(/limite de vendedores/i).selectOption(limit);
 };
 
 const start = async (page: Page, db: MockDb) => {
@@ -85,21 +93,20 @@ test.describe('encerrar teste e contratar (admin)', () => {
     expect(endTrialCalls(mock)).toHaveLength(0);
   });
 
-  test('plano padrão no mensal: confirma, a loja vira paga e a lista recarrega', async ({ page, db }) => {
+  test('Personalizado mensal: confirma, a loja vira paga e a lista recarrega', async ({ page, db }) => {
     const mock = mustMock(db);
     await start(page, mock);
     const drawer = await openFromRow(page, VIGENTE);
 
-    await expect(drawer.getByRole('radio', { name: 'Mensal', exact: true })).toBeChecked();
-    await expect(drawer.getByLabel(/^Crescimento/)).toBeChecked();
+    await fillCustom(drawer, '99,00', '3');
     await expect(drawer.getByTestId('end-trial-total')).toContainText('R$ 99,00/mês');
+    await expect(drawer.getByTestId('end-trial-custom-cycle')).toHaveText('O plano Personalizado é só mensal.');
     await capture(page, '03-formulario-desktop');
 
     await drawer.getByRole('button', { name: 'Continuar' }).click();
     const confirm = drawer.getByTestId('end-trial-confirm');
     await expect(confirm).toContainText(VIGENTE);
-    await expect(confirm).toContainText('Crescimento');
-    await expect(confirm).toContainText('Mensal');
+    await expect(confirm).toContainText('Personalizado');
     await expect(confirm.getByTestId('end-trial-price')).toHaveText('R$ 99,00/mês');
     await expect(confirm.getByTestId('end-trial-warning')).toHaveText('Os dias de teste restantes serão perdidos e a cobrança começa hoje.');
     // Sem ajustes de módulo na loja: sem o aviso.
@@ -109,91 +116,61 @@ test.describe('encerrar teste e contratar (admin)', () => {
 
     await confirm.getByRole('button', { name: 'Confirmar e contratar' }).click();
     const done = page.getByRole('alertdialog');
-    await expect(done).toContainText(/teste encerrado.*plano crescimento \(mensal\), r\$ 99,00\/mês\. a cobrança começa hoje/i);
+    await expect(done).toContainText(/teste encerrado.*plano personalizado \(mensal\), r\$ 99,00\/mês\. a cobrança começa hoje/i);
     await capture(page, '05-resultado-desktop');
     await done.getByRole('button', { name: 'OK' }).click();
 
     const calls = endTrialCalls(mock);
     expect(calls).toHaveLength(1);
-    // Plano padrão: só loja, plano e ciclo (o servidor recusa valor, limite ou módulos).
-    expect(calls[0].args).toEqual({ p_store: store(mock, VIGENTE).id, p_plan: 'crescimento', p_cycle: 'monthly' });
-    expect(store(mock, VIGENTE)).toMatchObject({ status: 'active', plan: 'crescimento' });
+    expect(calls[0].args).toEqual({
+      p_store: store(mock, VIGENTE).id, p_plan: 'customizado', p_cycle: 'monthly',
+      p_custom_monthly_cents: 9900, p_custom_seller_limit: 3, p_custom_modules: [],
+    });
+    expect(store(mock, VIGENTE)).toMatchObject({ status: 'active', plan: 'customizado', customLimit: 3, customCents: 9900 });
 
-    // Ficha e lista recarregadas: paga no plano escolhido, sem a ação.
+    // Ficha e lista recarregadas: paga no Personalizado, sem a ação.
     await expect(drawer.getByRole('tab', { name: 'Encerrar teste' })).toHaveCount(0);
     await expect(drawer.getByText('Ativa').first()).toBeVisible();
     await drawer.getByRole('button', { name: 'Fechar' }).click();
     const row = page.getByTestId('admin-store-row').filter({ hasText: VIGENTE });
-    await expect(row).toContainText('Crescimento');
+    await expect(row).toContainText('Personalizado');
     await expect(row).toContainText('Ativa');
     await expect(page.getByRole('button', { name: `${LABEL}: ${VIGENTE}` })).toHaveCount(0);
     await capture(page, '06-lista-depois-desktop');
   });
 
-  test('anual cobra 10x o mensal e o botão de confirmar não envia duas vezes', async ({ page, db }) => {
+  test('sem valor ou limite não libera Continuar; não existe ciclo anual', async ({ page, db }) => {
     const mock = mustMock(db);
     await start(page, mock);
     const drawer = await openFromRow(page, VENCIDO);
 
-    await drawer.getByLabel(/^Avançado/).check();
-    await expect(drawer.getByTestId('end-trial-total')).toContainText('R$ 199,00/mês');
-    await drawer.getByLabel(/^Anual/).check();
-    await expect(drawer.getByTestId('end-trial-total')).toContainText('R$ 1990,00/ano (10 mensalidades, vale 12 meses)');
-    await drawer.getByRole('button', { name: 'Continuar' }).click();
-
-    const confirm = drawer.getByTestId('end-trial-confirm');
-    await expect(confirm).toContainText('Anual');
-    await expect(confirm.getByTestId('end-trial-price')).toContainText('R$ 1990,00/ano');
-
-    mock.faults.endTrialDelayMs = 1500;
-    const send = confirm.getByRole('button', { name: 'Confirmar e contratar' });
-    await send.click();
-    const sending = confirm.getByRole('button', { name: /contratando/i });
-    await expect(sending).toBeDisabled();
-    await sending.click({ force: true });
-    await expect(confirm.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
-
-    await expect(page.getByRole('alertdialog')).toContainText(/plano avançado \(anual\), r\$ 1990,00\/ano/i);
-    expect(endTrialCalls(mock)).toHaveLength(1);
-    expect(endTrialCalls(mock)[0].args).toEqual({ p_store: store(mock, VENCIDO).id, p_plan: 'avancado', p_cycle: 'yearly' });
-    const s = store(mock, VENCIDO);
-    expect(s).toMatchObject({ status: 'active', plan: 'avancado' });
-    // 12 meses a partir de hoje.
-    const months = (new Date(s.endsAt!).getTime() - Date.now()) / (30.4 * DAY);
-    expect(months).toBeGreaterThan(11.5);
+    const next = drawer.getByRole('button', { name: 'Continuar' });
+    await expect(next).toBeDisabled();
+    await drawer.getByTestId('end-trial-custom-form').getByLabel(/valor mensal/i).fill('150,00');
+    await expect(next).toBeDisabled();
+    await drawer.getByTestId('end-trial-custom-form').getByLabel(/limite de vendedores/i).selectOption('1');
+    await expect(next).toBeEnabled();
+    await expect(drawer.getByLabel(/^Anual/)).toHaveCount(0);
+    expect(endTrialCalls(mock)).toHaveLength(0);
   });
 
-  test('Personalizado reaproveita valor, limite e módulos e é só mensal', async ({ page, db }) => {
+  test('Personalizado reaproveita valor, limite e módulos', async ({ page, db }) => {
     const mock = mustMock(db);
     await start(page, mock);
     const drawer = await openFromRow(page, VIGENTE);
 
-    // Anual escolhido antes: ao trocar para o Personalizado, volta para Mensal e o Anual some.
-    await drawer.getByLabel(/^Anual/).check();
-    await drawer.getByLabel(/^Personalizado/).check();
-    await expect(drawer.getByLabel(/^Anual/)).toHaveCount(0);
-    await expect(drawer.getByRole('radio', { name: 'Mensal', exact: true })).toBeChecked();
-    await expect(drawer.getByTestId('end-trial-custom-cycle')).toHaveText('O plano Personalizado é só mensal.');
-
     const form = drawer.getByTestId('end-trial-custom-form');
     await expect(form).toBeVisible();
-    const next = drawer.getByRole('button', { name: 'Continuar' });
-    await expect(next).toBeDisabled();
-
-    await form.getByLabel(/valor mensal/i).fill('150,00');
-    await expect(form.getByLabel(/limite de vendedores/i)).toHaveValue('');
-    await expect(next).toBeDisabled();
-    await form.getByLabel(/limite de vendedores/i).selectOption('3');
+    await fillCustom(drawer, '150,00', '3');
     // Boletos sozinho vale: Financeiro é essencial e não vai na lista.
     await form.getByLabel('Boletos', { exact: true }).check();
     await expect(form.getByLabel('Financeiro (essencial)', { exact: true })).toBeChecked();
     await expect(drawer.getByTestId('end-trial-total')).toContainText('R$ 150,00/mês');
     await capture(page, '07-formulario-personalizado-desktop');
 
-    await next.click();
+    await drawer.getByRole('button', { name: 'Continuar' }).click();
     const confirm = drawer.getByTestId('end-trial-confirm');
     await expect(confirm).toContainText('Personalizado');
-    await expect(confirm).toContainText('Mensal');
     await expect(confirm).toContainText('Até 3 vendedor(es) · 1 módulo(s) extra');
     await confirm.getByRole('button', { name: 'Confirmar e contratar' }).click();
     await expect(page.getByRole('alertdialog')).toContainText(/plano personalizado \(mensal\), r\$ 150,00\/mês/i);
@@ -209,10 +186,7 @@ test.describe('encerrar teste e contratar (admin)', () => {
     const mock = mustMock(db);
     await start(page, mock);
     const drawer = await openFromRow(page, VIGENTE);
-    await drawer.getByLabel(/^Personalizado/).check();
-    const form = drawer.getByTestId('end-trial-custom-form');
-    await form.getByLabel(/valor mensal/i).fill('0');
-    await form.getByLabel(/limite de vendedores/i).selectOption('1');
+    await fillCustom(drawer, '0', '1');
     await drawer.getByRole('button', { name: 'Continuar' }).click();
     await drawer.getByTestId('end-trial-confirm').getByRole('button', { name: 'Confirmar e contratar' }).click();
     await expect(page.getByRole('alertdialog')).toContainText(/r\$ 0,00\/mês/i);
@@ -226,24 +200,25 @@ test.describe('encerrar teste e contratar (admin)', () => {
     await login(page, 'admin');
     await expect(page.getByTestId('admin-store-row').first()).toBeVisible();
     const drawer = await openFromRow(page, VIGENTE);
+    await fillCustom(drawer, '99,00', '1');
     await drawer.getByRole('button', { name: 'Continuar' }).click();
     await expect(drawer.getByTestId('end-trial-overrides')).toHaveText(
-      'Esta loja tem ajustes de módulo feitos no teste. Nos planos Início, Crescimento e Avançado eles continuam valendo; no Personalizado são removidos.',
+      'Esta loja tem ajustes de módulo feitos no teste. No Personalizado eles são removidos: valem só os módulos escolhidos aqui.',
     );
     await capture(page, '09-confirmacao-ajustes-modulo-desktop');
     expect(endTrialCalls(mock)).toHaveLength(0);
   });
 
-  test('cancelar na confirmação não chama a RPC', async ({ page, db }) => {
+  test('cancelar na confirmação não chama a RPC e mantém o que foi digitado', async ({ page, db }) => {
     const mock = mustMock(db);
     await start(page, mock);
     const drawer = await openFromRow(page, VIGENTE);
-    await drawer.getByLabel(/^Início/).check();
+    await fillCustom(drawer, '99,00', '1');
     await drawer.getByRole('button', { name: 'Continuar' }).click();
     await drawer.getByTestId('end-trial-confirm').getByRole('button', { name: 'Cancelar' }).click();
 
     await expect(drawer.getByTestId('end-trial-form')).toBeVisible();
-    await expect(drawer.getByLabel(/^Início/)).toBeChecked();
+    await expect(drawer.getByTestId('end-trial-custom-form').getByLabel(/valor mensal/i)).toHaveValue('99,00');
     expect(endTrialCalls(mock)).toHaveLength(0);
     expect(store(mock, VIGENTE)).toMatchObject({ status: 'trial', plan: null });
   });
@@ -253,6 +228,7 @@ test.describe('encerrar teste e contratar (admin)', () => {
     await start(page, mock);
     mock.faults.endTrialError = 'Não foi possível encerrar o teste: a loja já tem cobrança em andamento.';
     const drawer = await openFromRow(page, VIGENTE);
+    await fillCustom(drawer, '99,00', '1');
     await drawer.getByRole('button', { name: 'Continuar' }).click();
     const confirm = drawer.getByTestId('end-trial-confirm');
     await confirm.getByRole('button', { name: 'Confirmar e contratar' }).click();
@@ -283,8 +259,8 @@ test.describe('encerrar teste e contratar (admin)', () => {
 
     const drawer = page.getByRole('dialog', { name: `Gerenciar ${VIGENTE}` });
     await expect(drawer.getByTestId('end-trial-form')).toBeVisible();
-    await drawer.getByLabel(/^Anual/).check();
-    await expect(drawer.getByTestId('end-trial-total')).toContainText('R$ 990,00/ano');
+    await fillCustom(drawer, '150,00', '3');
+    await expect(drawer.getByTestId('end-trial-total')).toContainText('R$ 150,00/mês');
     const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(noOverflow).toBe(true);
     await capture(page, '12-formulario-390');
@@ -294,8 +270,8 @@ test.describe('encerrar teste e contratar (admin)', () => {
     await expect(confirm.getByTestId('end-trial-warning')).toBeVisible();
     await capture(page, '13-confirmacao-390');
     await confirm.getByRole('button', { name: 'Confirmar e contratar' }).click();
-    await expect(page.getByRole('alertdialog')).toContainText(/plano crescimento \(anual\), r\$ 990,00\/ano/i);
+    await expect(page.getByRole('alertdialog')).toContainText(/plano personalizado \(mensal\), r\$ 150,00\/mês/i);
     await capture(page, '14-resultado-390');
-    expect(store(mock, VIGENTE)).toMatchObject({ status: 'active', plan: 'crescimento' });
+    expect(store(mock, VIGENTE)).toMatchObject({ status: 'active', plan: 'customizado' });
   });
 });

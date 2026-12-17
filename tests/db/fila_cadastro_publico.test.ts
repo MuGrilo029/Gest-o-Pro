@@ -22,6 +22,7 @@ async function signup(email: string, store = `Loja ${email}`) {
 }
 const requestOf = async (user: string) => (await t.sql<any>('SELECT * FROM signup_requests WHERE user_id = $1', [user]))[0];
 const ownedStores = async (user: string) => t.sql<any>(`SELECT s.* FROM stores s JOIN store_members m ON m.store_id = s.id AND m.role = 'OWNER' WHERE m.user_id = $1`, [user]);
+const requestById = async (req: string) => (await t.sql<any>('SELECT * FROM signup_requests WHERE id = $1', [req]))[0];
 const audit = async (action: string, requestId: string) =>
   t.sql<any>(`SELECT * FROM admin_audit_logs WHERE action = $1 AND details->>'request_id' = $2`, [action, requestId]);
 
@@ -114,37 +115,31 @@ describe('só o admin decide', () => {
     expect(s).toMatchObject({ id: v.store_id, plan: 'avancado', status: 'active' });
   });
 
-  it('RECUSAR tira da fila, apaga os dados pessoais do pedido, mantém a conta sem acesso e audita', async () => {
+  it('RECUSAR tira da fila, apaga os dados pessoais do pedido, apaga a conta sem dados e audita', async () => {
     const { id } = await signup('fila6@teste.local', 'Loja Fila 6');
     const r = await requestOf(id);
     await t.as(admin, `SELECT admin_refuse_signup($1, 'Cadastro duplicado')`, [r.id]);
-    expect(await requestOf(id)).toMatchObject({ status: 'refused', reason: null, email: 'recusado', full_name: null, store_name: '', decided_by: admin, created_store_id: null });
-    expect((await t.sql<any>('SELECT count(*)::int n FROM auth.users WHERE id = $1', [id]))[0].n).toBe(1);
+    expect(await requestById(r.id)).toMatchObject({ status: 'refused', reason: null, email: 'conta-apagada', full_name: null, store_name: '', decided_by: admin, created_store_id: null, user_id: null });
+    expect((await t.sql<any>('SELECT count(*)::int n FROM auth.users WHERE id = $1', [id]))[0].n).toBe(0);
     expect(await ownedStores(id)).toHaveLength(0);
-    expect(await t.as<any>(id, 'SELECT * FROM my_stores()')).toHaveLength(0);
-    const [mine] = await t.as<any>(id, 'SELECT * FROM my_signup_request()');
-    expect(mine.status).toBe('refused');
     const logs = await audit('signup_refused', r.id);
     expect(logs).toHaveLength(1);
     expect(logs[0].details).toMatchObject({ email: 'fila6@teste.local', reason: 'Cadastro duplicado' });
     expect((await t.as<any>(admin, 'SELECT * FROM admin_list_signup_requests()')).find(x => x.id === r.id)).toBeUndefined();
   });
 
-  it('depois de recusado, a mesma conta pede de novo: o pedido novo entra pendente e o antigo fica sem vínculo', async () => {
+  it('depois de recusado, a mesma pessoa pede de novo (conta nova, já que a antiga foi apagada): o pedido novo entra pendente e o antigo fica sem vínculo', async () => {
     const { id } = await signup('fila6b@teste.local', 'Loja antiga');
     const old = await requestOf(id);
     await t.as(admin, `SELECT admin_refuse_signup($1)`, [old.id]);
-    await t.sql(`DELETE FROM signup_rate_limit WHERE scope = 'ip'`);
-    await t.as(id, `SELECT start_self_trial('Loja nova')`);
-    const fresh = await requestOf(id);
+    const { id: novaConta } = await signup('fila6b@teste.local', 'Loja nova');
+    const fresh = await requestOf(novaConta);
     expect(fresh).toMatchObject({ status: 'pending', email: 'fila6b@teste.local', store_name: 'Loja nova' });
     expect(fresh.id).not.toBe(old.id);
-    expect(await t.sql<any>('SELECT user_id, email, status FROM signup_requests WHERE id = $1', [old.id])).toEqual([
-      { user_id: null, email: 'conta-apagada', status: 'refused' },
-    ]);
+    expect(await requestById(old.id)).toMatchObject({ user_id: null, email: 'conta-apagada', status: 'refused' });
     const row = (await t.as<any>(admin, 'SELECT * FROM admin_list_signup_requests()')).find(x => x.id === fresh.id);
     expect(row).toMatchObject({ email: 'fila6b@teste.local', store_name: 'Loja nova' });
-    const [mine] = await t.as<any>(id, 'SELECT * FROM my_signup_request()');
+    const [mine] = await t.as<any>(novaConta, 'SELECT * FROM my_signup_request()');
     expect(mine).toMatchObject({ status: 'pending', store_name: 'Loja nova' });
   });
 
