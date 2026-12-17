@@ -34,7 +34,7 @@ export const Login: React.FC = () => {
         );
       }
 
-      // Cadastro que aguardava confirmação de e-mail: o teste de 1 hora começa agora
+      // Cadastro que aguardava confirmação de e-mail: entra agora na fila de aprovação (090)
       const pendingStore = localStorage.getItem(PENDING_TRIAL_KEY);
       if (pendingStore) {
         const { error: rpcError } = await supabase.rpc('start_self_trial', { p_name: pendingStore });

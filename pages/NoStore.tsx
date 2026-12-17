@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
-import { Store, LogOut, RefreshCcw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Store, LogOut, RefreshCcw, Clock, Ban } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../contexts/StoreContext';
 import { MODULES } from '../lib/modules';
+import { MySignupRequest, mySignupRequest } from '../lib/signupQueue';
 
 /**
  * Tela para quem entrou mas ainda não participa de nenhuma loja.
  * O administrador da plataforma cria a primeira loja aqui; os demais
  * esperam ser adicionados por um dono ou gerente.
+ * Cadastro público (090): mostra "em análise" ou "não aprovado" até o admin decidir.
  */
 export const NoStore: React.FC = () => {
   const { user, signOut } = useAuth();
@@ -15,6 +17,26 @@ export const NoStore: React.FC = () => {
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [request, setRequest] = useState<MySignupRequest | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    if (isPlatformAdmin) return;
+    let alive = true;
+    mySignupRequest().then(r => { if (alive) setRequest(r); });
+    return () => { alive = false; };
+  }, [isPlatformAdmin]);
+
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      const r = await mySignupRequest();
+      setRequest(r);
+      await reload();
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +85,33 @@ export const NoStore: React.FC = () => {
               </button>
             </form>
           </>
+        ) : request?.status === 'pending' || request?.status === 'approved' ? (
+          <div data-testid="cadastro-em-analise">
+            <h1 className="text-2xl font-bold text-center text-wine-950 dark:text-white mb-2 flex items-center justify-center gap-2">
+              <Clock size={22} aria-hidden="true" /> Cadastro em análise
+            </h1>
+            <p className="text-center text-wine-600 dark:text-slate-400 mb-6">
+              Recebemos o cadastro da loja <strong className="text-wine-900 dark:text-white">{request.storeName}</strong>.
+              O acesso é liberado assim que a equipe do Gestão Pro aprovar. Depois, toque em "Verificar de novo".
+            </p>
+            <button
+              onClick={checkAgain}
+              disabled={checking}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-lg bg-wine-900 text-white font-semibold hover:bg-wine-800 disabled:opacity-60 transition-colors"
+            >
+              <RefreshCcw size={18} className={checking ? 'animate-spin' : ''} /> Verificar de novo
+            </button>
+          </div>
+        ) : request?.status === 'refused' ? (
+          <div data-testid="cadastro-recusado">
+            <h1 className="text-2xl font-bold text-center text-wine-950 dark:text-white mb-2 flex items-center justify-center gap-2">
+              <Ban size={22} aria-hidden="true" /> Cadastro não aprovado
+            </h1>
+            <p className="text-center text-wine-600 dark:text-slate-400 mb-6">
+              O cadastro de <strong className="text-wine-900 dark:text-white">{user?.email}</strong> não foi aprovado.
+              Se acha que é um engano, fale com a gente no WhatsApp.
+            </p>
+          </div>
         ) : (
           <>
             <h1 className="text-2xl font-bold text-center text-wine-950 dark:text-white mb-2">Você ainda não está em uma loja</h1>
