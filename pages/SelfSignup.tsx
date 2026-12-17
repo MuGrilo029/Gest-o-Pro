@@ -78,6 +78,8 @@ export const SelfSignup: React.FC<SelfSignupProps> = ({ onBack }) => {
 
       if (data.session) {
         // Com sessão ativa, a RPC manda o cadastro para a fila de aprovação (090); a loja nasce na aprovação.
+        // O nome fica guardado até a RPC dar certo: se falhar, o próximo login tenta de novo (pages/Login.tsx).
+        localStorage.setItem(PENDING_TRIAL_KEY, storeName);
         const { error: rpcError } = await supabase.rpc('start_self_trial', { p_name: storeName });
         if (rpcError) throw new Error(rpcError.message);
         localStorage.removeItem(PENDING_TRIAL_KEY);
@@ -96,7 +98,7 @@ export const SelfSignup: React.FC<SelfSignupProps> = ({ onBack }) => {
       // O aceite é gravado no primeiro login (pages/Login.tsx), quando houver sessão.
       localStorage.setItem(PENDING_TERMS_KEY, TERMS_VERSION);
       setInfo(
-        'Enviamos um link de confirmação para seu e-mail. Confirme e entre com sua senha: seu cadastro vai para análise e o acesso é liberado quando for aprovado.'
+        'Cadastro recebido. Entre com sua senha para concluir: seu cadastro vai para análise e o acesso é liberado quando for aprovado.'
       );
     } catch (err: any) {
       setError(err.message);
@@ -190,7 +192,7 @@ export const SelfSignup: React.FC<SelfSignupProps> = ({ onBack }) => {
         </form>
 
         <p className="mt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
-          Depois de confirmar o e-mail, o cadastro passa por aprovação. O teste começa quando o acesso for liberado; ao fim do prazo, o acesso é bloqueado e, para continuar, escolha um plano.
+          Seu cadastro passa por aprovação. O teste começa quando o acesso for liberado; ao fim do prazo, o acesso é bloqueado e, para continuar, escolha um plano.
         </p>
 
         <button type="button" onClick={onBack} className="mt-5 w-full text-center text-sm text-zinc-600 dark:text-zinc-300 hover:underline">
