@@ -534,7 +534,8 @@ const RPC: Record<string, RpcHandler> = {
     const r = db.signupRequests.find(x => x.id === a.p_request);
     if (!r) return err('PEDIDO_INEXISTENTE: cadastro não encontrado.');
     if (r.status !== 'pending') return err('PEDIDO_JA_DECIDIDO: este cadastro já foi decidido.');
-    if (!PLAN_LIMITS[a.p_plan] && a.p_plan !== 'customizado') return err(`Plano inválido: ${a.p_plan}.`);
+    // Trial não tem plano (p_plan null, como no banco após 094); só loja paga escolhe um.
+    if (a.p_mode === 'paid' && !PLAN_LIMITS[a.p_plan] && a.p_plan !== 'customizado') return err(`Plano inválido: ${a.p_plan}.`);
     if (a.p_plan === 'customizado' && a.p_mode !== 'paid') return err('O plano Personalizado é só para loja paga (contrato manual).');
     if (!a.p_confirm_member && db.members.some(m => m.userId === r.userId)) return err('MEMBRO_DE_OUTRA_LOJA: esta conta já participa de outra loja. Confirme para aprovar mesmo assim.');
     const u = db.users.find(x => x.id === r.userId)!;

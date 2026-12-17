@@ -67,7 +67,7 @@ for (const [nome, opts] of [
 
       const confirm = page.getByRole('alertdialog', { name: 'Aprovar cadastro' });
       await expect(confirm).toContainText('Ana Souza (ana@cadastro.test)');
-      await expect(confirm).toContainText('"Móveis da Ana" em teste');
+      await expect(confirm).toContainText('"Móveis da Ana" no plano Teste, em teste');
       await page.screenshot({ path: testInfo.outputPath(`fila-confirmar-aprovar-${nome}.png`) });
       expect(mock.calls.filter(c => c.name === 'admin_approve_signup')).toHaveLength(0);
       await confirm.getByRole('button', { name: 'Aprovar' }).click();
