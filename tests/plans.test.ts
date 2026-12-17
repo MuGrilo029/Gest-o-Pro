@@ -1,7 +1,10 @@
 ﻿import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from './db/harness';
 import { MODULES } from '../lib/modules';
-import { PLANS, formatPlanPrice, getPlan, isPlanCode, planForLimits, planSellersLabel, sellerLimitFor, sellersToRemoveFor } from '../lib/plans';
+import { LEGACY_PLANS as PLANS, formatPlanPrice, getPlan, isPlanCode, planDisplayName, planForLimits, planSellersLabel, sellerLimitFor, sellersToRemoveFor } from '../lib/plans';
+
+// Planos fixos (Início, Crescimento, Avançado) foram desativados em 17/12 (094). Estes testes ficam como histórico:
+// lib/plans.ts mantém os dados antigos só para leitura. O banco antes da 094 ainda os tem ativos.
 
 describe('planos: módulos', () => {
   it('toda chave de módulo do plano existe em lib/modules.ts (exceto a marca)', () => {
@@ -110,10 +113,19 @@ describe('planos: decisões do dono (1, 2, 4, 14, 15)', () => {
   });
 
   it('downgrade: quantos vendedores precisam sair', () => {
-    expect(sellersToRemoveFor('inicio', 3)).toBe(2);
-    expect(sellersToRemoveFor('crescimento', 3)).toBe(0);
-    expect(sellersToRemoveFor('crescimento', 5)).toBe(2);
-    expect(sellersToRemoveFor('avancado', 2)).toBe(0);
+    expect(sellersToRemoveFor(1, 3)).toBe(2);
+    expect(sellersToRemoveFor(3, 3)).toBe(0);
+    expect(sellersToRemoveFor(3, 5)).toBe(2);
+    expect(sellersToRemoveFor(6, 2)).toBe(0);
+    expect(sellersToRemoveFor(null, 9)).toBe(0);
+  });
+
+  it('nome exibido: plano antigo mostra o nome do histórico; Personalizado, Teste e sem assinatura têm rótulo próprio', () => {
+    expect(planDisplayName('inicio')).toBe(getPlan('inicio').name);
+    expect(planDisplayName('customizado')).toBe('Personalizado');
+    expect(planDisplayName('trial')).toBe('Teste');
+    expect(planDisplayName(null)).toBe('Sem assinatura');
+    expect(planDisplayName('codigo_estranho')).toBe('Plano antigo');
   });
 });
 

@@ -63,12 +63,11 @@ for (const [nome, opts] of [
       const fila = await openQueue(page);
       await fila.getByRole('button', { name: 'Aprovar cadastro de ana@cadastro.test' }).click();
       const form = fila.getByTestId('fila-form-aprovar');
-      await form.getByLabel('Plano da loja').selectOption('avancado');
       await form.getByRole('button', { name: /aprovar e criar loja/i }).click();
 
       const confirm = page.getByRole('alertdialog', { name: 'Aprovar cadastro' });
       await expect(confirm).toContainText('Ana Souza (ana@cadastro.test)');
-      await expect(confirm).toContainText('"Móveis da Ana" no plano Avançado');
+      await expect(confirm).toContainText('"Móveis da Ana" em teste');
       await page.screenshot({ path: testInfo.outputPath(`fila-confirmar-aprovar-${nome}.png`) });
       expect(mock.calls.filter(c => c.name === 'admin_approve_signup')).toHaveLength(0);
       await confirm.getByRole('button', { name: 'Aprovar' }).click();
@@ -78,9 +77,9 @@ for (const [nome, opts] of [
       await pronto.getByRole('button', { name: 'OK' }).click();
 
       const call = mock.calls.find(c => c.name === 'admin_approve_signup')!;
-      expect(call.args).toMatchObject({ p_request: request.id, p_plan: 'avancado', p_mode: 'trial', p_days: null, p_confirm_member: false });
+      expect(call.args).toMatchObject({ p_request: request.id, p_plan: null, p_mode: 'trial', p_days: null, p_confirm_member: false });
       const store = mock.stores.find(s => s.name === 'Móveis da Ana')!;
-      expect(store).toMatchObject({ plan: 'avancado', status: 'trial' });
+      expect(store).toMatchObject({ status: 'trial' });
       expect(mock.members.find(m => m.storeId === store.id)).toMatchObject({ userId: user.id, role: 'OWNER' });
       expect(mock.table('admin_audit_logs').map(l => l.action)).toEqual(['signup_approved']);
       await expect(fila.getByTestId('fila-contagem')).toHaveText('0');

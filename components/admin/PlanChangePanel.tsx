@@ -1,40 +1,34 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Trash2 } from 'lucide-react';
-import { changePlan, clearCustomPlan, fetchStoreModules, setCustomPlan } from '../../lib/adminApi';
+import { fetchStoreModules, setCustomPlan } from '../../lib/adminApi';
 import { StoreMember, listStoreMembers, removeStoreMember } from '../../lib/teamApi';
 import { StoreCustomValues, fetchStoreCustomValues } from '../../lib/storeCustomPlan';
-import {
-  CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME,
-  PLANS, PlanCode, formatPlanPrice, getPlan, planSellersLabel,
-} from '../../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME } from '../../lib/plans';
 import {
   CUSTOM_MODULE_OPTIONS, customPlanTrialNotice, describeCustomChange, formatCentsInput, formatReais, serverModuleKeys, withParents,
 } from '../../lib/customPlan';
 import { CustomPlanDraft, CustomPlanFields, EMPTY_CUSTOM_DRAFT, readCustomDraft } from './CustomPlanFields';
 import { alertDialog, confirmDialog } from '../UI';
 
-type PlanOrCustom = PlanCode | typeof CUSTOM_PLAN_CODE;
 /** Loja em teste: não aceita o Personalizado (decisão 63). */
 const TRIAL = 'trial';
 
 /**
- * Trocar plano (decisões 1, 4 e 34) e, desde 2/12, o plano Personalizado (migração 074).
- * Downgrade e limite menor: a tela avisa e obriga excluir os vendedores excedentes ANTES de salvar.
- * O banco confere de novo (limite, dependências, cobrança e trial).
- * Personalizado: entra e sai só por aqui (admin); o fluxo comum de troca recusa o Personalizado.
+ * Plano da loja: só o Personalizado (pedido do dono de 17/12). O admin digita o valor mensal, o limite de vendedores
+ * e os módulos. Sem plano fixo para escolher.
+ * - Valor "a definir": a loja aparece sem valor até o admin digitar um. Nenhuma cobrança é gerada enquanto estiver assim.
+ * - Downgrade de limite: a tela obriga excluir os vendedores excedentes ANTES de salvar.
+ * - O banco confere de novo (limite, dependências, cobrança manual e trial).
  */
 export const PlanChangePanel: React.FC<{
   storeId: string;
   storeName: string;
-  currentPlan: PlanOrCustom | typeof TRIAL | null;
+  currentPlan: typeof CUSTOM_PLAN_CODE | typeof TRIAL | null;
   onChanged: () => void;
 }> = ({ storeId, storeName, currentPlan, onChanged }) => {
   const isCustomNow = currentPlan === CUSTOM_PLAN_CODE;
   const isTrialNow = currentPlan === TRIAL;
   const trialNotice = customPlanTrialNotice(isTrialNow);
-  const [target, setTarget] = useState<PlanOrCustom>(
-    isCustomNow ? CUSTOM_PLAN_CODE : (currentPlan === null || isTrialNow ? 'inicio' : currentPlan),
-  );
   // Mostra a validação do Personalizado depois que o campo de valor foi tocado.
   const [valueTouched, setValueTouched] = useState(false);
   const [members, setMembers] = useState<StoreMember[] | null>(null);
@@ -59,7 +53,7 @@ export const PlanChangePanel: React.FC<{
         const granted = mods.filter(m => !m.core && m.override === 'grant').map(m => m.key as string);
         setSaved(values);
         setPreviousModules(granted);
-        // Preenche só o que o admin ainda não digitou.
+        // Preenche só o que o admin ainda não digitou. Valor "a definir" fica em branco.
         setDraft(prev => ({
           value: prev.value || (values.monthlyCents !== null ? formatCentsInput(values.monthlyCents) : ''),
           limit: prev.limit || (values.sellerLimit !== null ? String(values.sellerLimit) : ''),
@@ -82,15 +76,12 @@ export const PlanChangePanel: React.FC<{
 
   useEffect(() => { load(); }, [load]);
 
-  const isCustomTarget = target === CUSTOM_PLAN_CODE;
-  const standard = target === CUSTOM_PLAN_CODE ? null : getPlan(target);
   const { cents: customCents, limit: customLimitNum, problem: customProblem } = readCustomDraft(draft);
 
   const sellers = (members || []).filter(m => m.role === 'SELLER');
-  const limitForTarget = standard ? standard.maxSellers : (Number.isInteger(customLimitNum) ? customLimitNum : null);
+  const limitForTarget = Number.isInteger(customLimitNum) ? customLimitNum : null;
   const excess = members && limitForTarget !== null ? Math.max(0, sellers.length - limitForTarget) : 0;
-  const same = !isCustomTarget && target === currentPlan;
-  const canChange = !!members && !busy && excess === 0 && (isCustomTarget ? customProblem === null && !customLoading : !same);
+  const canSave = !isTrialNow && !!members && !busy && excess === 0 && customProblem === null && !customLoading;
 
   const removeSeller = async (m: StoreMember) => {
     if (!(await confirmDialog(`Excluir ${m.name || m.email} da loja "${storeName}"? A pessoa perde o acesso.`, { title: 'Excluir vendedor', confirmLabel: 'Excluir', danger: true }))) return;
@@ -106,43 +97,23 @@ export const PlanChangePanel: React.FC<{
   };
 
   const apply = async () => {
-    if (target === CUSTOM_PLAN_CODE) {
-      if (customLimitNum === null || customCents === null) return; // o botão já está desabilitado; guarda extra
-      const cents = customCents;
-      const modules = serverModuleKeys(customModules);
-      const removed = previousModules.filter(k => !modules.includes(k));
-      const removedText = removed.length
-        ? ` Saem: ${removed.map(k => CUSTOM_MODULE_OPTIONS.find(o => o.key === k)?.name ?? k).join(', ')}.`
-        : '';
-      const changeText = saved ? ` ${describeCustomChange(saved, { monthlyCents: cents, sellerLimit: customLimitNum })}` : '';
-      const text = `Salvar o ${CUSTOM_PLAN_NAME} de "${storeName}": ${formatReais(cents)}/mês, até ${customLimitNum} vendedor(es), ${modules.length} módulo(s) extra?${changeText}${removedText}`;
-      if (!(await confirmDialog(text, { title: 'Plano Personalizado', confirmLabel: 'Salvar' }))) return;
-      setBusy(true);
-      try {
-        await setCustomPlan(storeId, cents, customLimitNum, modules);
-        onChanged();
-        await alertDialog(`Plano de "${storeName}": ${CUSTOM_PLAN_NAME}, ${formatReais(cents)}/mês.`, 'Pronto');
-      } catch (e: any) {
-        await alertDialog(e?.message || 'Não foi possível salvar o plano. Nada foi alterado.', 'Erro');
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-
-    const plan = getPlan(target);
-    const question = isCustomNow
-      ? `Sair do ${CUSTOM_PLAN_NAME} e colocar "${storeName}" no plano ${plan.name}? Os módulos e o limite personalizados desta loja são removidos.`
-      : `Trocar o plano de "${storeName}" para ${plan.name}?`;
-    if (!(await confirmDialog(question, { title: 'Trocar plano', confirmLabel: 'Trocar plano' }))) return;
+    if (customLimitNum === null || customCents === null) return; // o botão já está desabilitado; guarda extra
+    const cents = customCents;
+    const modules = serverModuleKeys(customModules);
+    const removed = previousModules.filter(k => !modules.includes(k));
+    const removedText = removed.length
+      ? ` Saem: ${removed.map(k => CUSTOM_MODULE_OPTIONS.find(o => o.key === k)?.name ?? k).join(', ')}.`
+      : '';
+    const changeText = saved && !saved.pending ? ` ${describeCustomChange(saved, { monthlyCents: cents, sellerLimit: customLimitNum })}` : '';
+    const text = `Salvar o ${CUSTOM_PLAN_NAME} de "${storeName}": ${formatReais(cents)}/mês, até ${customLimitNum} vendedor(es), ${modules.length} módulo(s) extra?${changeText}${removedText}`;
+    if (!(await confirmDialog(text, { title: 'Plano Personalizado', confirmLabel: 'Salvar' }))) return;
     setBusy(true);
     try {
-      const res = isCustomNow ? await clearCustomPlan(storeId, target) : await changePlan(storeId, target);
+      await setCustomPlan(storeId, cents, customLimitNum, modules);
       onChanged();
-      const when = res?.status === 'agendado' && res.effective ? ` A troca vale a partir de ${new Date(res.effective).toLocaleString('pt-BR')}.` : '';
-      await alertDialog(`Plano de "${storeName}": ${plan.name}.${when}`, 'Pronto');
+      await alertDialog(`Plano de "${storeName}": ${CUSTOM_PLAN_NAME}, ${formatReais(cents)}/mês.`, 'Pronto');
     } catch (e: any) {
-      await alertDialog(e?.message || 'Não foi possível trocar o plano. Nada foi alterado.', 'Erro');
+      await alertDialog(e?.message || 'Não foi possível salvar o plano. Nada foi alterado.', 'Erro');
     } finally {
       setBusy(false);
     }
@@ -151,8 +122,16 @@ export const PlanChangePanel: React.FC<{
   const currentLabel = currentPlan === null
     ? 'sem assinatura'
     : isTrialNow ? 'Teste'
-    : currentPlan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_NAME
-    : getPlan(currentPlan).name;
+    : CUSTOM_PLAN_NAME;
+
+  if (isTrialNow) {
+    return (
+      <div className="space-y-3" data-testid="plan-change">
+        <p>Plano atual: <strong>{currentLabel}</strong></p>
+        <p role="note" className="text-sm text-wine-700 dark:text-slate-300">{trialNotice ?? 'Loja em teste: o Personalizado entra depois do fim do teste, em "Encerrar teste e contratar".'}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4" data-testid="plan-change">
@@ -170,44 +149,22 @@ export const PlanChangePanel: React.FC<{
             <p className="flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Lendo os valores salvos…</p>
           ) : (
             <ul className="flex flex-wrap gap-x-4 gap-y-1">
-              <li>Valor mensal: <strong>{saved.monthlyCents !== null ? `${formatReais(saved.monthlyCents)}/mês` : 'não encontrado'}</strong></li>
+              <li>Valor mensal: <strong data-testid="custom-saved-value">{saved.pending ? 'a definir' : saved.monthlyCents !== null ? `${formatReais(saved.monthlyCents)}/mês` : 'não encontrado'}</strong></li>
               <li>Limite de vendedores: <strong>{saved.sellerLimit ?? 'não encontrado'}</strong></li>
               <li>Vendedores hoje: <strong>{sellers.length}</strong></li>
             </ul>
           )}
+          {saved?.pending && (
+            <p className="text-xs text-wine-600 dark:text-slate-400">Digite o valor mensal abaixo para começar a cobrança. Enquanto estiver "a definir", nenhuma cobrança é gerada.</p>
+          )}
         </div>
       )}
 
-      <fieldset className="space-y-2">
-        <legend className="font-semibold text-wine-950 dark:text-white mb-1">Novo plano</legend>
-        {PLANS.map(p => (
-          <label key={p.code} className={`flex items-start gap-2 p-3 rounded-lg border cursor-pointer ${target === p.code ? 'border-wine-700 bg-wine-50 dark:bg-slate-700/50' : 'border-wine-100 dark:border-slate-700'}`}>
-            <input type="radio" name="novo-plano" checked={target === p.code} onChange={() => setTarget(p.code)} className="mt-1" />
-            <span>
-              <span className="font-semibold">{p.name}</span> — {formatPlanPrice(p.priceCents)}/mês · {planSellersLabel(p).toLowerCase()}
-              {p.code === currentPlan && <span className="ml-1 text-xs text-wine-500">(atual)</span>}
-            </span>
-          </label>
-        ))}
-        <label className={`flex items-start gap-2 p-3 rounded-lg border ${isTrialNow ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'} ${isCustomTarget ? 'border-wine-700 bg-wine-50 dark:bg-slate-700/50' : 'border-wine-100 dark:border-slate-700'}`}>
-          <input type="radio" name="novo-plano" checked={isCustomTarget} disabled={isTrialNow} onChange={() => setTarget(CUSTOM_PLAN_CODE)} aria-describedby={trialNotice ? 'custom-plan-help' : undefined} className="mt-1" />
-          <span>
-            <span className="font-semibold">{CUSTOM_PLAN_NAME}</span> — valor, módulos e limite de vendedores definidos para esta loja
-            {isCustomNow && <span className="ml-1 text-xs text-wine-500">(atual)</span>}
-            {trialNotice && (
-              <span id="custom-plan-help" className="block text-xs text-wine-500 dark:text-slate-400">{trialNotice}</span>
-            )}
-          </span>
-        </label>
-      </fieldset>
-
-      {isCustomTarget && (
-        <CustomPlanFields draft={draft} onChange={setDraft} valueTouched={valueTouched} onValueTouched={() => setValueTouched(true)}>
-          {isCustomNow && savedError && (
-            <p role="note" className="text-xs text-amber-800 dark:text-amber-200">Não foi possível ler os módulos atuais: marque-os de novo.</p>
-          )}
-        </CustomPlanFields>
-      )}
+      <CustomPlanFields draft={draft} onChange={setDraft} valueTouched={valueTouched} onValueTouched={() => setValueTouched(true)}>
+        {isCustomNow && savedError && (
+          <p role="note" className="text-xs text-amber-800 dark:text-amber-200">Não foi possível ler os módulos atuais: marque-os de novo.</p>
+        )}
+      </CustomPlanFields>
 
       {loadError && <p role="alert" className="text-red-700">{loadError}</p>}
       {!members && !loadError && <p className="flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Lendo a equipe…</p>}
@@ -215,12 +172,8 @@ export const PlanChangePanel: React.FC<{
       {members && excess > 0 && (
         <div role="alert" className="p-3 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-900 dark:text-amber-200 space-y-2" data-testid="downgrade-warning">
           <p className="font-semibold">
-            {standard
-              ? <>O plano {standard.name} aceita {standard.maxSellers} vendedor(es) e a loja tem {sellers.length}.</>
-              : <>O limite do {CUSTOM_PLAN_NAME} é {limitForTarget} vendedor(es) e a loja tem {sellers.length}.</>}
-            {' '}{isCustomTarget
-              ? <>Remova {excess} vendedor(es) antes de salvar. Nada é apagado automaticamente.</>
-              : <>Exclua {excess} vendedor(es) antes de trocar.</>}
+            O limite do {CUSTOM_PLAN_NAME} é {limitForTarget} vendedor(es) e a loja tem {sellers.length}.
+            {' '}Remova {excess} vendedor(es) antes de salvar. Nada é apagado automaticamente.
           </p>
           <ul className="divide-y divide-amber-200 dark:divide-amber-800">
             {sellers.map(m => (
@@ -235,12 +188,8 @@ export const PlanChangePanel: React.FC<{
         </div>
       )}
 
-      {members && standard && excess === 0 && !same && (
-        <p className="text-sm text-wine-600 dark:text-slate-400">A loja cabe no plano {standard.name}: módulos fora dele deixam de aparecer para a loja.</p>
-      )}
-
-      <button onClick={apply} disabled={!canChange} className="px-4 py-2 rounded-lg bg-wine-900 text-white text-sm font-semibold disabled:opacity-50">
-        {busy ? 'Salvando…' : isCustomTarget ? `Salvar ${CUSTOM_PLAN_NAME}` : 'Trocar plano'}
+      <button onClick={apply} disabled={!canSave} className="px-4 py-2 rounded-lg bg-wine-900 text-white text-sm font-semibold disabled:opacity-50">
+        {busy ? 'Salvando…' : `Salvar ${CUSTOM_PLAN_NAME}`}
       </button>
     </div>
   );

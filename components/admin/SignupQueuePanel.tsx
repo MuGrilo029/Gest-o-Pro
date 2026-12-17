@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Loader2, UserPlus, X } from 'lucide-react';
 import { alertDialog, confirmDialog } from '../UI';
-import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, PLANS, planSellersLabel } from '../../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME } from '../../lib/plans';
 import { SignupRequestRow, approveSignup, listSignupRequests, refuseSignup } from '../../lib/signupQueue';
 
 /**
  * Fila de cadastros públicos (migração 090). Só o dono do SaaS vê esta tela; o banco confere de novo.
- * - Aprovar: escolhe plano, modo e prazo (mesmas regras do "Criar loja"), confirma e a loja nasce pronta.
+ * - Aprovar: escolhe modo e prazo (mesmas regras do "Criar loja"), confirma e a loja nasce pronta. Pago entra no Personalizado; teste sem plano.
  * - Recusar: confirma; sai da fila, os dados pessoais do pedido são apagados (e-mail, nome e loja) e a recusa fica na auditoria.
  * - Atualiza sozinha a cada 15 s (só com a aba aberta); pedidos novos aparecem sem recarregar.
  */
@@ -19,22 +19,21 @@ const btnOutline = `${btn} border border-white/[0.1] bg-[#131826] text-slate-200
 const btnDanger = `${btn} border border-[#F43F5E]/35 bg-[#F43F5E]/10 text-[#FB7185] hover:bg-[#F43F5E]/20`;
 const field = 'mt-1 w-full rounded-lg border border-white/[0.08] px-3 py-2 text-sm bg-[#0D111C] text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#6366F1]/50';
 
-const PLAN_OPTIONS = [...PLANS.map(p => ({ code: p.code as string, name: `${p.name} (${planSellersLabel(p)})` })), { code: CUSTOM_PLAN_CODE as string, name: CUSTOM_PLAN_NAME }];
-const planName = (code: string) => (code === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_NAME : PLANS.find(p => p.code === code)?.name ?? code);
+/** Só o Personalizado para loja paga; loja em teste não tem plano (decisão de 17/12). */
+const planName = (code: string | null) => (code === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_NAME : 'Teste');
 const dateText = (d: Date) => d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 const ApproveForm: React.FC<{
   row: SignupRequestRow;
   busy: boolean;
-  onApprove: (input: { plan: string; mode: 'trial' | 'paid'; days?: number }) => void;
+  onApprove: (input: { plan: string | null; mode: 'trial' | 'paid'; days?: number }) => void;
   onCancel: () => void;
 }> = ({ row, busy, onApprove, onCancel }) => {
-  const [plan, setPlan] = useState<string>('inicio');
   const [mode, setMode] = useState<'trial' | 'paid'>('trial');
   const [days, setDays] = useState('30');
   const daysNum = Math.floor(Number(days));
-  const customNeedsPaid = plan === CUSTOM_PLAN_CODE && mode !== 'paid';
-  const valid = !customNeedsPaid && (mode === 'trial' || (daysNum >= 1 && daysNum <= 3650));
+  const valid = mode === 'trial' || (daysNum >= 1 && daysNum <= 3650);
+  const plan = mode === 'paid' ? CUSTOM_PLAN_CODE : null;
 
   return (
     <form
@@ -42,12 +41,6 @@ const ApproveForm: React.FC<{
       className="mt-3 space-y-3 rounded-lg border border-[#6366F1]/30 bg-[#0D111C] p-3 text-sm"
       data-testid="fila-form-aprovar"
     >
-      <label className="block">
-        <span className="text-xs font-semibold uppercase text-slate-400">Plano</span>
-        <select aria-label="Plano da loja" value={plan} onChange={e => setPlan(e.target.value)} className={field} disabled={busy}>
-          {PLAN_OPTIONS.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
-        </select>
-      </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           <span className="text-xs font-semibold uppercase text-slate-400">Modo</span>
@@ -63,7 +56,7 @@ const ApproveForm: React.FC<{
           </label>
         )}
       </div>
-      {customNeedsPaid && <p className="text-xs text-[#FB7185]">O plano {CUSTOM_PLAN_NAME} é só para loja paga.</p>}
+      {mode === 'paid' && <p className="text-xs text-slate-400">Loja paga entra no {CUSTOM_PLAN_NAME}: valor, limite e módulos são definidos depois, na ficha da loja.</p>}
       {row.memberElsewhere && (
         <p className="text-xs text-amber-300" data-testid="fila-aviso-membro">Esta conta já participa de outra loja (ex.: como vendedor). Aprovar cria uma loja própria para ela.</p>
       )}
@@ -122,7 +115,7 @@ export const SignupQueuePanel: React.FC<{ onApproved: () => void }> = ({ onAppro
     }
   };
 
-  const approve = (row: SignupRequestRow, input: { plan: string; mode: 'trial' | 'paid'; days?: number }) => {
+  const approve = (row: SignupRequestRow, input: { plan: string | null; mode: 'trial' | 'paid'; days?: number }) => {
     const prazo = input.mode === 'paid' ? `pago por ${input.days} dia(s)` : 'em teste (prazo padrão)';
     const membro = row.memberElsewhere ? '\n\nAtenção: esta conta já participa de outra loja.' : '';
     return run(row.id, async () => {

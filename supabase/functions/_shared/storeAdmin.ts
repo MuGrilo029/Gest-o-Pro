@@ -7,8 +7,8 @@ export interface Reply { status: number; body: Record<string, unknown> }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// customizado (Personalizado, 084): só em loja paga; valor e módulos vêm depois, pela admin_set_custom_plan (074).
-const PLANS = ['inicio', 'crescimento', 'avancado', 'customizado'];
+// Só o Personalizado (customizado) para loja paga; valor e módulos vêm depois, pela admin_set_custom_plan (074).
+// Loja em teste não tem plano (plano vazio). Planos fixos (inicio, crescimento, avancado) estão desativados (decisão de 17/12).
 const FILE_BATCH = 100;
 const MAX_FILE_BATCHES = 100; // até 10 mil arquivos por chamada; o resto sai na repetição
 
@@ -43,9 +43,9 @@ export async function createStore(caller: any, admin: any, body: any, tempPasswo
   if (storeName.length < 2) return fail('Informe o nome da loja.');
   if (ownerName.length < 2) return fail('Informe o nome do dono.');
   if (!EMAIL_RE.test(email) || email.length > 254) return fail('Informe um e-mail válido.');
-  if (!PLANS.includes(plan)) return fail('Plano inválido. Use inicio, crescimento, avancado ou customizado.');
   if (mode !== 'trial' && mode !== 'paid') return fail('Modo inválido (use trial ou paid).');
-  if (plan === 'customizado' && mode !== 'paid') return fail('O plano Personalizado é só para loja paga (contrato manual).');
+  if (mode === 'paid' && plan !== 'customizado') return fail('Loja paga entra no plano Personalizado.');
+  if (mode === 'trial' && plan !== '') return fail('Loja em teste não tem plano.');
   if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return fail('Prazo inválido (1 a 3650 dias).');
 
   const lookup = async () => caller.rpc('admin_lookup_login', { p_email: email, p_request_id: requestId });
@@ -83,7 +83,7 @@ export async function createStore(caller: any, admin: any, body: any, tempPasswo
   }
 
   const created = await caller.rpc('admin_create_store_with_owner', {
-    p_request_id: requestId, p_owner: userId, p_store_name: storeName, p_plan: plan, p_mode: mode, p_days: days,
+    p_request_id: requestId, p_owner: userId, p_store_name: storeName, p_plan: mode === 'paid' ? 'customizado' : null, p_mode: mode, p_days: days,
   });
   if (created.error) {
     if (createdNow) {

@@ -3,7 +3,7 @@ import {
   CUSTOM_MODULE_OPTIONS, formatCentsInput, formatReais, optionalModuleKeys, parseReaisToCents, serverModuleKeys,
   validateCustomPlan, withParents, withoutDependents,
 } from '../lib/customPlan';
-import { CUSTOM_PLAN_CODE, CUSTOM_SELLER_MAX, CUSTOM_SELLER_MIN, PLANS, isPlanCode } from '../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_SELLER_MAX, CUSTOM_SELLER_MIN, LEGACY_PLANS as PLANS, isPlanCode } from '../lib/plans';
 
 describe('plano Personalizado: código e fora da lista de preços', () => {
   it('o código é customizado e não entra em PLANS nem vira plano escolhível pelo fluxo comum', () => {

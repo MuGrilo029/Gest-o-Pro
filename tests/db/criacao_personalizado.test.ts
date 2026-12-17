@@ -86,6 +86,6 @@ describe('criação de loja no Personalizado (084)', () => {
     const res = await fn.call(admin, { action: 'create_store', request_id: '00000000-0000-4000-8000-000000000005',
       store_name: 'Loja Edge', owner_name: 'Dono Edge', email: 'dono.edge@teste.local', plan: 'customizado', mode: 'trial' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/só para loja paga/);
+    expect(res.body.error).toMatch(/Loja em teste não tem plano/);
   });
 });

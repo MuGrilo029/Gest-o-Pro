@@ -17,7 +17,6 @@ test.describe('painel admin', () => {
     await dialog.getByLabel(/nome da loja/i).fill(storeName);
     await dialog.getByLabel(/nome do dono/i).fill('Dono Novo');
     await dialog.getByLabel(/e-mail do dono/i).fill(`novo-${suffix}@e2e.test`);
-    await dialog.getByLabel(/plano/i).selectOption('avancado');
     await dialog.getByLabel('Paga').check();
     await dialog.getByLabel(/prazo pago/i).fill('30');
     await dialog.getByRole('button', { name: /^criar loja$/i }).click();
@@ -29,7 +28,7 @@ test.describe('painel admin', () => {
     await expect(page.getByTestId('admin-store-row').filter({ hasText: storeName })).toBeVisible();
     if (db) {
       const created = db.stores.find(s => s.name === storeName)!;
-      expect(created.plan).toBe('avancado');
+      expect(created.plan).toBe('customizado');
       expect(created.status).toBe('active');
       // Uma chamada só (create_store), com a chave de repetição; a tela não chama mais admin_create_client.
       const calls = db.calls.filter(c => c.name === 'manage-users' && c.args.action === 'create_store');

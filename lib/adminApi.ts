@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { MODULES, ModuleKey } from './modules';
-import { CUSTOM_PLAN_CODE, PlanCode } from './plans';
+import { CUSTOM_PLAN_CODE } from './plans';
 import { callManageUsers } from './teamApi';
 import type { CreateStoreData } from './createStoreRequest';
 import type { EndTrialCycle, EndTrialPlan } from './endTrial';
@@ -82,7 +82,7 @@ export interface AdminStorePage {
 
 export interface AdminStoreFilters {
   status?: StoreStatus | '';
-  plan?: PlanCode | 'customizado' | '';
+  plan?: typeof CUSTOM_PLAN_CODE | '';
   emTeste?: boolean;
   q?: string;
 }
@@ -133,9 +133,9 @@ export const listStores = async (
 
 // ---------------------------------------------------------------- criação
 
-/** Entrada da criação de loja: plano de PLANS, ou 'customizado' (Personalizado, definido depois pelo admin na ficha da loja). */
+/** Entrada da criação de loja. Loja paga: plano Personalizado (valor e módulos depois, na ficha). Teste: sem plano. */
 export interface CreateStoreInput extends Omit<CreateStoreData, 'plan'> {
-  plan: PlanCode | typeof CUSTOM_PLAN_CODE;
+  plan: typeof CUSTOM_PLAN_CODE | null;
 }
 
 export interface CreateStoreResult {
@@ -215,13 +215,6 @@ export const closeStore = (storeId: string) =>
 
 export interface PlanChangeResult { kind?: string; status?: string; effective?: string | null; plan?: string }
 
-/**
- * Troca de plano (RPC 037). O banco recusa o downgrade enquanto houver vendedores acima do limite;
- * a tela já obriga a excluir os excedentes antes de chamar (decisão 4).
- */
-export const changePlan = (storeId: string, plan: PlanCode) =>
-  requireAdminFunction<PlanChangeResult>('admin_request_plan_change', { p_store: storeId, p_plan: plan });
-
 export interface CustomPlanResult { plan?: string; monthly_cents?: number; seller_limit?: number; modules?: string[] }
 
 /**
@@ -232,10 +225,6 @@ export const setCustomPlan = (storeId: string, monthlyCents: number, sellerLimit
   requireAdminFunction<CustomPlanResult>('admin_set_custom_plan', {
     p_store: storeId, p_monthly_cents: monthlyCents, p_seller_limit: sellerLimit, p_modules: modules,
   });
-
-/** Sai do Personalizado para um plano padrão (RPC 074): apaga módulos e limite da loja. */
-export const clearCustomPlan = (storeId: string, toPlan: PlanCode) =>
-  requireAdminFunction<PlanChangeResult>('admin_clear_custom_plan', { p_store: storeId, p_to_plan: toPlan });
 
 // ---------------------------------------------------------------- encerrar teste
 

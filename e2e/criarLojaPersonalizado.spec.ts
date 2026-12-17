@@ -35,7 +35,8 @@ test.describe('criar loja: plano Personalizado', () => {
   test('outros planos não mostram o aviso do Personalizado', async ({ page, db }) => {
     mustMock(db);
     const dialog = await openForm(page);
-    await dialog.getByLabel(/plano/i).selectOption('crescimento');
     await expect(dialog.getByRole('note')).toHaveCount(0);
+    await dialog.getByLabel('Paga').check();
+    await expect(dialog.getByRole('note')).toContainText(/valor mensal e os módulos.*definidos depois, pelo admin, na ficha da loja/i);
   });
 });

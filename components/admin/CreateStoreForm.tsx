@@ -1,16 +1,17 @@
 import React, { useRef, useState } from 'react';
 import { CreateStoreInput, CreateStoreResult, REQUEST_REUSED_PREFIX, createStore, friendlyDbError } from '../../lib/adminApi';
-import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, PLANS, PlanCode, formatPlanPrice, planSellersLabel } from '../../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME } from '../../lib/plans';
 import { forgetRequest, requestIdFor } from '../../lib/createStoreRequest';
 import { TempPasswordNotice } from '../TempPasswordNotice';
 
 /**
  * Criar loja pelo admin (decisões 30 e 34; pedido do dono de 27/11): uma chamada só no servidor,
  * que cria loja e login juntos, sem deixar loja órfã.
+ * - Loja paga: plano Personalizado. Valor, módulos e limite de vendedores são definidos depois, na ficha da loja.
+ * - Loja em teste: sem plano (o prazo segue o padrão do servidor).
  * - Um envio por vez (trava imediata, além do botão desabilitado).
  * - Tentar de novo com os mesmos dados reusa a mesma chave de repetição: não duplica.
  * - Senha provisória aparece só quando a conta é nova.
- * Duração do teste: padrão do servidor (decisão 3 pendente com o dono).
  */
 export const CreateStoreForm: React.FC<{
   onCreated: () => void;
@@ -20,7 +21,6 @@ export const CreateStoreForm: React.FC<{
   const [storeName, setStoreName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [email, setEmail] = useState('');
-  const [plan, setPlan] = useState<PlanCode | typeof CUSTOM_PLAN_CODE>('inicio');
   const [mode, setMode] = useState<'trial' | 'paid'>('trial');
   const [days, setDays] = useState('30');
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,12 @@ export const CreateStoreForm: React.FC<{
     setBusy(true);
     onBusyChange?.(true);
     setError(null);
-    const input: CreateStoreInput = { storeName, ownerName, email, plan, mode, days: mode === 'paid' ? daysNum : undefined };
+    const input: CreateStoreInput = {
+      storeName, ownerName, email,
+      plan: mode === 'paid' ? CUSTOM_PLAN_CODE : null,
+      mode,
+      days: mode === 'paid' ? daysNum : undefined,
+    };
     try {
       const res = await createStore(input, requestIdFor(input));
       forgetRequest(input);
@@ -82,24 +87,18 @@ export const CreateStoreForm: React.FC<{
         <label className="block">Nome da loja *<input className={input} value={storeName} onChange={e => setStoreName(e.target.value)} /></label>
         <label className="block">Nome do dono *<input className={input} value={ownerName} onChange={e => setOwnerName(e.target.value)} /></label>
         <label className="block">E-mail do dono *<input type="email" autoComplete="off" className={input} value={email} onChange={e => setEmail(e.target.value)} /></label>
-        <label className="block">Plano
-          <select className={input} value={plan} onChange={e => setPlan(e.target.value as PlanCode | typeof CUSTOM_PLAN_CODE)}>
-            {PLANS.map(p => <option key={p.code} value={p.code}>{p.name} — {formatPlanPrice(p.priceCents)}/mês · {planSellersLabel(p).toLowerCase()}</option>)}
-            <option value={CUSTOM_PLAN_CODE}>{CUSTOM_PLAN_NAME} — valor e módulos definidos depois, pelo admin</option>
-          </select>
-        </label>
-        {plan === CUSTOM_PLAN_CODE && (
-          <p role="note" className="text-xs rounded-xl border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-800 p-2.5 text-wine-700 dark:text-slate-300">
-            O valor mensal e os módulos do plano {CUSTOM_PLAN_NAME} são definidos depois, pelo admin, na ficha da loja.
-          </p>
-        )}
         <fieldset className="space-y-1">
           <legend className="font-medium">Tipo</legend>
           <label className="flex gap-2"><input type="radio" name="modo" checked={mode === 'trial'} onChange={() => setMode('trial')} /> Em teste (prazo padrão do sistema)</label>
-          <label className="flex gap-2"><input type="radio" name="modo" checked={mode === 'paid'} onChange={() => setMode('paid')} /> Paga</label>
+          <label className="flex gap-2"><input type="radio" name="modo" checked={mode === 'paid'} onChange={() => setMode('paid')} /> Paga ({CUSTOM_PLAN_NAME})</label>
         </fieldset>
         {mode === 'paid' && (
-          <label className="block">Prazo pago (dias) *<input type="number" min={1} max={3650} className={input} value={days} onChange={e => setDays(e.target.value)} /></label>
+          <>
+            <p role="note" className="text-xs rounded-xl border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-800 p-2.5 text-wine-700 dark:text-slate-300">
+              Loja paga entra no plano {CUSTOM_PLAN_NAME}. O valor mensal, os módulos e o limite de vendedores são definidos depois, pelo admin, na ficha da loja.
+            </p>
+            <label className="block">Prazo pago (dias) *<input type="number" min={1} max={3650} className={input} value={days} onChange={e => setDays(e.target.value)} /></label>
+          </>
         )}
       </fieldset>
       <p className="text-xs text-wine-500 dark:text-slate-400">Se o e-mail ainda não tiver conta, ela é criada com uma senha provisória, mostrada uma vez; o dono troca depois.</p>

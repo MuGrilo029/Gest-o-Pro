@@ -6,7 +6,7 @@ import { formatRemaining } from '../SubscriptionBanner';
 import {
   AdminStoreFilters, AdminStoreRow, StoreStatus, closeStore, extendStore, listStores, setStoreStatus,
 } from '../../lib/adminApi';
-import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, PLANS, PlanCode, isPlanCode } from '../../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, LEGACY_PLANS } from '../../lib/plans';
 import { CreateStoreForm } from './CreateStoreForm';
 import { PlanChangePanel } from './PlanChangePanel';
 import { ModuleOverridesPanel } from './ModuleOverridesPanel';
@@ -38,7 +38,7 @@ const STATUS_CLASS: Record<StoreStatus, string> = {
   suspended: 'bg-[#64748B]/20 text-slate-300 border border-[#64748B]/30',
   expired: 'bg-[#F43F5E]/15 text-[#FB7185] border border-[#F43F5E]/30',
 };
-const PLAN_LABEL: Record<string, string> = Object.fromEntries([...PLANS.map(p => [p.code, p.name]), ['trial', 'Teste'], [CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME]]);
+const PLAN_LABEL: Record<string, string> = Object.fromEntries([...LEGACY_PLANS.map(p => [p.code, p.name]), ['trial', 'Teste'], [CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME]]);
 
 export const planLabel = (plan: string | null) => (plan ? PLAN_LABEL[plan] ?? 'Plano legado' : 'Sem assinatura');
 
@@ -229,9 +229,8 @@ export const AdminPanel: React.FC = () => {
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
           <input aria-label="Buscar loja ou e-mail do dono" placeholder="Buscar loja ou e-mail do dono" value={search} onChange={e => setSearch(e.target.value)} className={field} />
-          <select aria-label="Plano" value={filters.plan} onChange={e => setFilters(f => ({ ...f, plan: e.target.value as PlanCode | typeof CUSTOM_PLAN_CODE | '' }))} className={field}>
+          <select aria-label="Plano" value={filters.plan} onChange={e => setFilters(f => ({ ...f, plan: e.target.value as typeof CUSTOM_PLAN_CODE | '' }))} className={field}>
             <option value="">Todos os planos</option>
-            {PLANS.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
             <option value={CUSTOM_PLAN_CODE}>{CUSTOM_PLAN_NAME}</option>
           </select>
           <select aria-label="Status" value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value as StoreStatus | '' }))} className={field}>
@@ -470,7 +469,7 @@ export const AdminPanel: React.FC = () => {
                     key={selected.id}
                     storeId={selected.id}
                     storeName={selected.name}
-                    currentPlan={selected.plan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_CODE : selected.plan === 'trial' ? 'trial' : isPlanCode(selected.plan) ? selected.plan : null}
+                    currentPlan={selected.plan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_CODE : selected.plan === 'trial' ? 'trial' : null}
                     onChanged={load}
                   />
                 )}

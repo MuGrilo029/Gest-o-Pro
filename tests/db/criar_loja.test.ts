@@ -11,7 +11,8 @@ let admin: string, outsider: string;
 let seeded: string[] = [];
 
 beforeAll(async () => {
-  t = await createTestDb();
+  // Com a 094 aplicada: planos fixos desativados e teste sem plano (estado alvo).
+  t = await createTestDb({ extra: ['094_fim_planos_fixos.sql'] });
   fn = await loadManageUsers(t);
   admin = await t.createUser('admin@teste.local', { platformAdmin: true });
   outsider = await t.createUser('comum@teste.local');
@@ -22,7 +23,7 @@ beforeEach(() => { for (const k of Object.keys(fn.faults)) delete (fn.faults as 
 
 const input = (email: string, extra: Record<string, unknown> = {}) => ({
   action: 'create_store', request_id: randomUUID(), store_name: `Loja ${email}`, owner_name: 'Dona Teste',
-  email, plan: 'inicio', mode: 'trial', ...extra,
+  email, plan: null, mode: 'trial', ...extra, // teste não tem plano (decisão de 17/12)
 });
 const userByEmail = async (email: string) => (await t.sql<any>('SELECT * FROM auth.users WHERE lower(email) = lower($1)', [email]))[0];
 const storesNamed = (name: string) => t.sql<any>('SELECT * FROM stores WHERE name = $1', [name]);
@@ -40,7 +41,8 @@ async function expectOwnerCanEnter(owner: string, store: string, plan: string) {
   expect((await t.sql<any>('SELECT is_active FROM stores WHERE id = $1', [store]))[0].is_active).toBe(true);
   const on = async (m: string) => (await t.as<any>(owner, 'SELECT store_module_enabled($1, $2) v', [store, m]))[0].v;
   expect(await on('financial')).toBe(true);
-  expect(await on('boletos')).toBe(plan !== 'inicio');
+  // Teste enxerga o Avançado inteiro (regra do teste); Personalizado novo só tem o core até o admin definir os módulos.
+  expect(await on('boletos')).toBe(plan === 'trial');
   const [{ r }] = await t.as<any>(owner, 'SELECT create_sale($1::jsonb, $2::jsonb) r', [
     JSON.stringify({ total: 10, payment_type: 'FULL', payment_method: 'PIX' }),
     JSON.stringify([{ product_name: 'Avulso', quantity: 1, unit_price: 10 }])]);
@@ -64,17 +66,19 @@ describe('create_store', () => {
     expect(res.body).toMatchObject({ ok: true, account_created: true, temporary_password: '12345678', already_created: false });
     const u = await userByEmail('novo.teste@teste.local');
     expect(u.encrypted_password).toBe('12345678');
-    await expectOwnerCanEnter(u.id, res.body.store_id, 'inicio');
+    await expectOwnerCanEnter(u.id, res.body.store_id, 'trial');
     const [s] = await storesNamed(req.store_name);
     expect(s).toMatchObject({ status: 'trial', billing_mode: 'manual_contract' });
   });
 
   it('e-mail novo, loja paga: assinatura ativa no plano e prazo pedido', async () => {
-    const res = await fn.call(admin, input('paga@teste.local', { plan: 'crescimento', mode: 'paid', days: 45 }));
+    const res = await fn.call(admin, input('paga@teste.local', { plan: 'customizado', mode: 'paid', days: 45 }));
     expect(res.status).toBe(200);
-    const [sub] = await t.sql<any>(`SELECT plan_id, status, round(extract(epoch FROM current_period_end - now()) / 86400)::int d FROM subscriptions WHERE store_id = $1`, [res.body.store_id]);
-    expect(sub).toEqual({ plan_id: 'crescimento', status: 'active', d: 45 });
-    await expectOwnerCanEnter((await userByEmail('paga@teste.local')).id, res.body.store_id, 'crescimento');
+    const [st] = await t.sql<any>(`SELECT plan, status, custom_seller_limit AS lim, round(extract(epoch FROM valid_until - now()) / 86400)::int d FROM stores WHERE id = $1`, [res.body.store_id]);
+    expect(st).toEqual({ plan: 'customizado', status: 'active', lim: 1, d: 45 });
+    // Personalizado não cria assinatura aqui: valor e módulos vêm depois, pelo admin.
+    expect(await t.sql('SELECT 1 FROM subscriptions WHERE store_id = $1', [res.body.store_id])).toHaveLength(0);
+    await expectOwnerCanEnter((await userByEmail('paga@teste.local')).id, res.body.store_id, 'customizado');
   });
 
   it('e-mail com conta: liga como dono sem trocar a senha nem informar senha provisória', async () => {
@@ -86,18 +90,20 @@ describe('create_store', () => {
     expect(fn.calls.createUser).toBe(before);
     expect(fn.calls.updateUser).toBe(0);
     expect((await userByEmail('ja.existe@teste.local')).encrypted_password).toBe('senha-dele');
-    await expectOwnerCanEnter(id, res.body.store_id, 'inicio');
+    await expectOwnerCanEnter(id, res.body.store_id, 'trial');
   });
 
   it('e-mail que é vendedor em outra loja: vira dono da nova e continua entrando nas duas', async () => {
     const boss = await t.createUser('chefe@teste.local');
-    const other = await t.createStore('Outra', boss, { plan: 'avancado' });
+    const other = await t.createStore('Outra', boss);
+    // Personalizado exige limite (CHECK stores_customizado_tem_limite): mesmo limite 6 que o Avançado tinha.
+    await t.sql("UPDATE stores SET plan = 'customizado', custom_seller_limit = 6 WHERE id = $1", [other]);
     const id = await t.createUser('vendedor.outra@teste.local');
     await t.addMember(other, id, 'SELLER');
     const res = await fn.call(admin, input('vendedor.outra@teste.local'));
     expect(res.status).toBe(200);
     expect((await t.sql<any>('SELECT active_store_id a FROM profiles WHERE id = $1', [id]))[0].a).toBe(other);
-    await expectOwnerCanEnter(id, res.body.store_id, 'inicio');
+    await expectOwnerCanEnter(id, res.body.store_id, 'trial');
   });
 
   it('conta com e-mail não confirmado: recusada na função e no banco; nada é criado, ligado ou apagado', async () => {
@@ -108,7 +114,7 @@ describe('create_store', () => {
     expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/^CONTA_NAO_CONFIRMADA:.*não deve clicar no link.*crie a loja de novo\.$/);
     for (const q of [`SELECT * FROM admin_create_client('vitima@teste.local', 'X')`,
-      `SELECT admin_create_store_with_owner(gen_random_uuid(), '${id}', 'X', 'inicio')`]) {
+      `SELECT admin_create_store_with_owner(gen_random_uuid(), '${id}', 'X', NULL)`]) {
       expect(await t.fails(admin, q), q).toMatch(/CONTA_NAO_CONFIRMADA/);
     }
     expect([fn.calls.createUser, fn.calls.deleteUser]).toEqual([before.users, before.deleted]);
@@ -119,7 +125,8 @@ describe('create_store', () => {
 
   it('equipe (create_member): conta não confirmada não ganha vínculo, nem pelo admin nem pelo dono', async () => {
     const boss = await t.createUser('chefe.equipe@teste.local');
-    const store = await t.createStore('Equipe', boss, { plan: 'avancado' });
+    const store = await t.createStore('Equipe', boss);
+    await t.sql("UPDATE stores SET plan = 'customizado', custom_seller_limit = 6 WHERE id = $1", [store]);
     const id = await t.createUser('pendente@teste.local');
     await t.sql('UPDATE auth.users SET email_confirmed_at = NULL WHERE id = $1', [id]);
     const body = { action: 'create_member', store_id: store, email: 'pendente@teste.local', name: 'P' };
@@ -168,9 +175,9 @@ describe('create_store', () => {
 
   const breakStores = async () => {
     await t.sql(`CREATE FUNCTION public.zz_falha() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha simulada'; END $$`);
-    await t.sql(`CREATE TRIGGER zz_falha BEFORE INSERT ON public.subscriptions FOR EACH ROW EXECUTE FUNCTION public.zz_falha()`);
+    await t.sql(`CREATE TRIGGER zz_falha BEFORE INSERT ON public.company_settings FOR EACH ROW EXECUTE FUNCTION public.zz_falha()`);
     return async () => {
-      await t.sql('DROP TRIGGER zz_falha ON public.subscriptions');
+      await t.sql('DROP TRIGGER zz_falha ON public.company_settings');
       await t.sql('DROP FUNCTION public.zz_falha()');
     };
   };
@@ -211,7 +218,7 @@ describe('create_store', () => {
     const again = await fn.call(admin, { ...req, request_id: randomUUID() });
     expect(again.body).toMatchObject({ ok: true, account_created: true, temporary_password: '12345678' });
     expect((await userByEmail('sobrou@teste.local')).id).toBe(left.id);
-    await expectOwnerCanEnter(left.id, again.body.store_id, 'inicio');
+    await expectOwnerCanEnter(left.id, again.body.store_id, 'trial');
   });
 
   it('repetição da mesma requisição não duplica e devolve a mesma loja', async () => {
