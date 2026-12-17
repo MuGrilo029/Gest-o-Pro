@@ -27,6 +27,26 @@ export const NoStore: React.FC = () => {
     return () => { alive = false; };
   }, [isPlatformAdmin]);
 
+  // Enquanto o cadastro está pendente, consulta o status sozinho: ao ser aprovado, recarrega e entra.
+  // Para quando sai de "pending" (aprovado ou recusado), e a tela não recarrega em loop.
+  useEffect(() => {
+    if (isPlatformAdmin || request?.status !== 'pending') return;
+    let busy = false;
+    const id = window.setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const r = await mySignupRequest();
+        if (!r) return;
+        setRequest(r);
+        if (r.status === 'approved') await reload();
+      } finally {
+        busy = false;
+      }
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [isPlatformAdmin, request?.status, reload]);
+
   const checkAgain = async () => {
     setChecking(true);
     try {
@@ -88,11 +108,11 @@ export const NoStore: React.FC = () => {
         ) : request?.status === 'pending' || request?.status === 'approved' ? (
           <div data-testid="cadastro-em-analise">
             <h1 className="text-2xl font-bold text-center text-wine-950 dark:text-white mb-2 flex items-center justify-center gap-2">
-              <Clock size={22} aria-hidden="true" /> Cadastro em análise
+              <Clock size={22} aria-hidden="true" /> Aguardando a aprovação do administrador
             </h1>
             <p className="text-center text-wine-600 dark:text-slate-400 mb-6">
               Recebemos o cadastro da loja <strong className="text-wine-900 dark:text-white">{request.storeName}</strong>.
-              O acesso é liberado assim que a equipe do Gestão Pro aprovar. Depois, toque em "Verificar de novo".
+              Esta tela atualiza sozinha: o acesso entra assim que a equipe do Gestão Pro aprovar. Nenhum e-mail é enviado.
             </p>
             <button
               onClick={checkAgain}

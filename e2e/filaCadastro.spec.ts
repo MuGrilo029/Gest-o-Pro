@@ -141,6 +141,21 @@ for (const [nome, opts] of [
       await expect(page.getByRole('button', { name: /^dashboard$/i })).toHaveCount(0);
     });
 
+    test('aprovado enquanto espera: a tela entra sozinha, sem recarregar', async ({ page, db }) => {
+      const mock = mustMock(db);
+      const { user, request } = pending(mock, 'clara@cadastro.test', 'Clara Dias', 'Casa da Clara');
+      await loginAs(page, 'clara@cadastro.test', 'senha-cadastro');
+      await expect(page.getByTestId('cadastro-em-analise')).toContainText('Casa da Clara');
+      // Admin aprova: cria a loja e o vínculo de dono, e o pedido vira approved (como a RPC faz).
+      const store = { id: uuid(), name: 'Casa da Clara', status: 'trial' as const, plan: 'inicio', ownerEmail: user.email, endsAt: new Date(Date.now() + 3600000).toISOString(), createdAt: new Date().toISOString() };
+      mock.stores.push(store as any);
+      mock.members.push({ storeId: store.id, userId: user.id, email: user.email, name: user.name, role: 'OWNER', permissions: [] });
+      request.status = 'approved' as any;
+      // Sem recarregar: a consulta automática (5 s) faz a entrada.
+      await expect(page.getByTestId('cadastro-em-analise')).toHaveCount(0, { timeout: 20000 });
+      await expect(page.getByRole('main').getByRole('heading', { name: /Dashboard/ })).toBeVisible({ timeout: 10000 });
+    });
+
     test('recusado vê "não aprovado" e continua sem acesso', async ({ page, db }, testInfo) => {
       const mock = mustMock(db);
       const refused = pending(mock, 'bruno@cadastro.test', 'Bruno Lima', 'Casa do Bruno');
