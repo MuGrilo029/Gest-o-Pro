@@ -1,4 +1,11 @@
 {
+  "rewrites": [
+    {
+      "source": "/api/manage-users",
+      "has": [{ "type": "host", "value": "gest-o-pro-git-teste-murlos-projects.vercel.app" }],
+      "destination": "https://yfyckreoprwfwhjadfkl.supabase.co/functions/v1/manage-users"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

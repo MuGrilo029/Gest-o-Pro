@@ -43,8 +43,42 @@ export const listStoreMembers = async (storeId: string): Promise<StoreMember[]> 
   }));
 };
 
+/**
+ * A manage-users só aceita chamadas do navegador vindas do endereço publicado (lista ALLOWED_ORIGINS).
+ * No endereço fixo da branch de teste ela é chamada por /api/manage-users, no próprio site, e a Vercel
+ * repassa ao Supabase (rewrite em vercel.json, só para este endereço). Login e permissão continuam
+ * conferidos pela função. Nos outros endereços, nada muda.
+ */
+export const TEST_HOST = 'gest-o-pro-git-teste-murlos-projects.vercel.app';
+export const usesTestProxy = (hostname: string): boolean => hostname === TEST_HOST;
+
+const invokeThroughTestProxy = async (body: Record<string, unknown>) => {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error('Faça login novamente.');
+  let res: Response;
+  try {
+    res = await fetch('/api/manage-users', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${data.session.access_token}`,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Não foi possível falar com o servidor. Confira a internet e tente de novo.');
+  }
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload || payload.error) {
+    throw new Error(friendlyTeamError(String(payload?.error || 'O servidor não respondeu como esperado. Tente de novo.')));
+  }
+  return payload;
+};
+
 /** Chama a Edge Function manage-users e devolve a mensagem de erro dela, se houver. */
 export const callManageUsers = async (body: Record<string, unknown>) => {
+  if (usesTestProxy(window.location.hostname)) return invokeThroughTestProxy(body);
   const { data, error } = await supabase.functions.invoke('manage-users', { body });
   if (error) {
     let message = error.message;
