@@ -5,6 +5,7 @@ import { Card, Button, Input, Modal } from '../components/UI';
 import { formatISO, parseISO, isInRange as utilsIsInRange, formatDisplayDate } from '../lib/utils';
 import { isDirectCost, matchCategory } from '../lib/reportRules';
 import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../lib/salesSeries';
+import { creditIndicators, isInCalendarMonth, salesRevenue } from '../lib/salesIndicators';
 import { SalesPeriodChart } from '../components/reports/SalesPeriodChart';
 
 import {
@@ -485,17 +486,9 @@ export const Reports: React.FC = () => {
         const dailyExpense = avgMonthlyExpenses / 30;
         const cashDays = dailyExpense > 0 ? Math.floor(currentBalance / dailyExpense) : 0;
 
-        const periodSales = (sales || []).filter(s => isInRange(s.date));
-        const totalSalesAmount = periodSales.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-        const installmentSalesAmount = periodSales
-            .filter(s => {
-                const m1 = (s.paymentMethod || '').toLowerCase();
-                const m2 = (s.remainingPaymentMethod || '').toLowerCase();
-                return m1.includes('cartão') || m1.includes('cartao') || m1.includes('parcelado') || 
-                       m2.includes('cartão') || m2.includes('cartao') || m2.includes('parcelado');
-            })
-            .reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-        const creditDependency = totalSalesAmount > 0 ? (installmentSalesAmount / totalSalesAmount) * 100 : 0;
+        // Mesma base do KPI "Total vendido": só vendas concluídas.
+        const periodSales = (sales || []).filter(s => isInRange(s.date) && s.status === 'COMPLETED');
+        const { total: totalSalesAmount, installment: installmentSalesAmount, dependency: creditDependency } = creditIndicators(periodSales);
 
         // 3. Gargalos
         const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
@@ -588,7 +581,7 @@ export const Reports: React.FC = () => {
 
         // 5. Alertas
         const alerts = [];
-        const periodRevenue = (sales || []).filter(s => isInRange(s.date)).reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+        const periodRevenue = totalSalesAmount;
         const periodExpenseTotal = periodExpenses.reduce((acc, t) => acc + t.amount, 0);
         if (periodExpenseTotal > periodRevenue) alerts.push({ type: 'danger', msg: 'Despesas superaram as receitas no período!', icon: <TrendingDown size={14} /> });
         if (breakEven > periodRevenue) alerts.push({ type: 'warning', msg: 'Faturamento abaixo do ponto de equilíbrio.', icon: <Target size={14} /> });
@@ -615,9 +608,9 @@ export const Reports: React.FC = () => {
         const getPrevYearMonth = () => {
             const start = new Date(today.getFullYear() - 1, today.getMonth(), 1);
             const end = new Date(today.getFullYear() - 1, today.getMonth() + 1, 0);
-            return (sales || []).filter(s => { const d = new Date(s.date); return d >= start && d <= end; }).reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+            return salesRevenue((sales || []).filter(s => { const d = new Date(s.date); return d >= start && d <= end; }));
         };
-        const prevMonthRevenue = (sales || []).filter(s => { const d = new Date(s.date); return d >= lastMonth && d <= lastMonthEnd; }).reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+        const prevMonthRevenue = salesRevenue((sales || []).filter(s => { const d = new Date(s.date); return d >= lastMonth && d <= lastMonthEnd; }));
 
         const comparatives = {
             vsPrevMonth: prevMonthRevenue > 0 ? ((periodRevenue - prevMonthRevenue) / prevMonthRevenue) * 100 : 0,
@@ -747,18 +740,9 @@ export const Reports: React.FC = () => {
 
     const monthlyData = useMemo(() => {
         const baseData = Array.from({ length: 12 }, (_, monthIdx) => {
-            const start = new Date(selectedYear, monthIdx, 1);
-            const end = new Date(selectedYear, monthIdx + 1, 0);
-
-            const periodSales = (sales || []).filter(s => {
-                const d = new Date(s.date);
-                return d >= start && d <= end && s.status === 'COMPLETED';
-            });
-
-            const periodTrans = (transactions || []).filter(t => {
-                const d = new Date(t.date);
-                return d >= start && d <= end && t.status === 'PAID';
-            });
+            // Compara o dia do calendário: o último dia do mês entra inteiro.
+            const periodSales = (sales || []).filter(s => s.status === 'COMPLETED' && isInCalendarMonth(s.date, selectedYear, monthIdx));
+            const periodTrans = (transactions || []).filter(t => t.status === 'PAID' && isInCalendarMonth(t.date, selectedYear, monthIdx));
 
             const faturamento = periodSales.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
 
