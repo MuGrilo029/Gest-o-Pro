@@ -18,7 +18,7 @@ const pushSale = (db: any, date: string, total: number, status: string, method: 
 const openReports = async (page: Page) => {
   await login(page, 'owner');
   await page.getByRole('button', { name: /^relatórios$/i }).first().click();
-  await expect(page.getByText(/Performance Mensal/)).toBeVisible();
+  await expect(page.getByTestId('trend-chart')).toBeVisible();
 };
 
 test.describe('Relatórios: cruzamento com as vendas concluídas (desktop 1280)', () => {
@@ -68,7 +68,8 @@ test.describe('Relatórios: cruzamento com as vendas concluídas (desktop 1280)'
     pushSale(db, at(now.getFullYear(), now.getMonth() + 1, 0, 15), 700, 'COMPLETED', 'Dinheiro');
     await openReports(page);
 
-    const chart = page.locator('.recharts-wrapper').first();
+    await page.getByRole('group', { name: 'Período do gráfico' }).getByRole('button', { name: 'Ano' }).click();
+    const chart = page.getByTestId('trend-chart').locator('.recharts-wrapper');
     const month = new Date(0, now.getMonth()).toLocaleString('pt-BR', { month: 'short' });
     const tick = chart.locator('.recharts-xAxis-tick-labels').getByText(month, { exact: true });
     await expect(tick).toBeVisible();
@@ -77,7 +78,7 @@ test.describe('Relatórios: cruzamento com as vendas concluídas (desktop 1280)'
     const box = (await chart.boundingBox())!;
     await page.mouse.move(tickBox.x + tickBox.width / 2, box.y + box.height / 2, { steps: 4 });
     await expect(chart.getByText(`${month} / ${now.getFullYear()}`)).toBeVisible();
-    await expect(chart.getByText('R$ 700,00')).toBeVisible();
+    await expect(chart.getByText('R$ 700,00').first()).toBeVisible();
   });
 
   test('d) comparativos e crescimento de despesa incluem o último dia inteiro do mês comparado', async ({ page, db }) => {

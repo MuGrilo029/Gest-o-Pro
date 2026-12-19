@@ -1,10 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { formatCurrency, formatDisplayDate, isInRange } from '../../lib/utils';
 import { isDirectCost, matchCategory } from '../../lib/reportRules';
 import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../../lib/salesSeries';
 import { SalesPeriodChart } from '../reports/SalesPeriodChart';
+import { ScreenErrorBoundary } from '../ScreenStatus';
+import { lazyScreen } from '../../lib/lazyScreen';
+
+// A biblioteca de gráficos é pesada: no celular ela só baixa quando esta tela abre, sem segurar os números.
+const TrendChart = lazyScreen(() => import('../reports/TrendChart'), 'TrendChart');
 
 type Period = 'TODAY' | 'WEEK' | 'MONTH' | 'YEAR';
 type Tab = 'FINANCIAL' | 'SALES' | 'STOCK' | 'EXPENSES' | 'CUSTOMERS' | 'BOLETOS';
@@ -172,12 +177,19 @@ export const MobileReports: React.FC = () => {
       </div>
 
       {tab === 'FINANCIAL' && (
+        <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="DRE">
           <Kpi label="Receita recebida" value={formatCurrency(data.revenue)} wide />
           <Kpi label="(-) Custos diretos" value={formatCurrency(data.directCosts)} />
           <Kpi label="(=) Lucro bruto" value={formatCurrency(data.grossProfit)} />
           <Kpi label="(-) Despesas operacionais" value={formatCurrency(data.opex)} />
           <Kpi label="(=) Resultado líquido" value={formatCurrency(data.netProfit)} />
+        </div>
+        <ScreenErrorBoundary dark screenKey="trend">
+          <Suspense fallback={<Empty text="Carregando o gráfico..." />}>
+            <TrendChart variant="mobile" year={new Date().getFullYear()} />
+          </Suspense>
+        </ScreenErrorBoundary>
         </div>
       )}
 

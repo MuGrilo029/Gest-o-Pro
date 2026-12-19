@@ -44,6 +44,10 @@ test.describe('Relatórios: gráfico de vendas (desktop 1280)', () => {
     await expect(page.getByText('R$ 400,00').first()).toBeVisible();
     await expect(page.getByText('Ticket médio')).toBeVisible();
 
+    // Passar o mouse na barra mostra o valor dela.
+    await chart.getByRole('img').locator('> div').last().hover();
+    await expect(chart.getByTestId('sales-series-picked')).toContainText('R$ 400,00 em 2 venda(s)');
+
     const totalRow = chart.getByTestId('sales-series-total');
     await expect(totalRow).toContainText('400,00');
     await expect(totalRow).toContainText('2');

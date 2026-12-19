@@ -7,6 +7,7 @@ import { isDirectCost, matchCategory } from '../lib/reportRules';
 import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../lib/salesSeries';
 import { creditIndicators, isInCalendarMonth, productTurnover, salesRevenue } from '../lib/salesIndicators';
 import { SalesPeriodChart } from '../components/reports/SalesPeriodChart';
+import { TrendChart } from '../components/reports/TrendChart';
 
 import {
     TrendingUp,
@@ -38,7 +39,7 @@ import {
 } from 'lucide-react';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-    LineChart, Line, PieChart, Pie, Cell, AreaChart, Area, ComposedChart, ReferenceLine
+    LineChart, Line, PieChart, Pie, Cell, AreaChart, Area
 } from 'recharts';
 
 type ReportTab = 'FINANCIAL' | 'SALES' | 'STOCK' | 'EXPENSES' | 'CUSTOMERS' | 'BOLETOS';
@@ -723,79 +724,6 @@ export const Reports: React.FC = () => {
         return Object.values(tempResult).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     }, [financialReport.periodTrans, timeRange, selectedMonth, selectedYear, customStart, customEnd, drillDownGroup, categories]);
 
-    // --- MONTHLY DRE ANALYTICS ---
-    const [activeMetrics, setActiveMetrics] = useState<string[]>(['faturamento']);
-    const [isAccumulated, setIsAccumulated] = useState(false);
-
-    const monthlyData = useMemo(() => {
-        const baseData = Array.from({ length: 12 }, (_, monthIdx) => {
-            // Compara o dia do calendário: o último dia do mês entra inteiro.
-            const periodSales = (sales || []).filter(s => s.status === 'COMPLETED' && isInCalendarMonth(s.date, selectedYear, monthIdx));
-            const periodTrans = (transactions || []).filter(t => t.status === 'PAID' && isInCalendarMonth(t.date, selectedYear, monthIdx));
-
-            const faturamento = periodSales.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-
-            // CMV
-            const cmv = periodSales.reduce((acc, s) => acc + (s.items?.reduce((sum, item) => {
-                const prod = (products || []).find(p => p.id === item.productId);
-                return sum + ((Number(item.quantity) || 0) * (Number(prod?.cost) || 0));
-            }, 0) || 0), 0);
-
-            const periodExpenses = periodTrans.filter(t => t.type === 'EXPENSE');
-
-            // Custos Diretos vs Despesas Operacionais
-            const directCosts = periodExpenses.filter(t => {
-                const category = matchCategory(t.category || '', categories || []);
-                const group = categoryGroups.find(g => g.id === category?.groupId);
-                return isDirectCost(category, t.category || '', group?.name);
-            }).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-
-            const operationalExpenses = periodExpenses.filter(t => {
-                const category = matchCategory(t.category || '', categories || []);
-                const group = categoryGroups.find(g => g.id === category?.groupId);
-                return !isDirectCost(category, t.category || '', group?.name);
-            }).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-
-            const custos = cmv + directCosts;
-            const despesas = operationalExpenses;
-            const quantidades = periodSales.reduce((acc, s) => acc + (s.items?.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0) || 0), 0);
-
-            return {
-                name: new Date(0, monthIdx).toLocaleString('pt-BR', { month: 'short' }),
-                faturamento,
-                custos,
-                despesas,
-                lucroLiquido: faturamento - custos - despesas,
-                quantidades
-            };
-        });
-
-        if (!isAccumulated) return baseData;
-
-        // Transform into accumulated data
-        let accFaturamento = 0;
-        let accCustos = 0;
-        let accDespesas = 0;
-        let accQuantidades = 0;
-
-        return baseData.map(d => {
-            accFaturamento += d.faturamento;
-            accCustos += d.custos;
-            accDespesas += d.despesas;
-            accQuantidades += d.quantidades;
-
-            return {
-                ...d,
-                faturamento: accFaturamento,
-                custos: accCustos,
-                despesas: accDespesas,
-                lucroBruto: accFaturamento - accCustos,
-                lucroLiquido: (accFaturamento - accCustos) - accDespesas,
-                quantidades: accQuantidades
-            };
-        });
-    }, [sales, transactions, products, selectedYear, isAccumulated]);
-
     // --- EXPORT FUNCTION ---
     const exportToExcel = async (data: any[], fileName: string) => {
         const XLSX = await import('xlsx'); // carregado só quando exporta
@@ -829,103 +757,18 @@ export const Reports: React.FC = () => {
                     </div>
                 )}
 
-                {/* PERFORMANCE E COMPARATIVOS */}
-                <Card className="p-6">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
-                        <div className="flex items-center gap-4">
-                            <div>
-                                <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase tracking-tighter">Performance Mensal ({selectedYear})</h3>
-                                <div className="flex items-center gap-2 mt-1">
-                                    <p className="text-[10px] text-wine-ink dark:text-wine-500 font-bold uppercase">
-                                        {isAccumulated ? '📊 Visão Acumulada (YTD)' : '📅 Evolução Mensal'}
-                                    </p>
-                                    <span className="text-[8px] px-2 py-0.5 bg-wine-50 text-wine-ink dark:text-wine-600 rounded-full font-black uppercase">
-                                        vs Mês Ant: {strategicData.comparatives.vsPrevMonth > 0 ? '+' : ''}{strategicData.comparatives.vsPrevMonth.toFixed(1)}%
-                                    </span>
-                                    <span className="text-[8px] px-2 py-0.5 bg-wine-50 text-wine-ink dark:text-wine-600 rounded-full font-black uppercase">
-                                        vs Ano Ant: {strategicData.comparatives.vsPrevYear > 0 ? '+' : ''}{strategicData.comparatives.vsPrevYear.toFixed(1)}%
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="flex flex-wrap gap-2 items-center">
-                            <div className="flex bg-wine-50 dark:bg-slate-700 p-1 rounded-xl">
-                                <button onClick={() => setIsAccumulated(false)} className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all ${!isAccumulated ? 'bg-wine-900 text-white shadow-md' : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100'}`}>MENSAL</button>
-                                <button onClick={() => setIsAccumulated(true)} className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all ${isAccumulated ? 'bg-wine-900 text-white shadow-md' : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100'}`}>ACUMULADO</button>
-                            </div>
+                <TrendChart variant="desktop" year={selectedYear} />
 
-                            <div className="flex flex-wrap gap-1 bg-wine-50 dark:bg-slate-700 p-1 rounded-xl">
-                                {[
-                                    { id: 'faturamento', label: 'Faturamento', color: '#10b981' },
-                                    { id: 'custos', label: 'Custos', color: '#f59e0b' },
-                                    { id: 'despesas', label: 'Despesas', color: '#ef4444' },
-                                    { id: 'lucroLiquido', label: 'Lucro Líquido', color: '#881337' }
-                                ].map(m => (
-                                    <button
-                                        key={m.id}
-                                        onClick={() => {
-                                            if (activeMetrics.includes(m.id)) {
-                                                if (activeMetrics.length > 1) setActiveMetrics(activeMetrics.filter(id => id !== m.id));
-                                            } else {
-                                                setActiveMetrics([...activeMetrics, m.id]);
-                                            }
-                                        }}
-                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all border-b-2 ${activeMetrics.includes(m.id) ? 'bg-white dark:bg-slate-600 text-wine-900 dark:text-white shadow-sm' : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100'}`}
-                                        style={{ borderColor: activeMetrics.includes(m.id) ? m.color : 'transparent' }}
-                                    >
-                                        {m.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="h-[400px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <ComposedChart data={monthlyData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.1} />
-                                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} dy={10} />
-                                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} tickFormatter={(val) => val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val} />
-                                <Tooltip
-                                    contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04)', padding: '16px' }}
-                                    cursor={{ fill: '#f1f5f9', opacity: 0.5 }}
-                                    content={({ active, payload, label }) => {
-                                        if (active && payload && payload.length) {
-                                            return (
-                                                <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-md p-4 rounded-2xl shadow-2xl border border-wine-100/50 dark:border-slate-700/50">
-                                                    <p className="text-xs font-black text-wine-900 dark:text-white uppercase mb-3 pb-2 border-b border-wine-100 dark:border-slate-700">{label} / {selectedYear}</p>
-                                                    <div className="space-y-2">
-                                                        {payload.map((entry: any, index: number) => (
-                                                            <div key={index} className="flex justify-between items-center gap-8">
-                                                                <div className="flex items-center gap-2">
-                                                                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
-                                                                    <span className="text-[10px] font-bold text-gray-500 uppercase">{entry.name}</span>
-                                                                </div>
-                                                                <span className="text-sm font-mono font-black text-wine-900 dark:text-white">R$ {formatCurrency(entry.value)}</span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            );
-                                        }
-                                        return null;
-                                    }}
-                                />
-                                <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '10px', fontWeight: '900', textTransform: 'uppercase' }} />
-                                {activeMetrics.includes('faturamento') && <Bar dataKey="faturamento" name="Faturamento" fill="#10b981" radius={[4, 4, 0, 0]} barSize={25} />}
-                                {activeMetrics.includes('custos') && <Bar dataKey="custos" name="Custos" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={25} />}
-                                {activeMetrics.includes('despesas') && <Bar dataKey="despesas" name="Despesas" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={25} />}
-                                {activeMetrics.includes('lucroLiquido') && (
-                                    <Bar dataKey="lucroLiquido" name="Lucro Líquido" radius={[4, 4, 0, 0]} barSize={25}>
-                                        {monthlyData.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={entry.lucroLiquido >= 0 ? '#10b981' : '#f43f5e'} />
-                                        ))}
-                                    </Bar>
-                                )}
-                                <ReferenceLine y={0} stroke="#64748b" strokeWidth={1} strokeDasharray="3 3" />
-                            </ComposedChart>
-                        </ResponsiveContainer>
-                    </div>
-                </Card>
+                {/* COMPARATIVOS: usam o período do filtro no topo da página, não o do gráfico */}
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <span>Vendas do período do filtro no topo:</span>
+                    <span className="px-3 py-1 bg-wine-50 dark:bg-slate-700 text-wine-ink dark:text-wine-300 rounded-full">
+                        vs Mês Ant: {strategicData.comparatives.vsPrevMonth > 0 ? '+' : ''}{strategicData.comparatives.vsPrevMonth.toFixed(1)}%
+                    </span>
+                    <span className="px-3 py-1 bg-wine-50 dark:bg-slate-700 text-wine-ink dark:text-wine-300 rounded-full">
+                        vs Ano Ant: {strategicData.comparatives.vsPrevYear > 0 ? '+' : ''}{strategicData.comparatives.vsPrevYear.toFixed(1)}%
+                    </span>
+                </div>
 
                 {/* 2. INDICADORES DE DECISÃO */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
