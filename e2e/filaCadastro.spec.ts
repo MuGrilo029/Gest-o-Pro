@@ -160,6 +160,7 @@ for (const [nome, opts] of [
       pending(mock, 'ana@cadastro.test', 'Ana Souza', 'Móveis da Ana');
       await loginAs(page, 'ana@cadastro.test', 'senha-cadastro');
       await expect(page.getByTestId('cadastro-em-analise')).toContainText('Móveis da Ana');
+      await expect(page.getByTestId('cadastro-whatsapp')).toHaveAttribute('href', 'https://wa.me/5562994232948');
       await page.screenshot({ path: testInfo.outputPath(`fila-em-analise-${nome}.png`) });
       await expect(page.getByTestId('admin-panel')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^dashboard$/i })).toHaveCount(0);

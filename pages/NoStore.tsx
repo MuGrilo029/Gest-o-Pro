@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../contexts/StoreContext';
 import { MODULES } from '../lib/modules';
 import { MySignupRequest, mySignupRequest, sendSignupAgain } from '../lib/signupQueue';
+import { CONTATO_WHATSAPP_URL } from '../lib/support';
 
 /**
  * Tela para quem entrou mas ainda não participa de nenhuma loja.
@@ -140,6 +141,15 @@ export const NoStore: React.FC = () => {
             >
               <RefreshCcw size={18} className={checking ? 'animate-spin' : ''} /> Verificar de novo
             </button>
+            <a
+              href={CONTATO_WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="cadastro-whatsapp"
+              className="mt-3 w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-wine-200 dark:border-slate-600 text-wine-900 dark:text-white font-semibold hover:bg-wine-50 dark:hover:bg-slate-700 transition-colors"
+            >
+              Falar no WhatsApp
+            </a>
           </div>
         ) : request?.status === 'refused' ? (
           <div data-testid="cadastro-recusado">

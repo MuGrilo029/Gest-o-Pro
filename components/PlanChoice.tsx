@@ -2,6 +2,7 @@ import React from 'react';
 import { Clock } from 'lucide-react';
 import { useStore } from '../contexts/StoreContext';
 import { planDisplayName } from '../lib/plans';
+import { CONTATO_WHATSAPP_URL } from '../lib/support';
 
 /**
  * Plano atual para o dono (pedido do dono de 17/12, branch teste).
@@ -27,7 +28,7 @@ export const PlanChoice: React.FC<{ ended?: boolean }> = ({ ended = false }) => 
       </p>
       <p className="text-sm text-wine-600 dark:text-slate-400">
         <a
-          href="https://wa.me/5562994232948"
+          href={CONTATO_WHATSAPP_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="font-semibold underline hover:text-wine-900 dark:hover:text-white"
