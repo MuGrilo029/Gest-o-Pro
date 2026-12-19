@@ -5,7 +5,7 @@ import { Card, Button, Input, Modal } from '../components/UI';
 import { formatISO, parseISO, isInRange as utilsIsInRange, formatDisplayDate } from '../lib/utils';
 import { isDirectCost, matchCategory } from '../lib/reportRules';
 import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../lib/salesSeries';
-import { creditIndicators, isInCalendarMonth, salesRevenue } from '../lib/salesIndicators';
+import { creditIndicators, isInCalendarMonth, productTurnover, salesRevenue } from '../lib/salesIndicators';
 import { SalesPeriodChart } from '../components/reports/SalesPeriodChart';
 
 import {
@@ -492,11 +492,8 @@ export const Reports: React.FC = () => {
 
         // 3. Gargalos
         const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-        const lastMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0);
-        const lastMonthExpenses = (transactions || []).filter(t => {
-            const d = new Date(t.date);
-            return t.type === 'EXPENSE' && d >= lastMonth && d <= lastMonthEnd;
-        });
+        const inLastMonth = (date: string) => isInCalendarMonth(date, lastMonth.getFullYear(), lastMonth.getMonth());
+        const lastMonthExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && inLastMonth(t.date));
 
         const getCatGrowth = () => {
             const currentByCat: Record<string, number> = {};
@@ -515,11 +512,7 @@ export const Reports: React.FC = () => {
 
         const sixtyDaysAgo = new Date();
         sixtyDaysAgo.setDate(today.getDate() - 60);
-        const recent60Sales = (sales || []).filter(s => new Date(s.date) >= sixtyDaysAgo);
-        const prodTurnover: Record<string, number> = {};
-        recent60Sales.forEach(s => s.items?.forEach(i => {
-            if (i.productId) prodTurnover[i.productId] = (prodTurnover[i.productId] || 0) + (Number(i.quantity) || 0);
-        }));
+        const prodTurnover = productTurnover(sales, sixtyDaysAgo);
         const bottleneckProduct = (products || [])
             .map(p => ({
                 ...p,
@@ -605,16 +598,12 @@ export const Reports: React.FC = () => {
         };
 
         // 7. Comparativos
-        const getPrevYearMonth = () => {
-            const start = new Date(today.getFullYear() - 1, today.getMonth(), 1);
-            const end = new Date(today.getFullYear() - 1, today.getMonth() + 1, 0);
-            return salesRevenue((sales || []).filter(s => { const d = new Date(s.date); return d >= start && d <= end; }));
-        };
-        const prevMonthRevenue = salesRevenue((sales || []).filter(s => { const d = new Date(s.date); return d >= lastMonth && d <= lastMonthEnd; }));
+        const prevYearRevenue = salesRevenue((sales || []).filter(s => isInCalendarMonth(s.date, today.getFullYear() - 1, today.getMonth())));
+        const prevMonthRevenue = salesRevenue((sales || []).filter(s => inLastMonth(s.date)));
 
         const comparatives = {
             vsPrevMonth: prevMonthRevenue > 0 ? ((periodRevenue - prevMonthRevenue) / prevMonthRevenue) * 100 : 0,
-            vsPrevYear: getPrevYearMonth() > 0 ? ((periodRevenue - getPrevYearMonth()) / getPrevYearMonth()) * 100 : 0,
+            vsPrevYear: prevYearRevenue > 0 ? ((periodRevenue - prevYearRevenue) / prevYearRevenue) * 100 : 0,
             avgLast3: avgMonthlyExpenses
         };
 

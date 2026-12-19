@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { creditIndicators, isInCalendarMonth, salesRevenue } from '../lib/salesIndicators';
+import { creditIndicators, isInCalendarMonth, salesRevenue, productTurnover } from '../lib/salesIndicators';
 import { computeSalesKpis } from '../lib/salesSeries';
 
 const local = (y: number, m: number, d: number, h = 0, min = 0, s = 0) => new Date(y, m, d, h, min, s).toISOString();
@@ -61,5 +61,23 @@ describe('c) mês do gráfico mensal', () => {
       const hits = Array.from({ length: 12 }, (_, m) => isInCalendarMonth(d.toISOString(), 2026, m)).filter(Boolean);
       expect(hits).toHaveLength(1);
     }
+  });
+});
+
+describe('giro de produtos', () => {
+  const since = new Date(2026, 0, 1);
+  const sale = (status: string, quantity: number, date = '2026-01-10T12:00:00Z') => ({ date, status, items: [{ productId: 'p1', quantity }] });
+  it('soma só as concluídas dentro do período', () => {
+    expect(productTurnover([
+      sale('COMPLETED', 3), sale('COMPLETED', 2), sale('CANCELLED', 100), sale('PENDING', 50),
+      sale('COMPLETED', 7, '2025-12-01T12:00:00Z'),
+    ], since)).toEqual({ p1: 5 });
+  });
+  it('tolera venda sem itens e item sem produto', () => {
+    expect(productTurnover([
+      { date: '2026-01-10T12:00:00Z', status: 'COMPLETED' },
+      { date: '2026-01-10T12:00:00Z', status: 'COMPLETED', items: [{ quantity: 2 }] },
+    ], since)).toEqual({});
+    expect(productTurnover(undefined, since)).toEqual({});
   });
 });

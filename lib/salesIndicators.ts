@@ -34,3 +34,21 @@ export const creditIndicators = (sales: IndicatorSale[]) => {
  */
 export const isInCalendarMonth = (date: string, year: number, month: number): boolean =>
   isInRange(date, 'MONTH', { selectedYear: year, selectedMonth: month });
+
+interface TurnoverSale {
+  date: string;
+  status?: string | null;
+  items?: { productId?: string | null; quantity?: number | null }[] | null;
+}
+
+/** Unidades vendidas por produto desde `since`. Só vendas concluídas: cancelada ou pendente não é giro. */
+export const productTurnover = (sales: TurnoverSale[] | null | undefined, since: Date): Record<string, number> => {
+  const turnover: Record<string, number> = {};
+  for (const sale of sales || []) {
+    if (sale.status !== 'COMPLETED' || !(new Date(sale.date) >= since)) continue;
+    for (const item of sale.items || []) {
+      if (item.productId) turnover[item.productId] = (turnover[item.productId] || 0) + (Number(item.quantity) || 0);
+    }
+  }
+  return turnover;
+};

@@ -8,10 +8,10 @@ import { test, expect, login } from './support/fixtures';
 const now = new Date();
 const at = (year: number, month: number, day: number, hour = 10) => new Date(year, month, day, hour).toISOString();
 
-const pushSale = (db: any, date: string, total: number, status: string, method: string) => {
+const pushSale = (db: any, date: string, total: number, status: string, method: string, items: any[] = []) => {
   db.table('sales').push({
     id: randomUUID(), date, total, discount: 0, status, payment_method: method, payment_type: 'FULL',
-    customer_name: 'Cliente', delivery_type: 'PICKUP', remaining_status: 'PAID', sale_items: [],
+    customer_name: 'Cliente', delivery_type: 'PICKUP', remaining_status: 'PAID', sale_items: items,
   });
 };
 
@@ -78,5 +78,38 @@ test.describe('Relatórios: cruzamento com as vendas concluídas (desktop 1280)'
     await page.mouse.move(tickBox.x + tickBox.width / 2, box.y + box.height / 2, { steps: 4 });
     await expect(chart.getByText(`${month} / ${now.getFullYear()}`)).toBeVisible();
     await expect(chart.getByText('R$ 700,00')).toBeVisible();
+  });
+
+  test('d) comparativos e crescimento de despesa incluem o último dia inteiro do mês comparado', async ({ page, db }) => {
+    const today = at(now.getFullYear(), now.getMonth(), now.getDate());
+    pushSale(db, today, 400, 'COMPLETED', 'Dinheiro');
+    // Mês anterior: 100 no dia 15 e 100 às 15h do último dia. Ano anterior: 50 e 50, do mesmo jeito.
+    pushSale(db, at(now.getFullYear(), now.getMonth() - 1, 15), 100, 'COMPLETED', 'Dinheiro');
+    pushSale(db, at(now.getFullYear(), now.getMonth(), 0, 15), 100, 'COMPLETED', 'Dinheiro');
+    pushSale(db, at(now.getFullYear() - 1, now.getMonth(), 15), 50, 'COMPLETED', 'Dinheiro');
+    pushSale(db, at(now.getFullYear() - 1, now.getMonth() + 1, 0, 15), 50, 'COMPLETED', 'Dinheiro');
+    const expense = (date: string, amount: number) => db!.table('transactions').push({
+      id: randomUUID(), type: 'EXPENSE', amount, status: 'PAID', description: 'Aluguel', category: 'Aluguel',
+      account_type: 'FIXED', date, due_date: date,
+    });
+    expense(today, 500);
+    expense(at(now.getFullYear(), now.getMonth(), 0, 15), 300);
+    await openReports(page);
+
+    await expect.soft(page.getByText(/vs Mês Ant:/)).toHaveText(/\+100\.0%/);
+    await expect.soft(page.getByText(/vs Ano Ant:/)).toHaveText(/\+300\.0%/);
+    await expect.soft(page.getByText('Maior Crescimento de Despesa').locator('xpath=ancestor::div[3]/span')).toHaveText(/\+200 /);
+  });
+
+  test('e) giro de 60 dias conta só vendas concluídas', async ({ page, db }) => {
+    const today = at(now.getFullYear(), now.getMonth(), now.getDate());
+    const [sofa, mesa] = db!.table('products');
+    const item = (p: any, quantity: number) => ({ id: randomUUID(), product_id: p.id, product_name: p.name, quantity, unit_price: p.price });
+    pushSale(db, today, 15000, 'COMPLETED', 'Dinheiro', [item(sofa, 10)]);
+    pushSale(db, today, 80000, 'CANCELLED', 'Dinheiro', [item(mesa, 100)]);
+    await openReports(page);
+
+    // A mesa não vendeu nada de verdade: é ela o produto de menor giro, não o sofá.
+    await expect(page.getByText('Menor Giro / Maior Custo').locator('xpath=following-sibling::p')).toHaveText('Mesa E2E');
   });
 });
