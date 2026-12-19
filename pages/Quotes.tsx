@@ -13,6 +13,13 @@ import { ServiceConfigForm } from '../components/ServiceConfigForm';
 import { ManagerOnly } from '../components/ManagerOnly';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
+// Inter: só na impressão do orçamento.
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-ext-400.css';
+import '@fontsource/inter/latin-700.css';
+import '@fontsource/inter/latin-ext-700.css';
+import '@fontsource/inter/latin-900.css';
+import '@fontsource/inter/latin-ext-900.css';
 
 interface CartItem extends Product {
     quantity: number;

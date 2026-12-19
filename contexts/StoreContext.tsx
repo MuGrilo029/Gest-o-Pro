@@ -402,36 +402,41 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await reload();
   }, [reload]);
 
+  // Só muda quando algo da loja muda de verdade: evita redesenhar o sistema inteiro à toa.
+  const value = useMemo(() => ({
+    status,
+    legacyMode,
+    stores,
+    activeStore,
+    role,
+    isManager,
+    isPlatformAdmin,
+    // Só exposta ao dono do SaaS: até o perfil carregar (isPlatformAdmin = false), nada de loja impersonada na tela.
+    impersonatedStore: isPlatformAdmin ? impersonatedStore : null,
+    startImpersonation,
+    stopImpersonation,
+    brandColor,
+    setBrandColor,
+    subscription,
+    moduleStates,
+    sellerDiscountLimit,
+    saveSellerDiscountLimit,
+    isModuleEnabled,
+    canAccessView,
+    switchStore,
+    createStore,
+    listMembers,
+    createMember,
+    setMemberPassword,
+    updateMember,
+    removeMember,
+    reload,
+  }), [
+    status, legacyMode, stores, activeStore, role, isManager, isPlatformAdmin, impersonatedStore, startImpersonation, stopImpersonation, brandColor, setBrandColor, subscription, moduleStates, sellerDiscountLimit, saveSellerDiscountLimit, isModuleEnabled, canAccessView, switchStore, createStore, listMembers, createMember, setMemberPassword, updateMember, removeMember, reload,
+  ]);
+
   return (
-    <StoreContext.Provider value={{
-      status,
-      legacyMode,
-      stores,
-      activeStore,
-      role,
-      isManager,
-      isPlatformAdmin,
-      // Só exposta ao dono do SaaS: até o perfil carregar (isPlatformAdmin = false), nada de loja impersonada na tela.
-      impersonatedStore: isPlatformAdmin ? impersonatedStore : null,
-      startImpersonation,
-      stopImpersonation,
-      brandColor,
-      setBrandColor,
-      subscription,
-      moduleStates,
-      sellerDiscountLimit,
-      saveSellerDiscountLimit,
-      isModuleEnabled,
-      canAccessView,
-      switchStore,
-      createStore,
-      listMembers,
-      createMember,
-      setMemberPassword,
-      updateMember,
-      removeMember,
-      reload,
-    }}>
+    <StoreContext.Provider value={value}>
       {children}
     </StoreContext.Provider>
   );

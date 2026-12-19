@@ -1,9 +1,10 @@
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale, SaleItem, Delivery, User, Customer, AppView, CompanySettings, Category, CategoryGroup, ProductionOrder, FurnitureSpecs, Notification, Quote, Order, StockMovement, CardFee, PendingSale } from './types';
+import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale, SaleItem, Delivery, User, Customer, AppView, CompanySettings, Category, CategoryGroup, ProductionOrder, FurnitureSpecs, Quote, Order, StockMovement, CardFee, PendingSale } from './types';
 import { supabase } from './lib/supabase';
 import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
+import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
 import { orphanedAttachment, removeBoletoFiles } from './lib/boletoStorage';
 
@@ -93,9 +94,7 @@ interface AppState {
   importData: (module: string, data: any[]) => void;
 
   // Notifications
-  notifications: Notification[];
   addNotification: (message: string, type: 'success' | 'error' | 'info') => void;
-  removeNotification: (id: string) => void;
 
   isLoading: boolean;
   editingSaleId: string | null;
@@ -621,21 +620,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return storedTheme === 'dark';
   });
 
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-
-  const addNotification = (message: string, type: 'success' | 'error' | 'info') => {
-    const id = getUUID();
-    setNotifications(prev => [...prev, { id, message, type }]);
-
-    // Auto remove after 3 seconds
-    setTimeout(() => {
-      removeNotification(id);
-    }, 3000);
-  };
-
-  const removeNotification = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
+  // Avisos rápidos ficam em lib/toasts.ts: mostrar um aviso não redesenha a tela aberta.
+  const addNotification = addToast;
 
   useEffect(() => {
     if (darkMode) {
@@ -2225,9 +2211,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addStockMovement,
       registerStockEntry,
       importData,
-      notifications,
       addNotification,
-      removeNotification,
       isLoading,
       isInitialized,
       loadFailures,
