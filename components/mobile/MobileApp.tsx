@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, Suspense } from 'react';
 import { MobileTab, MobileCartItem, MOBILE_TAB_VIEW, MOBILE_TAB_ORDER } from './types';
 import { MobileLayout } from './MobileLayout';
 import { MobileDashboard } from './MobileDashboard';
@@ -6,6 +6,10 @@ import { MobileSalesPDV } from './MobileSalesPDV';
 import { MobileSalesHistory } from './MobileSalesHistory';
 import { MobileInventory } from './MobileInventory';
 import { MobileMore } from './MobileMore';
+import { MobilePrefs, loadMobilePrefs, saveMobilePrefs } from '../../lib/mobilePrefs';
+
+const MobileCustomers = React.lazy(() => import('./MobileCustomers').then((m) => ({ default: m.MobileCustomers })));
+const MobileSettings = React.lazy(() => import('./MobileSettings').then((m) => ({ default: m.MobileSettings })));
 import { useAppStore } from '../../store';
 import { useAuth } from '../../contexts/AuthContext';
 import { useStore } from '../../contexts/StoreContext';
@@ -32,6 +36,17 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   const { role: storeRole, canAccessView } = useStore();
 
   const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
+
+  // Preferências por usuário (atalhos da barra e cards do Dashboard), guardadas neste navegador.
+  const userId = auth?.user?.id ?? null;
+  const [prefs, setPrefs] = useState<MobilePrefs>(() => loadMobilePrefs(userId));
+  useEffect(() => {
+    setPrefs(loadMobilePrefs(userId));
+  }, [userId]);
+  const changePrefs = (next: MobilePrefs) => {
+    setPrefs(next);
+    saveMobilePrefs(userId, next);
+  };
   // Orçamento convertido em venda: a venda salva é vinculada a ele (decisão do orçamento → venda).
   const [quoteLink, setQuoteLink] = useState<{ quoteId: string; customerName: string; customerPhone?: string } | null>(null);
 
@@ -222,6 +237,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   return (
     <MobileLayout
       currentTab={visibleTab}
+      barTabs={prefs.barTabs}
       onTabChange={(tab) => {
         if (tab !== 'INVENTORY') setFilterCriticalInStock(false);
         setActiveTab(tab);
@@ -296,6 +312,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
         </div>
       ) : visibleTab === 'DASHBOARD' ? (
         <MobileDashboard
+          cards={prefs.dashCards}
           sales={store?.sales}
           products={store?.products}
           transactions={store?.transactions}
@@ -331,8 +348,20 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
           onUpdateProductStock={handleUpdateProductStock}
           initialFilterCritical={filterCriticalInStock}
         />
+      ) : visibleTab === 'CUSTOMERS' ? (
+        <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center text-sm text-slate-400">Carregando...</div>}>
+          <MobileCustomers />
+        </Suspense>
+      ) : visibleTab === 'SETTINGS' ? (
+        <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center text-sm text-slate-400">Carregando...</div>}>
+          <MobileSettings />
+        </Suspense>
       ) : visibleTab === 'MORE' ? (
-        <MobileMore onSwitchToDesktop={onSwitchToDesktop} />
+        <MobileMore
+          onSwitchToDesktop={onSwitchToDesktop}
+          prefs={prefs}
+          onChangePrefs={changePrefs}
+        />
       ) : null}
     </MobileLayout>
   );

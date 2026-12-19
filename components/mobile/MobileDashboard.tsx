@@ -22,8 +22,11 @@ import { MobileTab, TimeFilterOption } from './types';
 import { useStore } from '../../contexts/StoreContext';
 import { Sale, Product, Transaction } from '../../types';
 import { isInRange, formatISO } from '../../lib/utils';
+import { DashCardId, DashCardPref, DEFAULT_DASH_CARDS } from '../../lib/mobilePrefs';
 
 interface MobileDashboardProps {
+  /** Cards na ordem escolhida pelo usuário e com visibilidade. Padrão: todos, na ordem original. */
+  cards?: DashCardPref[];
   sales?: Sale[];
   products?: Product[];
   transactions?: Transaction[];
@@ -35,6 +38,7 @@ interface MobileDashboardProps {
 }
 
 export const MobileDashboard: React.FC<MobileDashboardProps> = ({
+  cards = DEFAULT_DASH_CARDS,
   sales = [],
   products = [],
   transactions = [],
@@ -47,6 +51,13 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
   const canPos = canAccessView('SALES');
   const canInventory = canAccessView('INVENTORY');
   const canHistory = canAccessView('SALES_HISTORY');
+
+  // Ordem e ocultação dos cards: só muda a tela, nunca os números.
+  const cardStyle = (id: DashCardId): React.CSSProperties => {
+    const idx = cards.findIndex((c) => c.id === id);
+    if (idx < 0) return { order: 0 };
+    return { order: idx, display: cards[idx].visible ? undefined : 'none' };
+  };
   const [timeFilter, setTimeFilter] = useState<TimeFilterOption>('MONTH');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
 
@@ -254,10 +265,10 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
         </div>
       </div>
 
-      {/* 2x2 Grid of Key Metric Cards */}
+      {/* Grade de cards: 2 por linha; ações e meta ocupam a linha toda. A ordem vem das preferências. */}
       <div className="grid grid-cols-2 gap-3">
         {/* Card 1: Lucro Líquido */}
-        <div className="bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-emerald-500/30 transition-all group">
+        <div style={cardStyle('lucro')} className="bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-emerald-500/30 transition-all group">
           <div className="flex items-start justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
               Lucro Líquido
@@ -287,7 +298,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
         </div>
 
         {/* Card 2: Faturamento */}
-        <div className="bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-rose-500/30 transition-all group">
+        <div style={cardStyle('faturamento')} className="bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-rose-500/30 transition-all group">
           <div className="flex items-start justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
               Faturamento
@@ -321,6 +332,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
         {/* Card 3: Valor do Estoque */}
         <div
           onClick={canInventory ? () => onNavigateTab('INVENTORY') : undefined}
+          style={cardStyle('estoque')}
           className={`bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 transition-all group ${canInventory ? 'hover:border-indigo-500/30 active:scale-98 cursor-pointer' : ''}`}
         >
           <div className="flex items-start justify-between">
@@ -352,6 +364,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
             if (onFilterInventoryCritical) onFilterInventoryCritical();
             onNavigateTab('INVENTORY');
           } : undefined}
+          style={cardStyle('criticos')}
           className={`border rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 transition-all group ${canInventory ? 'active:scale-98 cursor-pointer ' : ''}${
             metrics.criticalItemsCount > 0
               ? `bg-gradient-to-br from-red-950/40 via-[#182234] to-[#121a29] border-rose-800/40 ${canInventory ? 'hover:border-rose-500/60' : ''}`
@@ -381,11 +394,10 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
             {canInventory && <span className="text-[10px] text-rose-400 underline">repor agora</span>}
           </div>
         </div>
-      </div>
 
       {/* Quick Action Shortcuts */}
       {(canPos || canInventory || canHistory) && (
-        <div className="flex flex-col gap-2 pt-1">
+        <div style={cardStyle('acoes')} className="col-span-2 flex flex-col gap-2 pt-1">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
             Ações Rápidas
           </span>
@@ -430,7 +442,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
       )}
 
       {/* Mini Performance Bar / Status Summary */}
-      <div className="bg-[#182234] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 shadow-lg shadow-black/20">
+      <div style={cardStyle('meta')} className="col-span-2 bg-[#182234] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 shadow-lg shadow-black/20">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
@@ -453,6 +465,7 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
           <span>Realizado: <strong className="text-white">{formatCurrency(metrics.monthRevenue)}</strong></span>
           <span>Meta: <strong className="text-slate-300">R$ 100.000</strong></span>
         </div>
+      </div>
       </div>
     </div>
   );

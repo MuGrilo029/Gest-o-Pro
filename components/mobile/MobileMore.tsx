@@ -8,6 +8,8 @@ import { useAppStore } from '../../store';
 import { useStore } from '../../contexts/StoreContext';
 import { MODULES, MODULE_CATEGORIES } from '../../lib/modules';
 import { ResponsiveTables } from '../ResponsiveTables';
+import { MobilePrefs } from '../../lib/mobilePrefs';
+import { MobileCustomizePanel } from './MobileCustomizePanel';
 
 // Telas do desktop reaproveitadas no celular (carregadas só quando abertas).
 const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
@@ -72,10 +74,12 @@ const renderPage = (view: AppView) => {
 
 interface MobileMoreProps {
   onSwitchToDesktop?: () => void;
+  prefs?: MobilePrefs;
+  onChangePrefs?: (next: MobilePrefs) => void;
 }
 
-/** Aba "Mais": todas as outras telas do sistema, troca de loja e volta ao desktop. */
-export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => {
+/** Aba "Mais": todas as outras telas do sistema, personalização, troca de loja e volta ao desktop. */
+export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop, prefs, onChangePrefs }) => {
   const { navigateTo, darkMode } = useAppStore();
   const { canAccessView, stores, activeStore, switchStore } = useStore();
   const [openView, setOpenView] = useState<AppView | null>(null);
@@ -130,6 +134,8 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
   return (
     <div className="space-y-5">
       <h2 className="text-lg font-bold text-white">Mais</h2>
+
+      {prefs && onChangePrefs && <MobileCustomizePanel prefs={prefs} onChange={onChangePrefs} />}
 
       {stores.length > 1 && activeStore && (
         <label className="block p-3.5 rounded-2xl bg-[#111827]/80 border border-white/10">
