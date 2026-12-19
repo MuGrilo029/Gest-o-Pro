@@ -4,6 +4,8 @@ import { Product } from '../types';
 import { Card, Button, Input, Modal } from '../components/UI';
 import { formatISO, parseISO, isInRange as utilsIsInRange, formatDisplayDate } from '../lib/utils';
 import { isDirectCost, matchCategory } from '../lib/reportRules';
+import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../lib/salesSeries';
+import { SalesPeriodChart } from '../components/reports/SalesPeriodChart';
 
 import {
     TrendingUp,
@@ -91,6 +93,8 @@ export const Reports: React.FC = () => {
         addNotification
     } = useAppStore();
     const [activeTab, setActiveTab] = useState<ReportTab>('FINANCIAL');
+    // Gráfico de vendas: agrupamento por dia, semana ou mês.
+    const [salesGranularity, setSalesGranularity] = useState<SeriesGranularity>('DAY');
     // Celular: período recolhível (no desktop sempre visível).
     const [showPeriod, setShowPeriod] = useState(false);
     const [drillDownGroup, setDrillDownGroup] = useState<string | null>(null);
@@ -309,6 +313,15 @@ export const Reports: React.FC = () => {
             estimatedProfit: totalRevenue - totalCost
         };
     }, [sales, productMap, timeRange, selectedMonth, selectedYear, customStart, customEnd]);
+
+    // Série e KPIs do gráfico de vendas: mesmo período e mesmas regras (só COMPLETED).
+    const salesSeriesData = useMemo(() => {
+        const periodSales = (sales || []).filter(s => isInRange(s.date));
+        return {
+            kpis: computeSalesKpis(periodSales),
+            buckets: buildSalesSeries(periodSales, salesGranularity),
+        };
+    }, [sales, salesGranularity, timeRange, selectedMonth, selectedYear, customStart, customEnd]);
 
     const inventoryReport = useMemo(() => {
         const totalValue = (products || []).reduce((acc, p) => acc + ((Number(p.quantity) || 0) * (Number(p.cost) || 0)), 0);
@@ -1202,11 +1215,18 @@ export const Reports: React.FC = () => {
     const renderSales = () => (
         <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <InventoryCard title="Total Faturado" value={`R$ ${formatCurrency(salesReport.totalRevenue)}`} icon={<DollarSign />} color="text-emerald-600" />
-                <InventoryCard title="Qtd Vendida" value={salesReport.totalQuantity.toString()} icon={<ShoppingBag />} color="text-wine-600" />
-                <InventoryCard title="Ticket Médio" value={`R$ ${formatCurrency(salesReport.averageTicket)}`} icon={<Activity />} color="text-blue-600" />
+                <InventoryCard title="Total vendido" value={`R$ ${formatCurrency(salesSeriesData.kpis.total)}`} icon={<DollarSign />} color="text-emerald-600" />
+                <InventoryCard title="Quantidade de vendas" value={salesSeriesData.kpis.count.toString()} icon={<ShoppingBag />} color="text-wine-600" subtitle={`${salesReport.totalQuantity} unidade(s) vendida(s)`} />
+                <InventoryCard title="Ticket médio" value={`R$ ${formatCurrency(salesSeriesData.kpis.averageTicket)}`} icon={<Activity />} color="text-blue-600" />
                 <InventoryCard title="Lucro Estimado" value={`R$ ${formatCurrency(salesReport.estimatedProfit)}`} icon={<TrendingUp />} color="text-emerald-600" />
             </div>
+
+            <SalesPeriodChart
+                variant="desktop"
+                buckets={salesSeriesData.buckets}
+                granularity={salesGranularity}
+                onGranularityChange={setSalesGranularity}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card className="p-6 lg:col-span-2">

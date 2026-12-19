@@ -3,6 +3,8 @@ import { BarChart3 } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { formatCurrency, formatDisplayDate, isInRange } from '../../lib/utils';
 import { isDirectCost, matchCategory } from '../../lib/reportRules';
+import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../../lib/salesSeries';
+import { SalesPeriodChart } from '../reports/SalesPeriodChart';
 
 type Period = 'TODAY' | 'WEEK' | 'MONTH' | 'YEAR';
 type Tab = 'FINANCIAL' | 'SALES' | 'STOCK' | 'EXPENSES' | 'CUSTOMERS' | 'BOLETOS';
@@ -48,6 +50,15 @@ export const MobileReports: React.FC = () => {
   const { sales, transactions, products, categories, categoryGroups } = useAppStore();
   const [period, setPeriod] = useState<Period>('MONTH');
   const [tab, setTab] = useState<Tab>('FINANCIAL');
+  const [salesGran, setSalesGran] = useState<SeriesGranularity>('DAY');
+
+  // Vendas do período (mesmo filtro dos KPIs): gráfico, tabela e total usam esta lista.
+  const salesSeries = useMemo(() => {
+    const today = new Date();
+    const opts = { selectedMonth: today.getMonth(), selectedYear: today.getFullYear() };
+    const periodSales = (sales || []).filter(s => isInRange(s.date, period, opts));
+    return { kpis: computeSalesKpis(periodSales), buckets: buildSalesSeries(periodSales, salesGran) };
+  }, [sales, period, salesGran]);
 
   const data = useMemo(() => {
     const today = new Date();
@@ -172,11 +183,17 @@ export const MobileReports: React.FC = () => {
 
       {tab === 'SALES' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <Kpi label="Faturamento" value={data.hasSales ? formatCurrency(data.salesRevenue) : 'Sem vendas'} wide />
-            <Kpi label="Vendas" value={String(data.salesCount)} />
-            <Kpi label="Ticket médio" value={data.hasSales ? formatCurrency(data.salesRevenue / data.salesCount) : '—'} />
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Resumo de vendas">
+            <Kpi label="Total vendido" value={salesSeries.kpis.count > 0 ? formatCurrency(salesSeries.kpis.total) : 'Sem vendas'} wide />
+            <Kpi label="Quantidade de vendas" value={String(salesSeries.kpis.count)} />
+            <Kpi label="Ticket médio" value={salesSeries.kpis.count > 0 ? formatCurrency(salesSeries.kpis.averageTicket) : '—'} />
           </div>
+          <SalesPeriodChart
+            variant="mobile"
+            buckets={salesSeries.buckets}
+            granularity={salesGran}
+            onGranularityChange={setSalesGran}
+          />
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mais vendidos</p>
           {data.topProducts.length === 0 ? <Empty text="Nenhuma venda no período." /> : (
             <ul className="rounded-2xl bg-[#111827]/80 border border-white/10 divide-y divide-white/5 overflow-hidden">
