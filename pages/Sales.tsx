@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
 import { sellerDiscountProblem } from '../lib/discount';
-import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog } from '../components/UI';
+import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
 import {
@@ -938,7 +938,7 @@ export const Sales: React.FC = () => {
           <div className="w-full lg:w-[400px] flex flex-col bg-white dark:bg-slate-800 border-l shadow-xl">
             <div className="p-4 bg-wine-900 text-white flex justify-between font-bold"><div className="flex items-center gap-2"><ShoppingCart /> Carrinho</div><span>{cart.length} itens</span></div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {cart.length === 0 ? <p className="text-center text-gray-400 mt-20">Vazio</p> : cart.map(item => (
+              {cart.length === 0 ? <EmptyState icon={<ShoppingCart size={36} />} title="Carrinho vazio" description="Clique em um produto para começar a venda." /> : cart.map(item => (
                 <div key={item.id} className="p-3 border rounded-lg space-y-2">
                   <div className="flex justify-between items-center">
                     <div className="flex-1">

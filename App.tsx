@@ -567,6 +567,20 @@ const AppContent: React.FC = () => {
           )}
 
           <div className="flex items-center gap-2 sm:gap-4 ml-auto">
+            {/* Venda é a tarefa mais comum: um clique, de qualquer tela */}
+            {!isSuperAdminMode && canAccessView('SALES') && currentView !== 'SALES' && (
+              <button
+                type="button"
+                onClick={() => handleNavigate('SALES')}
+                onMouseEnter={() => void Sales.preload()}
+                title="Abrir o PDV para uma nova venda"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors"
+              >
+                <ShoppingCart size={15} aria-hidden />
+                <span className="hidden sm:inline">Nova venda</span>
+                <span className="sr-only sm:hidden">Nova venda</span>
+              </button>
+            )}
             {!isSuperAdminMode && <SupportButton />}
             <button
               onClick={() => handleToggleMobileMode(true)}

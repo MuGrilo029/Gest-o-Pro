@@ -2,7 +2,7 @@
 import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../store';
 import { supabase } from '../lib/supabase';
-import { Card, Button, Input, Select, SearchableSelect, Table, Badge, Modal } from '../components/UI';
+import { Card, Button, Input, Select, SearchableSelect, Table, Badge, Modal, EmptyState } from '../components/UI';
 import { useStore } from '../contexts/StoreContext';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { useBoletoAccess } from '../hooks/useBoletoAccess';
@@ -464,8 +464,8 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             <TrendingUp size={24} />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-wine-900 dark:text-white leading-tight">
-              {isBoletoView ? 'Controle de Boletos' : (isPayable ? 'Contas a Pagar' : 'Contas a Receber')}
+            <h2 className="text-2xl font-bold text-wine-900 dark:text-white leading-tight">
+              {isBoletoView ? 'Boletos' : (isPayable ? 'Contas a Pagar' : 'Contas a Receber')}
             </h2>
             <p className="text-xs text-wine-500 font-medium">Gestão de fluxo e lançamentos</p>
           </div>
@@ -949,11 +949,22 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             })}
             {filteredData.length === 0 && (
               <tr>
-                <td colSpan={6} className="text-center py-8 text-wine-300 dark:text-slate-500">
-                  <div className="flex flex-col items-center gap-2">
-                    <Filter size={32} className="opacity-20" />
-                    <span>Nenhum registro encontrado.</span>
-                  </div>
+                <td colSpan={6}>
+                  {searchTerm || filterCategory || filterStatus || filterAccountType !== 'ALL' ? (
+                    <EmptyState
+                      title="Nada encontrado com esses filtros"
+                      description="Tire os filtros para ver tudo do período escolhido."
+                      actionLabel="Limpar filtros"
+                      onAction={() => { setSearchTerm(''); setFilterCategory(''); setFilterStatus(''); setFilterAccountType('ALL'); }}
+                    />
+                  ) : (
+                    <EmptyState
+                      title={isBoletoView ? 'Nenhum boleto neste período' : isPayable ? 'Nenhuma conta a pagar neste período' : 'Nenhuma conta a receber neste período'}
+                      description="Escolha outro período no topo da tela ou adicione um lançamento."
+                      actionLabel="Adicionar lançamento"
+                      onAction={() => handleOpenModal()}
+                    />
+                  )}
                 </td>
               </tr>
             )}

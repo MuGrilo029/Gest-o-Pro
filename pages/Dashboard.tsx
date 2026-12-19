@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
 import { Card, Button, Input } from '../components/UI';
-import { parseISO, isInRange as utilsIsInRange } from '../lib/utils';
+import { parseISO, isInRange as utilsIsInRange, yearOptions } from '../lib/utils';
 import {
   DollarSign,
   Package,
@@ -268,7 +268,7 @@ export const Dashboard: React.FC = () => {
       {/* HEADER & FILTERS */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-wine-900 dark:text-white uppercase tracking-tighter">Dashboard Estratégico</h1>
+          <h1 className="text-2xl font-bold text-wine-900 dark:text-white">Dashboard</h1>
           <p className="text-wine-500 dark:text-slate-400 text-sm font-medium">Controle financeiro e análise de performance</p>
         </div>
 
@@ -310,7 +310,7 @@ export const Dashboard: React.FC = () => {
                   onChange={(e) => setSelectedYear(Number(e.target.value))}
                   className="bg-transparent border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold text-wine-900 dark:text-white"
                 >
-                  {[2024, 2025, 2026].map(year => <option key={year} value={year}>{year}</option>)}
+                  {yearOptions().map(year => <option key={year} value={year}>{year}</option>)}
                 </select>
               </>
             )}
@@ -433,7 +433,7 @@ export const Dashboard: React.FC = () => {
                     <p className="font-black text-emerald-600">R$ {p.revenue.toLocaleString()}</p>
                   </div>
                 ))}
-                {topProducts.length === 0 && <p className="text-center py-10 text-wine-300">Sem dados no período</p>}
+                {topProducts.length === 0 && <p className="text-center py-10 text-sm text-wine-600 dark:text-slate-300">Nenhuma venda neste período. Escolha outro período acima.</p>}
               </div>
             </Card>
 

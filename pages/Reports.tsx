@@ -1819,8 +1819,8 @@ export const Reports: React.FC = () => {
         <div className="space-y-6 animate-fade-in pb-10">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-2xl font-black text-wine-900 dark:text-white tracking-tighter uppercase">Central de Inteligência</h2>
-                    <p className="text-wine-500 text-sm font-medium">Relatórios estratégicos e indicadores em tempo real</p>
+                    <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Relatórios</h2>
+                    <p className="text-wine-500 text-sm font-medium">Vendas, despesas, estoque e resultado da loja no período</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-800 p-2 rounded-2xl border border-wine-100 dark:border-slate-700 shadow-xl flex flex-col lg:flex-row items-stretch lg:items-center gap-3 w-full lg:w-auto">

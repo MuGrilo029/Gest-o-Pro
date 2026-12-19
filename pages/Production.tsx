@@ -584,10 +584,10 @@ export const Production: React.FC = () => {
   return (
     <>
       <div className="space-y-6 h-[calc(100vh-140px)] flex flex-col">
-        <div className="flex-shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="flex-shrink-0 flex flex-col md:flex-row md:flex-wrap justify-between items-start md:items-center gap-4">
           <div>
             <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
-              <Wrench /> Controle de Produção (OS)
+              <Wrench /> Produção
             </h2>
             <p className="text-wine-500 dark:text-slate-400 text-sm mt-1">
               Gerencie o fluxo de produção. Clique nos cards para abrir a OS completa.
@@ -711,7 +711,7 @@ export const Production: React.FC = () => {
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
               {pending.map(order => <OrderCard key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
-              {pending.length === 0 && <p className="text-center text-xs text-wine-300 dark:text-slate-500 py-4">Nenhum pedido pendente neste mês</p>}
+              {pending.length === 0 && <p className="text-center text-xs text-wine-600 dark:text-slate-300 py-4">Nenhum pedido pendente neste mês</p>}
             </div>
           </div>
 
@@ -727,7 +727,7 @@ export const Production: React.FC = () => {
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
               {inProgress.map(order => <OrderCard key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
-              {inProgress.length === 0 && <p className="text-center text-xs text-blue-300 dark:text-slate-500 py-4">Nada em produção neste mês</p>}
+              {inProgress.length === 0 && <p className="text-center text-xs text-blue-800 dark:text-slate-300 py-4">Nada em produção neste mês</p>}
             </div>
           </div>
 
@@ -743,7 +743,7 @@ export const Production: React.FC = () => {
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
               {completed.map(order => <OrderCard key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
-              {completed.length === 0 && <p className="text-center text-xs text-emerald-300 dark:text-slate-500 py-4">Nenhum pedido concluído neste mês</p>}
+              {completed.length === 0 && <p className="text-center text-xs text-emerald-800 dark:text-slate-300 py-4">Nenhum pedido concluído neste mês</p>}
             </div>
           </div>
         </div>

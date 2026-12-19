@@ -77,7 +77,7 @@ export const Customers: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Gestão de Clientes"
+        title="Clientes"
         subtitle="Cadastro usado nas vendas, orçamentos e entregas."
         actions={<Button onClick={() => handleOpenModal()}><Plus size={18} /> Novo Cliente</Button>}
       />

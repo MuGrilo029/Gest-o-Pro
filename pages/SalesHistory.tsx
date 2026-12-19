@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
-import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal } from '../components/UI';
+import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, EmptyState } from '../components/UI';
 import {
     Search,
     FileText,
@@ -27,10 +27,13 @@ import { Sale, SaleItem, Product } from '../types';
 import { parseISO, isInRange as utilsIsInRange } from '../lib/utils';
 import { SalePrintTemplate } from '../components/SalePrintTemplate';
 import { ManagerOnly } from '../components/ManagerOnly';
+import { useStore } from '../contexts/StoreContext';
 
 
 export const SalesHistory: React.FC = () => {
     const { sales, products, transactions, updateSale, deleteSale, companySettings, setEditingSaleId, navigateTo } = useAppStore();
+
+    const { canAccessView } = useStore();
 
     // --- FILTERS STATE ---
     const [searchTerm, setSearchTerm] = useState('');
@@ -130,7 +133,7 @@ export const SalesHistory: React.FC = () => {
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h2 className="text-2xl font-black text-wine-900 dark:text-white tracking-tighter uppercase">Histórico de Vendas</h2>
+                    <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Histórico de Vendas</h2>
                     <p className="text-wine-500 text-sm font-medium">Gestão e análise de transações passadas</p>
                 </div>
 
@@ -207,7 +210,8 @@ export const SalesHistory: React.FC = () => {
             </div>
 
             {/* Filter Bar */}
-            <Card className="p-4 flex flex-col md:flex-row gap-4">
+            <Card>
+              <div className="flex flex-col md:flex-row gap-4">
                 <div className="relative flex-1">
                     <Search className="absolute left-3 top-2.5 text-gray-400" size={18} />
                     <input
@@ -224,6 +228,7 @@ export const SalesHistory: React.FC = () => {
                         <option value="CANCELLED">Cancelada</option>
                     </Select>
                 </div>
+              </div>
             </Card>
 
             {/* Sales Table */}
@@ -258,6 +263,7 @@ export const SalesHistory: React.FC = () => {
                                                 onClick={() => setViewingSale(sale)}
                                                 className="p-2 hover:bg-wine-100 dark:hover:bg-slate-600 rounded-lg text-wine-600 transition-colors"
                                                 title="Ver Detalhes"
+                                                aria-label="Ver detalhes da venda"
                                             >
                                                 <Eye size={16} />
                                             </button>
@@ -295,6 +301,21 @@ export const SalesHistory: React.FC = () => {
                         </tbody>
                     </table>
                 </div>
+                {filteredSales.length === 0 && (searchTerm || statusFilter !== 'ALL' ? (
+                    <EmptyState
+                        title="Nenhuma venda com esses filtros"
+                        description="Confira a busca e o status, ou escolha outro período no topo da tela."
+                        actionLabel="Limpar filtros"
+                        onAction={() => { setSearchTerm(''); setStatusFilter('ALL'); }}
+                    />
+                ) : (
+                    <EmptyState
+                        title="Nenhuma venda neste período"
+                        description="Escolha outro período no topo da tela ou registre uma venda."
+                        actionLabel={canAccessView('SALES') ? 'Nova venda' : undefined}
+                        onAction={() => navigateTo('SALES')}
+                    />
+                ))}
             </Card>
 
             {/* VIEW MODAL */}

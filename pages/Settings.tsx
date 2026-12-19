@@ -325,7 +325,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
-        <SettingsIcon /> Configurações do Sistema
+        <SettingsIcon /> Configurações
       </h2>
 
       <PlanChoice />

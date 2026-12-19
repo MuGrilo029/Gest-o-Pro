@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Download, Search, Package, CalendarDays } from 'lucide-react';
 import { useAppStore } from '../store';
-import { Card, Button, Input, Table } from '../components/UI';
+import { Card, Button, Input, Table, EmptyState } from '../components/UI';
 import { formatDisplayDate } from '../lib/utils';
 
 export const StockEntries: React.FC = () => {
@@ -53,7 +53,7 @@ export const StockEntries: React.FC = () => {
           <button onClick={() => navigateTo('INVENTORY')} className="flex items-center gap-2 text-wine-600 dark:text-wine-300 hover:underline text-sm mb-2">
             <ArrowLeft size={16} /> Voltar ao estoque
           </button>
-          <h2 className="text-2xl font-black text-wine-900 dark:text-white uppercase tracking-tight">Histórico de Entradas</h2>
+          <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Histórico de Entradas</h2>
           <p className="text-sm text-wine-500 dark:text-slate-400">Acompanhe quando, quanto e qual variação foi recebida.</p>
         </div>
         <Button variant="outline" onClick={exportCsv}><Download size={16} /> Exportar CSV</Button>
@@ -86,7 +86,23 @@ export const StockEntries: React.FC = () => {
               <td className="py-3 px-4 text-xs text-wine-500 dark:text-slate-400">{entry.observations || '-'}</td>
             </tr>
           ))}
-          {entries.length === 0 && <tr><td colSpan={7} className="py-10 text-center text-sm text-wine-400">Nenhuma entrada encontrada.</td></tr>}
+          {entries.length === 0 && <tr><td colSpan={7}>
+            {search || startDate || endDate ? (
+              <EmptyState
+                title="Nenhuma entrada com esses filtros"
+                description="Confira a busca e as datas."
+                actionLabel="Limpar filtros"
+                onAction={() => { setSearch(''); setStartDate(''); setEndDate(''); }}
+              />
+            ) : (
+              <EmptyState
+                title="Nenhuma entrada registrada"
+                description="Quando a mercadoria chegar, abra o produto no Estoque e registre a entrada: ela aparece aqui."
+                actionLabel="Ir para o Estoque"
+                onAction={() => navigateTo('INVENTORY')}
+              />
+            )}
+          </td></tr>}
         </Table>
       </Card>
     </div>

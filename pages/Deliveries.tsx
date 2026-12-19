@@ -443,7 +443,7 @@ export const Deliveries: React.FC = () => {
       <div className="flex-shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
-            <Truck /> Controle Logístico & Entregas
+            <Truck /> Entregas
           </h2>
           <p className="text-wine-500 dark:text-slate-400 text-sm mt-1">
             Organize o roteiro, visualize endereços e contatos, e defina horários de entrega.
@@ -582,7 +582,7 @@ export const Deliveries: React.FC = () => {
                     ))}
                   </div>
                 ))}
-                {pending.length === 0 && <p className="text-center text-xs text-wine-300 dark:text-slate-500 py-4">Nenhuma entrega pendente</p>}
+                {pending.length === 0 && <p className="text-center text-xs text-wine-600 dark:text-slate-300 py-4">Nenhuma entrega pendente</p>}
               </div>
             </div>
 
@@ -598,7 +598,7 @@ export const Deliveries: React.FC = () => {
               </div>
               <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
                 {inRoute.map(d => <DeliveryCard key={d.id} delivery={d} onEdit={openScheduleModal} onPrint={handlePrint} />)}
-                {inRoute.length === 0 && <p className="text-center text-xs text-blue-300 dark:text-slate-500 py-4">Nenhum veículo em rota</p>}
+                {inRoute.length === 0 && <p className="text-center text-xs text-blue-800 dark:text-slate-300 py-4">Nenhuma entrega em rota</p>}
               </div>
             </div>
 
@@ -615,7 +615,7 @@ export const Deliveries: React.FC = () => {
               <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
                 {/* Group Delivered by Date too? User asked for simplicity in Waiting mostly, but grouping delivered by day is nice history */}
                 {delivered.map(d => <DeliveryCard key={d.id} delivery={d} onEdit={openScheduleModal} onPrint={handlePrint} />)}
-                {delivered.length === 0 && <p className="text-center text-xs text-emerald-300 dark:text-slate-500 py-4">Histórico vazio</p>}
+                {delivered.length === 0 && <p className="text-center text-xs text-emerald-800 dark:text-slate-300 py-4">Nenhuma entrega concluída neste período</p>}
               </div>
             </div>
           </div>

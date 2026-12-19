@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
-import { Card, Button, Badge, Modal, Input, confirmDialog, alertDialog } from '../components/UI';
+import { Card, Button, Badge, Modal, Input, confirmDialog, alertDialog, EmptyState } from '../components/UI';
 import {
     Package,
     Clock,
@@ -197,7 +197,7 @@ export const Orders: React.FC = () => {
                 <div>
                     <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
                         <Package className="text-wine-600" />
-                        Gestão de Encomendas
+                        Encomendas
                     </h2>
                     <p className="text-sm text-wine-500 dark:text-slate-400">Controle de itens vendidos sem estoque disponível</p>
                 </div>
@@ -281,12 +281,24 @@ export const Orders: React.FC = () => {
             {/* ORDERS LIST */}
             <div className="space-y-4">
                 {filteredGroups.length === 0 ? (
-                    <div className="bg-white dark:bg-slate-800 rounded-2xl p-10 text-center border border-dashed border-wine-200 dark:border-slate-700">
-                        <div className="w-16 h-16 bg-wine-50 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <Package size={32} className="text-wine-200" />
-                        </div>
-                        <h4 className="text-lg font-bold text-wine-900 dark:text-white">Nenhuma encomenda encontrada</h4>
-                        <p className="text-sm text-wine-400">Quando vender itens sem estoque, eles aparecerão aqui agrupados por venda.</p>
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-wine-200 dark:border-slate-700">
+                        {searchTerm || filterStatus !== 'ALL' ? (
+                            <EmptyState
+                                icon={<Package size={36} />}
+                                title="Nenhuma encomenda com esse filtro"
+                                description="Veja todas as encomendas ou confira a busca."
+                                actionLabel="Ver todas"
+                                onAction={() => { setSearchTerm(''); setFilterStatus('ALL'); }}
+                            />
+                        ) : (
+                            <EmptyState
+                                icon={<Package size={36} />}
+                                title="Nenhuma encomenda"
+                                description="Itens vendidos sem estoque aparecem aqui sozinhos, agrupados por venda. Também dá para criar uma encomenda à mão."
+                                actionLabel="Criar encomenda"
+                                onAction={() => setShowManualModal(true)}
+                            />
+                        )}
                     </div>
                 ) : (
                     filteredGroups.map(group => (

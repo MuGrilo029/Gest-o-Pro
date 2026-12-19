@@ -189,3 +189,7 @@ export const formatCurrency = (value: number): string => {
         maximumFractionDigits: 2
     });
 };
+
+/** Anos do filtro: de 2024 até o ano atual, para a lista não parar no tempo. */
+export const yearOptions = (now = new Date()): number[] =>
+  Array.from({ length: Math.max(1, now.getFullYear() - 2023) }, (_, i) => 2024 + i);

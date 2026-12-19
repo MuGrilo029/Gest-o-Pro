@@ -164,7 +164,7 @@ export const Inventory: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-black text-wine-900 dark:text-white tracking-tighter uppercase">Controle de Estoque</h2>
+        <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Estoque</h2>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <Button variant="outline" onClick={() => navigateTo('STOCK_LOGS')} className="w-full sm:w-auto">Histórico de Entradas</Button>
           <Button onClick={() => handleOpenModal()} className="w-full sm:w-auto"><Plus size={18} /> Novo Produto</Button>
