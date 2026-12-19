@@ -158,8 +158,8 @@ export const PushNotificationStatus: React.FC = () => {
 
   if (!pushSupported) {
     return (
-      <div className="bg-yellow-950/50 border border-yellow-600/40 rounded-2xl p-4">
-        <p className="text-sm text-yellow-300 font-bold">
+      <div className="bg-yellow-50 dark:bg-yellow-950/50 border border-yellow-600/40 rounded-2xl p-4">
+        <p className="text-sm text-yellow-800 dark:text-yellow-300 font-bold">
           ⚠️ Push Notifications não são suportadas neste navegador/dispositivo
         </p>
       </div>
@@ -167,10 +167,10 @@ export const PushNotificationStatus: React.FC = () => {
   }
 
   return (
-    <div className="bg-wine-950/50 border border-rose-600/40 rounded-2xl p-4 flex items-center justify-between gap-4">
+    <div className="bg-white dark:bg-wine-950/50 border border-wine-100 dark:border-rose-600/40 rounded-2xl p-4 flex items-center justify-between gap-4">
       <div>
-        <p className="text-sm font-bold text-white mb-1">Notificações Push</p>
-        <p className="text-xs text-slate-400">
+        <p className="text-sm font-bold text-slate-800 dark:text-white mb-1">Notificações Push</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400">
           Status: {pushSubscribed ? '✅ Habilitadas' : '❌ Desabilitadas'} | Permissão: {permission}
         </p>
       </div>
@@ -180,7 +180,7 @@ export const PushNotificationStatus: React.FC = () => {
         className={`px-4 py-2 rounded-xl font-bold text-xs transition-all active:scale-95 disabled:opacity-50 ${
           pushSubscribed
             ? 'bg-red-600 hover:bg-red-500 text-white'
-            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+            : 'bg-emerald-700 hover:bg-emerald-800 text-white'
         }`}
       >
         {isLoading ? 'Processando...' : pushSubscribed ? 'Desabilitar' : 'Habilitar'}

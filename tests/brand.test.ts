@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeHex, buildBrandPalette, DEFAULT_BRAND_COLOR } from '../lib/brand';
+import { normalizeHex, buildBrandPalette, brandInk, DEFAULT_BRAND_COLOR } from '../lib/brand';
 
 describe('cor da marca', () => {
   it('normaliza hex válido e recusa inválido', () => {
@@ -20,7 +20,23 @@ describe('cor da marca', () => {
     expect(lum(p[900])).toBeGreaterThan(lum(p[950]));
   });
 
+  it('texto da marca: mantém a cor quando já dá leitura e escurece a cor clara', () => {
+    const lum = (s: string) => {
+      const [r, g, b] = s.split(' ').map(v => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    expect(brandInk(DEFAULT_BRAND_COLOR)).toBe('79 70 229');
+    expect(brandInk('#7f1d1d')).toBe('127 29 29');
+    for (const cor of ['#fde047', '#f59e0b', '#22c55e', '#38bdf8', '#f9a8d4', '#ffffff', '#4f46e5', '#0a6cff']) {
+      const p = buildBrandPalette(cor)!;
+      for (const fundo of [p[50], p[100], '255 255 255']) {
+        expect((lum(fundo) + 0.05) / (lum(brandInk(cor)!) + 0.05), cor).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it('devolve null para cor inválida', () => {
+    expect(brandInk('xyz')).toBeNull();
     expect(buildBrandPalette('xyz')).toBeNull();
   });
 

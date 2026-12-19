@@ -460,14 +460,14 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
     <div className="space-y-6 animate-fade-in pb-10">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-wine-100 dark:border-slate-700 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-wine-50 dark:bg-wine-900/40 rounded-xl text-wine-600 dark:text-wine-400">
+          <div className="p-2 bg-wine-50 dark:bg-wine-900/40 rounded-xl text-wine-ink dark:text-wine-400">
             <TrendingUp size={24} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-wine-900 dark:text-white leading-tight">
               {isBoletoView ? 'Boletos' : (isPayable ? 'Contas a Pagar' : 'Contas a Receber')}
             </h2>
-            <p className="text-xs text-wine-500 font-medium">Gestão de fluxo e lançamentos</p>
+            <p className="text-xs text-wine-ink dark:text-wine-500 font-medium">Gestão de fluxo e lançamentos</p>
           </div>
         </div>
 
@@ -495,7 +495,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   onClick={() => setTimeRange(opt.id as TimeRange)}
                   className={`px-3 py-1.5 rounded-md text-[10px] font-black uppercase transition-all ${timeRange === opt.id
                     ? 'bg-wine-900 text-white shadow-sm'
-                    : 'text-wine-600 dark:text-wine-400 hover:bg-wine-50 dark:hover:bg-slate-700'
+                    : 'text-wine-ink dark:text-wine-400 hover:bg-wine-50 dark:hover:bg-slate-700'
                     }`}
                 >
                   {opt.label}
@@ -536,7 +536,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                     onChange={(e) => setCustomStart(e.target.value)}
                     className="bg-white dark:bg-slate-800 border border-wine-100/50 dark:border-slate-700/50 rounded-lg px-2 py-1.5 text-[10px] font-bold text-wine-800 dark:text-wine-200 outline-none"
                   />
-                  <span className="text-wine-300">-</span>
+                  <span className="text-wine-ink dark:text-wine-300">-</span>
                   <input
                     type="date"
                     value={customEnd}
@@ -567,7 +567,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
       {/* ALERT BANNER (VENCIMENTO PRÓXIMO) */}
       {!isReceivable && urgentCount > 0 && (
         <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-lg p-4 flex items-center gap-4 shadow-sm animate-scale-in">
-          <div className="p-2 bg-amber-100 dark:bg-amber-900/40 rounded-full text-amber-600 dark:text-amber-400">
+          <div className="p-2 bg-amber-100 dark:bg-amber-900/40 rounded-full text-amber-700 dark:text-amber-400">
             <BellRing size={24} className="animate-pulse" />
           </div>
           <div>
@@ -583,7 +583,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
       <div className="lg:hidden grid grid-cols-2 gap-1 bg-wine-50 dark:bg-slate-700 p-1 rounded-xl" role="tablist">
         {([['LIST', 'Lançamentos'], ['SUMMARY', 'Resumo']] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={mobileSection === id} onClick={() => setMobileSection(id)}
-            className={`py-2 rounded-lg text-xs font-bold ${mobileSection === id ? 'bg-wine-900 text-white shadow' : 'text-wine-600 dark:text-wine-100'}`}>{label}</button>
+            className={`py-2 rounded-lg text-xs font-bold ${mobileSection === id ? 'bg-wine-900 text-white shadow' : 'text-wine-ink dark:text-wine-100'}`}>{label}</button>
         ))}
       </div>
 
@@ -594,12 +594,12 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
         <Card className="border-l-4 border-l-wine-600">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-bold text-wine-500 dark:text-wine-300 uppercase">Total Filtrado</p>
+              <p className="text-xs font-bold text-wine-ink dark:text-wine-300 uppercase">Total Filtrado</p>
               <h3 className="text-xl font-bold text-wine-900 dark:text-white mt-1">
                 R$ {totals.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </h3>
             </div>
-            <div className="p-2 bg-wine-50 dark:bg-wine-900/30 rounded text-wine-600 dark:text-wine-200">
+            <div className="p-2 bg-wine-50 dark:bg-wine-900/30 rounded text-wine-ink dark:text-wine-200">
               <DollarSign size={18} />
             </div>
           </div>
@@ -609,12 +609,12 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
         <Card className="border-l-4 border-l-emerald-500">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase">{isPayable || isBoletoView ? 'Total Pago' : 'Total Recebido'}</p>
+              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase">{isPayable || isBoletoView ? 'Total Pago' : 'Total Recebido'}</p>
               <h3 className="text-xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
                 R$ {totals.paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </h3>
             </div>
-            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded text-emerald-600 dark:text-emerald-300">
+            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded text-emerald-700 dark:text-emerald-300">
               <CheckCircle size={18} />
             </div>
           </div>
@@ -624,12 +624,12 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
         <Card className="border-l-4 border-l-amber-500">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase">A Vencer (Pendente)</p>
+              <p className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase">A Vencer (Pendente)</p>
               <h3 className="text-xl font-bold text-amber-700 dark:text-amber-300 mt-1">
                 R$ {totals.pending.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </h3>
             </div>
-            <div className="p-2 bg-amber-50 dark:bg-amber-900/30 rounded text-amber-600 dark:text-amber-300">
+            <div className="p-2 bg-amber-50 dark:bg-amber-900/30 rounded text-amber-700 dark:text-amber-300">
               <Clock size={18} />
             </div>
           </div>
@@ -644,7 +644,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                 R$ {totals.late.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </h3>
             </div>
-            <div className="p-2 bg-red-50 dark:bg-red-900/30 rounded text-red-600 dark:text-red-300">
+            <div className="p-2 bg-red-50 dark:bg-red-900/30 rounded text-red-700 dark:text-red-300">
               <AlertCircle size={18} />
             </div>
           </div>
@@ -769,7 +769,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition-all text-sm font-medium whitespace-nowrap w-full md:w-auto justify-center
                ${isFilterExpanded
                 ? 'bg-wine-100 border-wine-200 text-wine-800 dark:bg-slate-700 dark:border-slate-600 dark:text-white'
-                : 'bg-white border-wine-100 text-wine-600 hover:bg-wine-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700'
+                : 'bg-white border-wine-100 text-wine-ink hover:bg-wine-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700'
               }`}
           >
             <Filter size={16} />
@@ -855,7 +855,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   onClick={() => handleOpenModal(t)}
                 >
                   <td className="py-3 px-4 font-medium text-wine-900 dark:text-wine-100">{t.description}</td>
-                  <td className="py-3 px-4 text-wine-500 dark:text-slate-400">{t.category}</td>
+                  <td className="py-3 px-4 text-wine-ink dark:text-slate-400">{t.category}</td>
                   <td className="py-3 px-4 font-bold text-wine-700 dark:text-wine-300">
                     {t.paymentMethod || '-'}
                   </td>
@@ -863,7 +863,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                     <div className="flex flex-col">
                       <span>{formatDisplayDate(t.dueDate)}</span>
                       {urgency.isUrgent && (
-                        <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 animate-pulse">
+                        <span className="flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 animate-pulse">
                           <AlertCircle size={10} />
                           {urgency.days === 0 ? 'Vence Hoje!' : `Vence em ${urgency.days} dias`}
                         </span>
@@ -884,7 +884,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                           setPaymentAmount(t.amount);
                           setShowPaymentModal(true);
                         }}
-                        className="p-1 text-wine-600 hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
+                        className="p-1 text-wine-ink hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
                       >
                         <Plus size={18} />
                       </button>
@@ -896,7 +896,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                           e.stopPropagation(); 
                           updateTransaction({ ...t, status: 'PAID' }); 
                         }}
-                        className="p-1 text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30 rounded"
+                        className="p-1 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30 rounded"
                       >
                         <CheckCircle size={18} />
                       </button>
@@ -912,7 +912,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                             e.stopPropagation();
                             setViewingSale(saleAssociated);
                           }}
-                          className="p-1 text-wine-600 hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
+                          className="p-1 text-wine-ink hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
                         >
                           <Eye size={18} />
                         </button>
@@ -926,7 +926,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                           e.stopPropagation();
                           handlePrintReceipt(t);
                         }}
-                        className="p-1 text-wine-600 hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
+                        className="p-1 text-wine-ink hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
                       >
                         <Receipt size={18} />
                       </button>
@@ -993,7 +993,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
       >
         <div className="space-y-4">
           <div className="bg-wine-50 dark:bg-wine-900/20 p-4 rounded-lg border border-wine-100 dark:border-wine-800">
-            <p className="text-xs text-wine-600 dark:text-wine-400 font-bold uppercase mb-1">Conta: {selectedTransaction?.description}</p>
+            <p className="text-xs text-wine-ink dark:text-wine-400 font-bold uppercase mb-1">Conta: {selectedTransaction?.description}</p>
             <div className="flex justify-between items-center">
               <span className="text-sm text-wine-800 dark:text-wine-200">Valor em Aberto:</span>
               <span className="text-xl font-bold text-wine-900 dark:text-white">
@@ -1085,7 +1085,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
           />
 
           {isBoletoView && !canBoletos && (
-            <p className="md:col-span-2 text-xs text-wine-600 dark:text-slate-400">
+            <p className="md:col-span-2 text-xs text-wine-ink dark:text-slate-400">
               Anexo disponível para o dono ou gerente, com os módulos Financeiro e Boletos ligados.
             </p>
           )}
@@ -1136,7 +1136,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                     <button
                       type="button"
                       onClick={() => setFormData({ ...formData, attachmentUrl: undefined })}
-                      className="flex items-center gap-1 text-xs text-red-600 hover:text-red-800 underline bg-red-50 px-2 py-1 rounded"
+                      className="flex items-center gap-1 text-xs text-red-700 dark:text-red-600 hover:text-red-800 underline bg-red-50 px-2 py-1 rounded"
                     >
                       <Trash2 size={14} />
                       Remover
@@ -1182,7 +1182,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                 <button
                   type="button"
                   onClick={() => setShowCategoryForm(!showCategoryForm)}
-                  className="mb-1 p-2 h-10 border border-wine-200 dark:border-slate-600 rounded-lg text-wine-600 dark:text-wine-400 hover:bg-wine-50 dark:hover:bg-slate-700 transition-colors"
+                  className="mb-1 p-2 h-10 border border-wine-200 dark:border-slate-600 rounded-lg text-wine-ink dark:text-wine-400 hover:bg-wine-50 dark:hover:bg-slate-700 transition-colors"
                   title="Nova Categoria"
                 >
                   <Plus size={20} />
@@ -1195,7 +1195,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
               <div className="p-3 bg-wine-50/50 dark:bg-slate-900/50 rounded-lg border border-wine-100 dark:border-slate-700 animate-fade-in-down space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase text-wine-800 dark:text-wine-200">Nova Categoria</span>
-                  <button type="button" onClick={() => setShowCategoryForm(false)} className="text-wine-400 hover:text-wine-600"><X size={14} /></button>
+                  <button type="button" onClick={() => setShowCategoryForm(false)} className="text-wine-ink dark:text-wine-400 hover:text-wine-600"><X size={14} /></button>
                 </div>
 
                 <Input
@@ -1222,7 +1222,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   <button
                     type="button"
                     onClick={() => setShowGroupForm(!showGroupForm)}
-                    className="mb-1 p-1 h-8 border border-wine-200 dark:border-slate-600 rounded text-wine-600 dark:text-wine-400"
+                    className="mb-1 p-1 h-8 border border-wine-200 dark:border-slate-600 rounded text-wine-ink dark:text-wine-400"
                     title="Novo Grupo"
                   >
                     <Plus size={16} />
@@ -1323,7 +1323,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   className={`flex-1 py-2 px-4 rounded-lg border transition-all text-sm font-medium flex items-center justify-center gap-2
                       ${formData.accountType !== 'FIXED'
                       ? 'bg-wine-100 border-wine-300 text-wine-900 dark:bg-wine-900/40 dark:border-wine-700 dark:text-white shadow-sm'
-                      : 'bg-white border-wine-100 text-gray-400 hover:bg-gray-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500'}`}
+                      : 'bg-white border-wine-100 text-gray-600 hover:bg-gray-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500'}`}
                 >
                   <span>Variável</span>
                 </button>
@@ -1334,7 +1334,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   className={`flex-1 py-2 px-4 rounded-lg border transition-all text-sm font-medium flex items-center justify-center gap-2
                       ${formData.accountType === 'FIXED'
                       ? 'bg-wine-100 border-wine-300 text-wine-900 dark:bg-wine-900/40 dark:border-wine-700 dark:text-white shadow-sm'
-                      : 'bg-white border-wine-100 text-gray-400 hover:bg-gray-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500'}`}
+                      : 'bg-white border-wine-100 text-gray-600 hover:bg-gray-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500'}`}
                 >
                   <Sparkles size={14} className={formData.accountType === 'FIXED' ? 'text-wine-600 dark:text-wine-400' : 'grayscale'} />
                   <span>Fixa (Mensal)</span>
@@ -1342,7 +1342,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
               </div>
 
               {formData.accountType === 'FIXED' && (
-                <div className="mt-2 flex items-start gap-2 text-[10px] text-wine-600 dark:text-wine-300 bg-wine-50 dark:bg-wine-900/20 p-2 rounded border border-wine-100 dark:border-wine-800/30">
+                <div className="mt-2 flex items-start gap-2 text-[10px] text-wine-ink dark:text-wine-300 bg-wine-50 dark:bg-wine-900/20 p-2 rounded border border-wine-100 dark:border-wine-800/30">
                   <CalendarCheck size={14} />
                   <p>O sistema criará automaticamente uma cópia deste lançamento todo mês.</p>
                 </div>
@@ -1460,11 +1460,11 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
 // Simple Icons for Header
 const ArrowDownIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-500"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="m8 12 4 4 4-4" /></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-600 dark:text-red-500"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="m8 12 4 4 4-4" /></svg>
 );
 const ArrowUpIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><circle cx="12" cy="12" r="10" /><path d="m16 12-4-4-4 4" /><path d="M12 16V8" /></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-700 dark:text-emerald-500"><circle cx="12" cy="12" r="10" /><path d="m16 12-4-4-4 4" /><path d="M12 16V8" /></svg>
 );
 const FileTextIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-blue-500"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" /><polyline points="14 2 14 8 20 8" /><line x1="16" x2="8" y1="13" y2="13" /><line x1="16" x2="8" y1="17" y2="17" /><line x1="10" x2="8" y1="9" y2="9" /></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-blue-600 dark:text-blue-500"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" /><polyline points="14 2 14 8 20 8" /><line x1="16" x2="8" y1="13" y2="13" /><line x1="16" x2="8" y1="17" y2="17" /><line x1="10" x2="8" y1="9" y2="9" /></svg>
 );

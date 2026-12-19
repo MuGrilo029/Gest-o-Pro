@@ -455,7 +455,7 @@ const AppContent: React.FC = () => {
                 className={`w-full pl-8 pr-2 py-1.5 rounded-lg text-sm outline-none ${
                   isSuperAdminMode
                     ? 'bg-[#131826] border border-white/[0.08] text-slate-200 placeholder-slate-500 focus:ring-2 focus:ring-[#6366F1]/50'
-                    : 'bg-wine-800/60 text-white placeholder-wine-300 focus:ring-2 focus:ring-wine-400'
+                    : 'bg-wine-800/60 text-white placeholder-wine-200 focus:ring-2 focus:ring-wine-400'
                 }`}
               />
             </div>
@@ -495,7 +495,7 @@ const AppContent: React.FC = () => {
         <div className={`p-3 sm:p-4 border-t ${isSuperAdminMode ? 'border-white/[0.06]' : 'border-wine-800'}`}>
           {isSidebarOpen && (
             <div className={`px-3 sm:px-4 py-2 mb-2 text-xs ${isSuperAdminMode ? 'text-[#64748B]' : 'text-wine-300'}`}>
-              <span className="opacity-75">Acesso: </span>
+              <span>Acesso: </span>
               <span className="font-bold text-white uppercase">{role ? ROLE_LABELS[role] : 'Sem acesso'}</span>
             </div>
           )}
@@ -543,7 +543,7 @@ const AppContent: React.FC = () => {
           <button
             onClick={() => setSidebarOpen(!isSidebarOpen)}
             className={`transition-colors focus:outline-none p-2 -ml-2 sm:-ml-4 ${
-              isSuperAdminMode ? 'text-slate-300 hover:text-white' : 'text-wine-600 dark:text-wine-100 hover:text-wine-900'
+              isSuperAdminMode ? 'text-slate-300 hover:text-white' : 'text-wine-ink dark:text-wine-100 hover:text-wine-900'
             }`}
             title="Alternar Menu"
             aria-expanded={isSidebarOpen}
@@ -598,7 +598,7 @@ const AppContent: React.FC = () => {
                 refreshData();
                 addNotification('Sincronizando dados...', 'info');
               }}
-              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-600 dark:text-wine-100 transition-all hover:rotate-180 duration-500"
+              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-ink dark:text-wine-100 transition-all hover:rotate-180 duration-500"
               title="Sincronizar Dados"
             >
               <RefreshCcw size={18} className="sm:w-5 sm:h-5" />
@@ -606,7 +606,7 @@ const AppContent: React.FC = () => {
 
             <button
               onClick={toggleDarkMode}
-              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-600 dark:text-yellow-400 transition-colors"
+              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-ink dark:text-yellow-400 transition-colors"
               title="Alternar Tema"
             >
               {darkMode ? <Sun size={18} className="sm:w-5 sm:h-5" /> : <Moon size={18} className="sm:w-5 sm:h-5" />}
@@ -614,7 +614,7 @@ const AppContent: React.FC = () => {
 
             <div className="text-right hidden sm:block">
               <p className="text-sm font-bold text-wine-900 dark:text-white">{user.email}</p>
-              <p className="text-xs text-wine-500 dark:text-slate-400">
+              <p className="text-xs text-wine-ink dark:text-slate-400">
                 {role ? ROLE_LABELS[role] : 'Usuário'}{activeStore && stores.length <= 1 ? ` · ${activeStore.name}` : ''}
               </p>
             </div>
@@ -625,7 +625,7 @@ const AppContent: React.FC = () => {
         </header>
 
         {/* View Area */}
-        <main className={`flex-1 overflow-y-auto transition-colors duration-200 print:overflow-visible print:h-auto print:p-0 ${isSuperAdminMode ? 'bg-[#0B0E17] p-0' : 'p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900'}`}>
+        <main className={`flex-1 overflow-y-auto transition-colors duration-200 print:overflow-visible print:h-auto print:p-0 ${isSuperAdminMode ? 'bg-[#0B0E17] p-0' : 'desktop-claro p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900'}`}>
           <div className={isSuperAdminMode ? 'w-full min-h-full animate-fade-in' : 'w-full max-w-screen-2xl mx-auto animate-fade-in'}>
             <ScreenErrorBoundary screenKey={currentView}>
               <Suspense fallback={<div className={isSuperAdminMode ? 'p-6' : ''}><ScreenSkeleton dark={isSuperAdminMode} /></div>}>

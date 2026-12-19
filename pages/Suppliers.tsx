@@ -179,14 +179,14 @@ export const Suppliers: React.FC = () => {
                             <td className="py-3 px-4">
                                 <div className="flex flex-col">
                                     <span className="font-medium text-wine-900 dark:text-wine-100">{s.name}</span>
-                                    {s.companyName && <span className="text-xs text-wine-400">{s.companyName}</span>}
+                                    {s.companyName && <span className="text-xs text-wine-ink dark:text-wine-400">{s.companyName}</span>}
                                 </div>
                             </td>
-                            <td className="py-3 px-4 text-wine-600 dark:text-wine-300">{s.cpfCnpj || '-'}</td>
+                            <td className="py-3 px-4 text-wine-ink dark:text-wine-300">{s.cpfCnpj || '-'}</td>
                             <td className="py-3 px-4">
-                                <div className="flex flex-col text-sm text-wine-600 dark:text-wine-300">
+                                <div className="flex flex-col text-sm text-wine-ink dark:text-wine-300">
                                     <span className="flex items-center gap-1"><Phone size={12} /> {s.contact}</span>
-                                    {s.address && <span className="flex items-center gap-1 text-wine-400 mt-1 truncate max-w-[150px]" title={s.address}><MapPin size={12} /> {s.address}</span>}
+                                    {s.address && <span className="flex items-center gap-1 text-wine-ink dark:text-wine-400 mt-1 truncate max-w-[150px]" title={s.address}><MapPin size={12} /> {s.address}</span>}
                                 </div>
                             </td>
                             <td className="py-3 px-4">
@@ -198,7 +198,7 @@ export const Suppliers: React.FC = () => {
                                 )}
                             </td>
                             <td className="py-3 px-4">
-                                <button aria-label={`Editar ${s.name}`} className="text-wine-400 hover:text-wine-600 dark:hover:text-wine-200 p-1">
+                                <button aria-label={`Editar ${s.name}`} className="text-wine-ink dark:text-wine-400 hover:text-wine-600 dark:hover:text-wine-200 p-1">
                                     <Edit size={16} />
                                 </button>
                             </td>

@@ -50,19 +50,19 @@ export const StockEntries: React.FC = () => {
     <div className="space-y-6 pb-20">
       <div className="flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
         <div>
-          <button onClick={() => navigateTo('INVENTORY')} className="flex items-center gap-2 text-wine-600 dark:text-wine-300 hover:underline text-sm mb-2">
+          <button onClick={() => navigateTo('INVENTORY')} className="flex items-center gap-2 text-wine-ink dark:text-wine-300 hover:underline text-sm mb-2">
             <ArrowLeft size={16} /> Voltar ao estoque
           </button>
           <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Histórico de Entradas</h2>
-          <p className="text-sm text-wine-500 dark:text-slate-400">Acompanhe quando, quanto e qual variação foi recebida.</p>
+          <p className="text-sm text-wine-ink dark:text-slate-400">Acompanhe quando, quanto e qual variação foi recebida.</p>
         </div>
         <Button variant="outline" onClick={exportCsv}><Download size={16} /> Exportar CSV</Button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-l-4 border-l-emerald-500"><p className="text-xs font-bold uppercase text-wine-500">Entradas registradas</p><p className="text-2xl font-black text-wine-900 dark:text-white mt-1">{entries.length}</p></Card>
-        <Card className="border-l-4 border-l-blue-500"><p className="text-xs font-bold uppercase text-wine-500">Quantidade recebida</p><p className="text-2xl font-black text-wine-900 dark:text-white mt-1">{totalQuantity} un.</p></Card>
-        <Card className="border-l-4 border-l-amber-500"><p className="text-xs font-bold uppercase text-wine-500">Custo registrado</p><p className="text-2xl font-black text-wine-900 dark:text-white mt-1">R$ {totalCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></Card>
+        <Card className="border-l-4 border-l-emerald-500"><p className="text-xs font-bold uppercase text-wine-ink dark:text-wine-500">Entradas registradas</p><p className="text-2xl font-black text-wine-900 dark:text-white mt-1">{entries.length}</p></Card>
+        <Card className="border-l-4 border-l-blue-500"><p className="text-xs font-bold uppercase text-wine-ink dark:text-wine-500">Quantidade recebida</p><p className="text-2xl font-black text-wine-900 dark:text-white mt-1">{totalQuantity} un.</p></Card>
+        <Card className="border-l-4 border-l-amber-500"><p className="text-xs font-bold uppercase text-wine-ink dark:text-wine-500">Custo registrado</p><p className="text-2xl font-black text-wine-900 dark:text-white mt-1">R$ {totalCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p></Card>
       </div>
 
       <Card className="p-4">
@@ -77,13 +77,13 @@ export const StockEntries: React.FC = () => {
         <Table headers={['Data', 'Produto', 'Variação', 'Quantidade', 'Custo unitário', 'Custo total', 'Observações']}>
           {entries.map(entry => (
             <tr key={entry.id} className="border-b border-wine-50 dark:border-slate-700/50">
-              <td className="py-3 px-4 text-xs font-mono text-wine-500"><span className="inline-flex items-center gap-1"><CalendarDays size={13} />{formatDisplayDate(entry.date)}</span></td>
+              <td className="py-3 px-4 text-xs font-mono text-wine-ink dark:text-wine-500"><span className="inline-flex items-center gap-1"><CalendarDays size={13} />{formatDisplayDate(entry.date)}</span></td>
               <td className="py-3 px-4 font-bold text-wine-900 dark:text-white"><span className="inline-flex items-center gap-2"><Package size={15} />{entry.productName}</span></td>
-              <td className="py-3 px-4 text-sm text-wine-600 dark:text-slate-300">{entry.variantName || 'Produto principal'}</td>
-              <td className="py-3 px-4 font-black text-emerald-600">+{entry.quantity}</td>
+              <td className="py-3 px-4 text-sm text-wine-ink dark:text-slate-300">{entry.variantName || 'Produto principal'}</td>
+              <td className="py-3 px-4 font-black text-emerald-700 dark:text-emerald-600">+{entry.quantity}</td>
               <td className="py-3 px-4">R$ {Number(entry.unitCost || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
               <td className="py-3 px-4 font-bold">R$ {(Number(entry.quantity || 0) * Number(entry.unitCost || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-              <td className="py-3 px-4 text-xs text-wine-500 dark:text-slate-400">{entry.observations || '-'}</td>
+              <td className="py-3 px-4 text-xs text-wine-ink dark:text-slate-400">{entry.observations || '-'}</td>
             </tr>
           ))}
           {entries.length === 0 && <tr><td colSpan={7}>

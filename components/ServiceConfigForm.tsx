@@ -123,19 +123,19 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
         <div className="space-y-4 max-h-[80vh] overflow-y-auto p-1 custom-scrollbar">
             <div className="p-3 bg-wine-50 dark:bg-slate-700/50 rounded border border-wine-100 dark:border-slate-600">
                 <h4 className="font-bold text-wine-900 dark:text-white">{item.name}</h4>
-                <p className="text-xs text-wine-500 dark:text-slate-300">Defina os detalhes da Ordem de Serviço:</p>
+                <p className="text-xs text-wine-ink dark:text-slate-300">Defina os detalhes da Ordem de Serviço:</p>
             </div>
 
             {detailed && <div className="grid grid-cols-2 gap-4">
                 <button
                     onClick={() => setType('INTERNAL')}
-                    className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${type === 'INTERNAL' ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500' : 'border-wine-100 text-wine-400 dark:border-slate-600'}`}
+                    className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${type === 'INTERNAL' ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500' : 'border-wine-100 text-wine-ink dark:text-wine-400 dark:border-slate-600'}`}
                 >
                     Produção Interna (OS)
                 </button>
                 <button
                     onClick={() => setType('OUTSOURCED')}
-                    className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${type === 'OUTSOURCED' ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500' : 'border-wine-100 text-wine-400 dark:border-slate-600'}`}
+                    className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${type === 'OUTSOURCED' ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500' : 'border-wine-100 text-wine-ink dark:text-wine-400 dark:border-slate-600'}`}
                 >
                     Terceirizado
                 </button>
@@ -328,11 +328,11 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
                             )}
                             <label className="flex flex-col items-center justify-center w-32 h-24 border-2 border-wine-200 border-dashed rounded cursor-pointer hover:bg-wine-50 transition-colors">
                                 {isUploading ? (
-                                    <Loader2 className="animate-spin text-wine-500" />
+                                    <Loader2 className="animate-spin text-wine-ink dark:text-wine-500" />
                                 ) : (
                                     <>
                                         <Upload className="text-wine-400 mb-1" size={20} />
-                                        <span className="text-[10px] text-wine-500 font-bold">Enviar Foto</span>
+                                        <span className="text-[10px] text-wine-ink dark:text-wine-500 font-bold">Enviar Foto</span>
                                     </>
                                 )}
                                 <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleImageUpload} disabled={isUploading} />
@@ -353,7 +353,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
                 </div>
             ) : (
                 <div className="space-y-2 animate-fade-in">
-                    <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">Observações (Opcional)</label>
+                    <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Observações (Opcional)</label>
                     <textarea
                         className="w-full h-32 p-3 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 text-black dark:text-white bg-white dark:bg-slate-700 placeholder-wine-300"
                         placeholder={detailed ? 'Observações sobre a terceirização...' : 'Detalhes do serviço (medidas, materiais, prazos...)'}

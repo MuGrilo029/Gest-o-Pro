@@ -29,7 +29,7 @@ export const SalesPeriodChart: React.FC<SalesPeriodChartProps> = ({ buckets, gra
   const periodWord = granularity === 'DAY' ? 'dia' : granularity === 'WEEK' ? 'semana' : 'mês';
 
   return (
-    <section aria-label="Vendas por período" className="rounded-2xl border border-rose-500/30 bg-[#111827]/80 p-4 space-y-4 shadow-lg shadow-rose-950/20" data-testid="sales-period-chart">
+    <section aria-label="Vendas por período" className={`rounded-2xl border border-rose-500/30 ${isMobile ? 'bg-[#111827]/80' : 'bg-[#111827]'} p-4 space-y-4 shadow-lg shadow-rose-950/20`} data-testid="sales-period-chart">
       <div className="flex flex-col gap-3">
         <div role="group" aria-label="Agrupar vendas por" className="grid grid-cols-3 gap-1 rounded-xl bg-[#0B0F19] p-1">
           {ORDER.map((g) => (

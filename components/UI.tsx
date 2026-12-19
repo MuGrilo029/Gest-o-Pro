@@ -16,7 +16,7 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { 
   const variants = {
     primary: "bg-wine-900 text-white hover:bg-wine-800 shadow-md shadow-wine-900/10 dark:bg-wine-700 dark:hover:bg-wine-600",
     secondary: "bg-wine-100 text-wine-900 hover:bg-wine-200 dark:bg-slate-700 dark:text-wine-100 dark:hover:bg-slate-600",
-    danger: "bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30",
+    danger: "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30",
     outline: "border border-wine-200 text-wine-700 hover:bg-wine-50 dark:border-slate-600 dark:text-wine-100 dark:hover:bg-slate-700"
   };
   return <button className={`${baseStyle} ${variants[variant]} ${className}`} {...props} />;
@@ -28,7 +28,7 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement> & { lab
   const fieldId = id ?? autoId;
   return (
     <div className="flex flex-col gap-1 w-full">
-      {label && <label htmlFor={fieldId} className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">{label}</label>}
+      {label && <label htmlFor={fieldId} className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">{label}</label>}
       <input
         id={fieldId}
         className={`border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-700 rounded-lg px-3 py-2 focus:ring-2 focus:ring-wine-500 focus:border-transparent outline-none transition-all placeholder-wine-400 dark:placeholder-slate-400 text-black dark:text-white ${className}`}
@@ -44,7 +44,7 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement> & { 
   const fieldId = id ?? autoId;
   return (
     <div className="flex flex-col gap-1 w-full">
-      {label && <label htmlFor={fieldId} className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">{label}</label>}
+      {label && <label htmlFor={fieldId} className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">{label}</label>}
       <select id={fieldId} className={`border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-700 rounded-lg px-3 py-2 focus:ring-2 focus:ring-wine-500 focus:border-transparent outline-none transition-all text-black dark:text-white ${className}`} {...props}>
         {children}
       </select>
@@ -105,12 +105,12 @@ export const SearchableSelect: React.FC<{
 
   return (
     <div className="flex flex-col gap-1 w-full relative" ref={wrapperRef}>
-      {label && <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">{label}</label>}
+      {label && <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">{label}</label>}
       <div 
         className={`border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-700 rounded-lg px-3 py-2 cursor-pointer flex justify-between items-center transition-all text-black dark:text-white ${className}`}
         onClick={() => { setIsOpen(!isOpen); setSearchTerm(''); }}
       >
-        <span className={selectedLabel ? '' : 'text-wine-400 dark:text-slate-400'}>
+        <span className={selectedLabel ? '' : 'text-wine-ink dark:text-slate-400'}>
           {selectedLabel || placeholder}
         </span>
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9"></polyline></svg>
@@ -250,7 +250,7 @@ export const Drawer: React.FC<{
             </div>
             <button
               onClick={onClose}
-              className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+              className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
               aria-label="Fechar"
             >
               <X size={20} />
@@ -272,7 +272,7 @@ export const Table: React.FC<{ headers: (string | React.ReactNode)[], children: 
       <thead>
         <tr className="border-b border-wine-100 dark:border-slate-700">
           {headers.map((h, i) => (
-            <th key={i} className="py-3 px-4 text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase bg-wine-50/50 dark:bg-slate-700/50 first:rounded-tl-lg last:rounded-tr-lg">
+            <th key={i} className="py-3 px-4 text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase bg-wine-50/50 dark:bg-slate-700/50 first:rounded-tl-lg last:rounded-tr-lg">
               {h}
             </th>
           ))}
@@ -309,7 +309,7 @@ export const Modal: React.FC<{
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl animate-scale-in relative flex flex-col max-h-[90vh] border border-wine-100 dark:border-slate-700">
         <div className="flex justify-between items-center p-6 border-b border-wine-100 dark:border-slate-700 flex-shrink-0">
           <h3 id={titleId} className="text-xl font-bold text-wine-900 dark:text-white">{title}</h3>
-          <button onClick={onClose} aria-label="Fechar" className="text-wine-300 hover:text-wine-600 dark:text-slate-400 dark:hover:text-white transition-colors p-1 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700">
+          <button onClick={onClose} aria-label="Fechar" className="text-wine-ink hover:text-wine-600 dark:text-slate-400 dark:hover:text-white transition-colors p-1 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700">
             <X size={24} />
           </button>
         </div>
@@ -352,9 +352,9 @@ export const EmptyState: React.FC<{
   icon?: React.ReactNode;
 }> = ({ title, description, actionLabel, onAction, icon }) => (
   <div className="flex flex-col items-center justify-center text-center gap-2 py-10 px-4">
-    <div className="text-wine-300 dark:text-slate-500">{icon ?? <Inbox size={36} />}</div>
+    <div className="text-wine-ink dark:text-slate-500">{icon ?? <Inbox size={36} />}</div>
     <p className="font-semibold text-wine-900 dark:text-white">{title}</p>
-    {description && <p className="text-sm text-wine-500 dark:text-slate-400 max-w-sm">{description}</p>}
+    {description && <p className="text-sm text-wine-ink dark:text-slate-400 max-w-sm">{description}</p>}
     {actionLabel && onAction && (
       <Button type="button" className="mt-2" onClick={onAction}>{actionLabel}</Button>
     )}
@@ -388,7 +388,7 @@ export const PageHeader: React.FC<{
   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
     <div className="min-w-0">
       <h2 className="text-2xl font-bold text-wine-900 dark:text-white">{title}</h2>
-      {subtitle && <p className="text-sm text-wine-600 dark:text-slate-400">{subtitle}</p>}
+      {subtitle && <p className="text-sm text-wine-ink dark:text-slate-400">{subtitle}</p>}
     </div>
     {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
   </div>

@@ -49,7 +49,7 @@ const PrintableReceipt: React.FC<{ delivery: Delivery; company: any }> = ({ deli
           <h4 className="text-[10px] font-bold uppercase text-wine-800 border-b border-wine-100">Informações de Entrega</h4>
           <p className="text-xs font-bold">Previsão: {new Date(delivery.date).toLocaleDateString('pt-BR')}</p>
           {delivery.scheduledTime && <p className="text-xs font-bold text-wine-700">Horário: {delivery.scheduledTime}</p>}
-          <p className="text-[10px] text-wine-600">Origem: {delivery.origin === 'PRODUCTION' ? 'Produção' : 'Venda Direta'}</p>
+          <p className="text-[10px] text-wine-ink dark:text-wine-600">Origem: {delivery.origin === 'PRODUCTION' ? 'Produção' : 'Venda Direta'}</p>
         </div>
       </div>
 
@@ -190,7 +190,7 @@ const DeliveryCard: React.FC<{ delivery: Delivery; onEdit: (d: Delivery) => void
         </div>
 
         {delivery.notes && (
-          <div className="text-xs text-wine-600 dark:text-slate-400 p-2 border border-dashed border-wine-200 dark:border-slate-600 rounded bg-white dark:bg-slate-800">
+          <div className="text-xs text-wine-ink dark:text-slate-400 p-2 border border-dashed border-wine-200 dark:border-slate-600 rounded bg-white dark:bg-slate-800">
             {delivery.notes}
           </div>
         )}
@@ -212,7 +212,7 @@ const DeliveryCard: React.FC<{ delivery: Delivery; onEdit: (d: Delivery) => void
         <div className="flex gap-2">
           <button
             onClick={() => onEdit(delivery)}
-            className="p-2 text-wine-500 hover:bg-wine-50 dark:text-slate-400 dark:hover:bg-slate-700 rounded-lg transition-colors"
+            className="p-2 text-wine-ink hover:bg-wine-50 dark:text-slate-400 dark:hover:bg-slate-700 rounded-lg transition-colors"
             title="Editar / Agendar"
           >
             <Edit2 size={18} />
@@ -224,7 +224,7 @@ const DeliveryCard: React.FC<{ delivery: Delivery; onEdit: (d: Delivery) => void
                 deleteDelivery(delivery.id);
               }
             }}
-            className="p-2 text-red-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-lg transition-colors"
+            className="p-2 text-red-600 dark:text-red-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-lg transition-colors"
             title="Excluir Entrega"
           >
             <Trash2 size={18} />
@@ -233,7 +233,7 @@ const DeliveryCard: React.FC<{ delivery: Delivery; onEdit: (d: Delivery) => void
           {delivery.status === 'IN_ROUTE' && (
             <button
               onClick={() => onPrint(delivery)}
-              className="p-2 text-blue-500 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/30 rounded-lg transition-colors"
+              className="p-2 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/30 rounded-lg transition-colors"
               title="Imprimir Recibo"
             >
               <Printer size={18} />
@@ -254,14 +254,14 @@ const DeliveryCard: React.FC<{ delivery: Delivery; onEdit: (d: Delivery) => void
             <div className="flex items-center gap-2">
               <button
                 onClick={() => updateDeliveryStatus(delivery.id, 'PENDING')}
-                className="p-2 text-wine-400 hover:bg-wine-50 rounded-lg transition-colors"
+                className="p-2 text-wine-ink dark:text-wine-400 hover:bg-wine-50 rounded-lg transition-colors"
                 title="Voltar para Aguardando"
               >
                 <RotateCcw size={16} />
               </button>
               <Button
                 onClick={confirmDelivered}
-                className="text-xs px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="text-xs px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white"
               >
                 <CheckCircle size={14} className="mr-1" /> Entregue
               </Button>
@@ -271,14 +271,14 @@ const DeliveryCard: React.FC<{ delivery: Delivery; onEdit: (d: Delivery) => void
             <div className="flex items-center gap-2">
               <button
                 onClick={() => updateDeliveryStatus(delivery.id, 'IN_ROUTE')}
-                className="p-1.5 text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-lg transition-colors border border-orange-100"
+                className="p-1.5 text-orange-700 dark:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-lg transition-colors border border-orange-100"
                 title="Voltar para Rota"
               >
                 <RotateCcw size={16} />
               </button>
               <button
                 onClick={() => onPrint(delivery)}
-                className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
+                className="p-1.5 text-blue-600 dark:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
                 title="Imprimir Recibo"
               >
                 <Printer size={16} />
@@ -445,7 +445,7 @@ export const Deliveries: React.FC = () => {
           <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
             <Truck /> Entregas
           </h2>
-          <p className="text-wine-500 dark:text-slate-400 text-sm mt-1">
+          <p className="text-wine-ink dark:text-slate-400 text-sm mt-1">
             Organize o roteiro, visualize endereços e contatos, e defina horários de entrega.
           </p>
         </div>
@@ -455,31 +455,31 @@ export const Deliveries: React.FC = () => {
           <div className="flex bg-wine-50 dark:bg-slate-700 p-1 rounded-lg">
             <button
               onClick={() => setTimeRange('TODAY')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'TODAY' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'TODAY' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
             >
               Hoje
             </button>
             <button
               onClick={() => setTimeRange('WEEK')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'WEEK' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'WEEK' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
             >
               7 Dias
             </button>
             <button
               onClick={() => setTimeRange('MONTH')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'MONTH' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'MONTH' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
             >
               Mês
             </button>
             <button
               onClick={() => setTimeRange('YEAR')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'YEAR' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'YEAR' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
             >
               Ano
             </button>
             <button
               onClick={() => setTimeRange('CUSTOM')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'CUSTOM' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'CUSTOM' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
             >
               Personalizado
             </button>
@@ -519,7 +519,7 @@ export const Deliveries: React.FC = () => {
                   onChange={e => setCustomStart(e.target.value)}
                   className="border border-wine-200 dark:border-slate-600 rounded px-2 py-1 text-xs outline-none focus:border-wine-500 dark:bg-slate-900 dark:text-white"
                 />
-                <span className="text-wine-300">-</span>
+                <span className="text-wine-ink dark:text-wine-300">-</span>
                 <input
                   type="date"
                   value={customEnd}
@@ -540,13 +540,13 @@ export const Deliveries: React.FC = () => {
           <div className="bg-wine-50 dark:bg-slate-700 p-1 rounded-lg flex gap-1">
             <button
               onClick={() => setViewMode('BOARD')}
-              className={`px-3 py-1.5 text-xs font-bold rounded transition-all flex items-center gap-2 ${viewMode === 'BOARD' ? 'bg-white shadow text-wine-900' : 'text-wine-400 hover:text-wine-800'}`}
+              className={`px-3 py-1.5 text-xs font-bold rounded transition-all flex items-center gap-2 ${viewMode === 'BOARD' ? 'bg-white shadow text-wine-900' : 'text-wine-ink dark:text-wine-400 hover:text-wine-800'}`}
             >
               <Kanban size={16} /> Quadro
             </button>
             <button
               onClick={() => setViewMode('CALENDAR')}
-              className={`px-3 py-1.5 text-xs font-bold rounded transition-all flex items-center gap-2 ${viewMode === 'CALENDAR' ? 'bg-white shadow text-wine-900' : 'text-wine-400 hover:text-wine-800'}`}
+              className={`px-3 py-1.5 text-xs font-bold rounded transition-all flex items-center gap-2 ${viewMode === 'CALENDAR' ? 'bg-white shadow text-wine-900' : 'text-wine-ink dark:text-wine-400 hover:text-wine-800'}`}
             >
               <Calendar size={16} /> Calendário
             </button>
@@ -562,7 +562,7 @@ export const Deliveries: React.FC = () => {
                 <h3 className="font-bold text-wine-800 dark:text-wine-100 flex items-center gap-2">
                   <Clock size={18} /> Aguardando / Agendar
                 </h3>
-                <span className="bg-wine-200 dark:bg-slate-600 text-wine-800 dark:text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                <span className="bg-wine-200 dark:bg-slate-600 text-wine-900 dark:text-white text-xs font-bold px-2 py-0.5 rounded-full">
                   {pending.length}
                 </span>
               </div>
@@ -582,7 +582,7 @@ export const Deliveries: React.FC = () => {
                     ))}
                   </div>
                 ))}
-                {pending.length === 0 && <p className="text-center text-xs text-wine-600 dark:text-slate-300 py-4">Nenhuma entrega pendente</p>}
+                {pending.length === 0 && <p className="text-center text-xs text-wine-ink dark:text-slate-300 py-4">Nenhuma entrega pendente</p>}
               </div>
             </div>
 
@@ -649,7 +649,7 @@ export const Deliveries: React.FC = () => {
                     }}
                     className={`
                             border-r border-b border-wine-50 dark:border-slate-700 p-2 min-h-[80px] hover:bg-wine-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer relative flex flex-col justify-between
-                            ${dayObj.isCurrentMonth ? '' : 'bg-gray-50/50 dark:bg-slate-900/50 text-gray-400'}
+                            ${dayObj.isCurrentMonth ? '' : 'bg-gray-50/50 dark:bg-slate-900/50 text-gray-600 dark:text-gray-400'}
                             ${isToday ? 'bg-blue-50/30 dark:bg-blue-900/10 shadow-inner' : ''}
                           `}
                   >
@@ -702,7 +702,7 @@ export const Deliveries: React.FC = () => {
         <form onSubmit={handleSaveSchedule} className="space-y-4">
           <div className="bg-wine-50 dark:bg-slate-700 p-3 rounded-lg mb-4">
             <p className="font-bold text-wine-900 dark:text-white">{selectedDelivery?.customerName}</p>
-            <p className="text-sm text-wine-600 dark:text-slate-300 flex items-center gap-1 mt-1">
+            <p className="text-sm text-wine-ink dark:text-slate-300 flex items-center gap-1 mt-1">
               <MapPin size={14} /> {selectedDelivery?.address}
             </p>
           </div>
@@ -723,7 +723,7 @@ export const Deliveries: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-1 w-full">
-            <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">Observações / Instruções</label>
+            <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Observações / Instruções</label>
             <textarea
               className="border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-700 rounded-lg px-3 py-2 focus:ring-2 focus:ring-wine-500 outline-none h-24 text-black dark:text-white placeholder-wine-400"
               value={scheduleNotes}
@@ -746,7 +746,7 @@ export const Deliveries: React.FC = () => {
       >
         <div className="space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar p-1">
           {selectedCalendarDay && deliveries.filter(d => d.date === selectedCalendarDay).length === 0 && (
-            <p className="text-center text-gray-400 py-4">Nenhuma entrega agendada para este dia.</p>
+            <p className="text-center text-gray-600 dark:text-gray-400 py-4">Nenhuma entrega agendada para este dia.</p>
           )}
           {selectedCalendarDay && deliveries.filter(d => d.date === selectedCalendarDay).map(d => (
             <DeliveryCard key={d.id} delivery={d} onEdit={(del) => { setSelectedCalendarDay(null); openScheduleModal(del); }} onPrint={handlePrint} />

@@ -96,17 +96,17 @@ const ConfirmationView: React.FC<{
               <div className="bg-wine-50 dark:bg-slate-700/50 p-4 rounded-xl space-y-2 border border-wine-100 dark:border-slate-700">
                 <p className="font-bold text-lg text-wine-900 dark:text-white">{customer.name}</p>
                 {/* ... (rest of customer details) ... */}
-                <div className="flex flex-col gap-1 text-sm text-wine-600 dark:text-slate-400">
+                <div className="flex flex-col gap-1 text-sm text-wine-ink dark:text-slate-400">
                   <span className="flex items-center gap-2"><Phone size={14} /> {customer.phone || 'N/A'}</span>
                   <span className="flex items-center gap-2 font-mono"><FileText size={14} /> {customer.doc || 'N/A'}</span>
                 </div>
                 <div className="pt-2 border-t border-wine-100 dark:border-slate-600 mt-2">
-                  <p className="text-[10px] uppercase font-bold text-wine-400 mb-1">Logística</p>
+                  <p className="text-[10px] uppercase font-bold text-wine-ink dark:text-wine-400 mb-1">Logística</p>
                   <p className="text-sm font-medium flex items-center gap-2">
                     {deliveryType === 'DELIVERY' ? <Truck size={16} className="text-emerald-600" /> : <Store size={16} className="text-blue-600" />}
                     {deliveryType === 'DELIVERY' ? 'Entrega no Endereço' : 'Retirada na Loja'}
                   </p>
-                  {deliveryType === 'DELIVERY' && <p className="text-sm mt-1 text-wine-500 italic">{customer.address}</p>}
+                  {deliveryType === 'DELIVERY' && <p className="text-sm mt-1 text-wine-ink dark:text-wine-500 italic">{customer.address}</p>}
                 </div>
               </div>
             </div>
@@ -120,14 +120,14 @@ const ConfirmationView: React.FC<{
                   <>
                     <div className="flex justify-between items-center text-sm border-b border-wine-100 pb-2">
                       <div className="flex flex-col">
-                        <span className="text-[10px] font-bold text-wine-400 uppercase">Entrada</span>
+                        <span className="text-[10px] font-bold text-wine-ink dark:text-wine-400 uppercase">Entrada</span>
                         <span className="font-bold">{payment.downMethod}</span>
                       </div>
-                      <span className="font-black text-emerald-600">R$ {formatCurrency(payment.downPayment)}</span>
+                      <span className="font-black text-emerald-700 dark:text-emerald-600">R$ {formatCurrency(payment.downPayment)}</span>
                     </div>
                     <div className="flex justify-between items-center text-sm border-b border-wine-100 pb-2">
                       <div className="flex flex-col">
-                        <span className="text-[10px] font-bold text-wine-400 uppercase">Restante</span>
+                        <span className="text-[10px] font-bold text-wine-ink dark:text-wine-400 uppercase">Restante</span>
                         <span className="font-bold">{payment.remainingMethod}</span>
                       </div>
                       <span className="font-black text-wine-900">R$ {formatCurrency(payment.remainingAmount)}</span>
@@ -624,7 +624,7 @@ export const Sales: React.FC = () => {
             <Select label="Variação" value={selectedVariantId} onChange={e => setSelectedVariantId(e.target.value)}>
               {variantProduct.variants?.map(v => <option key={v.id} value={v.id} disabled={v.quantity <= 0}>{v.name} — {v.quantity} disponível(is)</option>)}
             </Select>
-            <p className="text-sm text-wine-600 dark:text-wine-300">Estoque disponível: {variantProduct.variants?.find(v => v.id === selectedVariantId)?.quantity || 0} unidade(s)</p>
+            <p className="text-sm text-wine-ink dark:text-wine-300">Estoque disponível: {variantProduct.variants?.find(v => v.id === selectedVariantId)?.quantity || 0} unidade(s)</p>
             <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setVariantProduct(null)}>Cancelar</Button><Button disabled={!variantProduct.variants?.find(v => v.id === selectedVariantId && v.quantity > 0)} onClick={() => { addProductToCart(variantProduct, selectedVariantId); setVariantProduct(null); }}>Adicionar</Button></div>
           </div>
         )}
@@ -686,11 +686,11 @@ export const Sales: React.FC = () => {
       ) : step === 'CHECKOUT' ? (
         <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-fade-in text-black dark:text-white">
           <div className="flex justify-between items-center">
-            <button onClick={() => setStep('POS')} className="flex items-center gap-2 text-wine-600 dark:text-wine-300 hover:underline">
+            <button onClick={() => setStep('POS')} className="flex items-center gap-2 text-wine-ink dark:text-wine-300 hover:underline">
               <ArrowLeft size={20} /> Voltar para Produtos
             </button>
             {editingSaleId && (
-              <Button variant="ghost" className="text-red-500 hover:bg-red-50 flex items-center gap-2" onClick={resetSalesFlow}>
+              <Button variant="ghost" className="text-red-600 dark:text-red-500 hover:bg-red-50 flex items-center gap-2" onClick={resetSalesFlow}>
                 <X size={18} /> Cancelar Edição
               </Button>
             )}
@@ -754,7 +754,7 @@ export const Sales: React.FC = () => {
                         )}
                         <Input label="Valor da Entrada" type="number" min={0} max={total} value={downPayment} onChange={e => setDownPayment(Math.min(Math.max(0, Number(e.target.value) || 0), total))} />
                         {downPaymentMethod.toLowerCase().includes('cartão') && (
-                          <div className="p-2 bg-white dark:bg-slate-800 rounded border border-wine-100 text-xs text-wine-600">
+                          <div className="p-2 bg-white dark:bg-slate-800 rounded border border-wine-100 text-xs text-wine-ink dark:text-wine-600">
                             Taxa estimada: R$ {formatCurrency(calculateFeeAmount(downPayment, downPaymentMethod, installmentsDown))}
                           </div>
                         )}
@@ -772,7 +772,7 @@ export const Sales: React.FC = () => {
                         )}
                         <Input label="Valor Restante" type="number" value={remainingAmount} disabled />
                         {remainingPaymentMethod.toLowerCase().includes('cartão') && (
-                          <div className="p-2 bg-white dark:bg-slate-800 rounded border border-wine-100 text-xs text-wine-600">
+                          <div className="p-2 bg-white dark:bg-slate-800 rounded border border-wine-100 text-xs text-wine-ink dark:text-wine-600">
                             Taxa estimada: R$ {formatCurrency(calculateFeeAmount(remainingAmount, remainingPaymentMethod, installmentsRemaining))}
                           </div>
                         )}
@@ -784,7 +784,7 @@ export const Sales: React.FC = () => {
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input type="radio" name="remainingStatus" checked={!isRemainingPaidNow} onChange={() => setIsRemainingPaidNow(false)} className="text-wine-900" />
-                          <span className="text-sm font-bold text-wine-600">Pagar na Entrega/Futuro</span>
+                          <span className="text-sm font-bold text-wine-ink dark:text-wine-600">Pagar na Entrega/Futuro</span>
                         </label>
                       </div>
                     </div>
@@ -853,7 +853,7 @@ export const Sales: React.FC = () => {
             <div className="flex justify-between items-center mb-2 px-1">
               <h2 className="text-xl font-bold text-wine-900 dark:text-white uppercase tracking-tight">Seleção de Produtos</h2>
               {editingSaleId && (
-                <Button variant="ghost" size="sm" className="text-red-500 hover:bg-red-50 flex items-center gap-1" onClick={resetSalesFlow}>
+                <Button variant="ghost" size="sm" className="text-red-600 dark:text-red-500 hover:bg-red-50 flex items-center gap-1" onClick={resetSalesFlow}>
                   <X size={14} /> Cancelar Edição
                 </Button>
               )}
@@ -898,14 +898,14 @@ export const Sales: React.FC = () => {
                 onClick={() => setShowCustomItemModal(true)}
                 className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-4 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700 cursor-pointer flex flex-col items-center justify-center gap-4 min-h-[200px] group transition-all"
               >
-                <div className="w-16 h-16 bg-wine-100 rounded-full flex items-center justify-center text-wine-600 group-hover:scale-110 transition-transform">
+                <div className="w-16 h-16 bg-wine-100 rounded-full flex items-center justify-center text-wine-ink dark:text-wine-600 group-hover:scale-110 transition-transform">
                   <Plus size={32} />
                 </div>
                 <div className="text-center">
                   <h3 className="font-bold text-lg text-wine-700 dark:text-wine-300">Item Avulso</h3>
-                  <p className="text-sm text-gray-400">Adicionar produto sem estoque</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Adicionar produto sem estoque</p>
                 </div>
-                <div className="mt-2 text-wine-900 font-bold opacity-50">
+                <div className="mt-2 text-wine-ink dark:text-wine-300 font-bold">
                   R$ 0,00
                 </div>
               </div>
@@ -915,7 +915,7 @@ export const Sales: React.FC = () => {
                   <div>
                     {p.image && <img src={p.image} alt={p.name} className="w-full h-32 object-cover rounded-lg mb-2" />}
                     <h3 className="font-bold line-clamp-2">{p.name}</h3>
-                    <p className="text-sm text-gray-400">{p.category}</p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{p.category}</p>
                   </div>
                   <div className="flex justify-between items-center"><span className="font-bold text-lg">R$ {formatCurrency(p.price)}</span><Plus size={20} className="text-wine-900" /></div>
                 </div>
@@ -945,7 +945,7 @@ export const Sales: React.FC = () => {
                       <button aria-label={`Diminuir quantidade de ${item.name}`} title="Diminuir quantidade" onClick={() => updateQuantity(item.id, -1)} className="inline-flex items-center justify-center w-8 h-8 border rounded"><Minus size={12} /></button>
                       <span className="w-4 text-center">{item.cartQty}</span>
                       <button aria-label={`Aumentar quantidade de ${item.name}`} title="Aumentar quantidade" onClick={() => updateQuantity(item.id, 1)} className="inline-flex items-center justify-center w-8 h-8 border rounded"><Plus size={12} /></button>
-                      <button aria-label={`Remover ${item.name} do carrinho`} title="Remover do carrinho" onClick={() => removeFromCart(item.id)} className="inline-flex items-center justify-center w-8 h-8 text-red-500"><Trash size={16} /></button>
+                      <button aria-label={`Remover ${item.name} do carrinho`} title="Remover do carrinho" onClick={() => removeFromCart(item.id)} className="inline-flex items-center justify-center w-8 h-8 text-red-600 dark:text-red-500"><Trash size={16} /></button>
                     </div>
                   </div>
                 </div>
@@ -1097,7 +1097,7 @@ export const Sales: React.FC = () => {
               </div>
             </div>
 
-            <div className="text-center text-[8px] text-gray-400 mt-2">
+            <div className="text-center text-[8px] text-gray-600 dark:text-gray-400 mt-2">
               Emitido por {companySettings.name} em {new Date().toLocaleString()}
             </div>
           </div>

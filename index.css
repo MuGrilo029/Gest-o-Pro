@@ -17,7 +17,13 @@
   --brand-800: 67 56 202;
   --brand-900: 49 46 129;
   --brand-950: 30 27 75;
+  --brand-ink: 79 70 229;
 }
+
+/* Modo desktop no tema claro: dicas dos campos e legendas de gráfico legíveis (o menu lateral é escuro e fica de fora). */
+html:not(.dark) .desktop-claro :is(input, textarea)::placeholder { color: #5b6780; opacity: 1; }
+html:not(.dark) .desktop-claro .recharts-legend-item-text { color: #475569 !important; }
+html:not(.dark) .desktop-claro .recharts-cartesian-axis-tick-value { fill: #475569; }
 
 /* Barra de rolagem moderna */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -192,4 +198,10 @@ body {
 .mobile-touch-44 [role="button"] {
   min-height: 44px;
   min-width: 44px;
+}
+
+/* Tom 700 em texto (links, botões com borda): usa a cor da marca já ajustada para leitura.
+   Na paleta padrão é a mesma cor; só muda quando a loja escolheu uma cor clara. */
+:where(html:not(.dark) .desktop-claro) .text-wine-700 {
+  color: rgb(var(--brand-ink));
 }

@@ -40,7 +40,7 @@ export const ChangeOwnPassword: React.FC = () => {
         <label className="block text-sm">Confirmar nova senha
           <input type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} className={field} />
         </label>
-        <p id="own-password-help" className="text-xs text-wine-500 dark:text-slate-400">Se você entrou com a senha provisória, troque por uma sua aqui.</p>
+        <p id="own-password-help" className="text-xs text-wine-ink dark:text-slate-400">Se você entrou com a senha provisória, troque por uma sua aqui.</p>
         {problem && next !== '' && <p role="status" className="text-xs text-amber-800 dark:text-amber-200">{problem}</p>}
         {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? 'text-sm text-red-700 dark:text-red-300' : 'text-sm text-green-700 dark:text-green-300'}>{message.text}</p>}
         <button type="submit" disabled={busy || problem !== null} className="px-4 py-2 rounded-lg bg-wine-900 text-white text-sm font-semibold disabled:opacity-50">

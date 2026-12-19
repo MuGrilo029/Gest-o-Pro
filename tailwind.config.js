@@ -27,6 +27,8 @@ export default {
         },
         wine: {
           ...brandScale,
+          // Texto da marca sobre fundo claro: legível com qualquer cor de loja (lib/brand.ts, brandInk).
+          ink: 'rgb(var(--brand-ink) / <alpha-value>)',
           accent: '#991b1b',
           vibrant: '#881337',
           dark: '#4c0519',

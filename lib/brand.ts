@@ -66,6 +66,28 @@ export const buildBrandPalette = (hex: string): Record<number, string> | null =>
   return out;
 };
 
+const luminance = (rgb: number[]): number => {
+  const [r, g, b] = rgb.map(v => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** Cor da marca para texto em fundo claro: a própria cor ou, se for clara demais, escurecida até dar leitura (4,8:1 no tom 100). */
+export const brandInk = (hex: string): string | null => {
+  const clean = normalizeHex(hex);
+  const palette = buildBrandPalette(hex);
+  if (!clean || !palette) return null;
+  const base = toRgb(clean);
+  const background = luminance(palette[100].split(' ').map(Number)) + 0.05;
+  for (let t = 0; t < 1; t += 0.05) {
+    const ink = mix(base, [0, 0, 0], t);
+    if (background / (luminance(ink) + 0.05) >= 4.8) return ink.join(' ');
+  }
+  return '0 0 0';
+};
+
 /** Aplica a cor da loja na página; null/inválida volta ao padrão. */
 export const applyBrandColor = (hex: string | null | undefined): void => {
   if (typeof document === 'undefined') return;
@@ -75,6 +97,9 @@ export const applyBrandColor = (hex: string | null | undefined): void => {
     if (palette) root.style.setProperty(`--brand-${s}`, palette[s]);
     else root.style.removeProperty(`--brand-${s}`);
   }
+  const ink = hex ? brandInk(hex) : null;
+  if (ink) root.style.setProperty('--brand-ink', ink);
+  else root.style.removeProperty('--brand-ink');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && palette) meta.setAttribute('content', `rgb(${palette[900]})`.replace(/ /g, ','));
 };

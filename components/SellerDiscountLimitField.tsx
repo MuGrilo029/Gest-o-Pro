@@ -46,7 +46,7 @@ export const SellerDiscountLimitField: React.FC = () => {
         </Button>
       </div>
       {parsed === null && <p role="alert" className="text-xs text-red-600 mt-1">Informe um número de 0 a 100.</p>}
-      <p className="text-xs text-wine-500 dark:text-slate-400 mt-1">Acima desse percentual, só gerente ou dono dão desconto.</p>
+      <p className="text-xs text-wine-ink dark:text-slate-400 mt-1">Acima desse percentual, só gerente ou dono dão desconto.</p>
     </div>
   );
 };

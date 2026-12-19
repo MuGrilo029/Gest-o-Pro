@@ -269,7 +269,7 @@ export const Dashboard: React.FC = () => {
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-wine-900 dark:text-white">Dashboard</h1>
-          <p className="text-wine-500 dark:text-slate-400 text-sm font-medium">Controle financeiro e análise de performance</p>
+          <p className="text-wine-ink dark:text-slate-400 text-sm font-medium">Controle financeiro e análise de performance</p>
         </div>
 
         <div className="bg-white dark:bg-slate-800 p-2 rounded-2xl border border-wine-100 dark:border-slate-700 shadow-xl flex flex-col md:flex-row items-center gap-2">
@@ -284,7 +284,7 @@ export const Dashboard: React.FC = () => {
               <button
                 key={r.id}
                 onClick={() => setTimeRange(r.id as TimeRange)}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${timeRange === r.id ? 'bg-wine-900 text-white shadow-lg' : 'text-wine-500 hover:bg-wine-100'}`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${timeRange === r.id ? 'bg-wine-900 text-white shadow-lg' : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100'}`}
               >
                 {r.label}
               </button>
@@ -317,13 +317,13 @@ export const Dashboard: React.FC = () => {
             {timeRange === 'CUSTOM' && (
               <div className="flex items-center gap-2">
                 <input type="date" aria-label="Data inicial" value={customStart} onChange={e => setCustomStart(e.target.value)} className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
-                <span className="text-wine-300">-</span>
+                <span className="text-wine-ink dark:text-wine-300">-</span>
                 <input type="date" aria-label="Data final" value={customEnd} onChange={e => setCustomEnd(e.target.value)} className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
               </div>
             )}
 
             <div className="flex items-center gap-2 md:ml-2 md:pl-2 md:border-l border-wine-100 dark:border-slate-700">
-              <span className="text-[10px] font-black uppercase text-wine-400">Comparar:</span>
+              <span className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-400">Comparar:</span>
               <select
                 aria-label="Comparar com" value={comparisonMode}
                 onChange={(e) => setComparisonMode(e.target.value as ComparisonMode)}
@@ -427,13 +427,13 @@ export const Dashboard: React.FC = () => {
                       <span className="w-6 h-6 rounded-full bg-wine-900 text-white flex items-center justify-center text-[10px] font-black">{i + 1}</span>
                       <div>
                         <p className="text-sm font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{p.name}</p>
-                        <p className="text-[10px] text-wine-400">{p.qty} unidades vendidas</p>
+                        <p className="text-[10px] text-wine-ink dark:text-wine-400">{p.qty} unidades vendidas</p>
                       </div>
                     </div>
-                    <p className="font-black text-emerald-600">R$ {p.revenue.toLocaleString()}</p>
+                    <p className="font-black text-emerald-700 dark:text-emerald-600">R$ {p.revenue.toLocaleString()}</p>
                   </div>
                 ))}
-                {topProducts.length === 0 && <p className="text-center py-10 text-sm text-wine-600 dark:text-slate-300">Nenhuma venda neste período. Escolha outro período acima.</p>}
+                {topProducts.length === 0 && <p className="text-center py-10 text-sm text-wine-ink dark:text-slate-300">Nenhuma venda neste período. Escolha outro período acima.</p>}
               </div>
             </Card>
 
@@ -496,7 +496,7 @@ export const Dashboard: React.FC = () => {
               <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
                 <p className="text-[10px] font-black uppercase text-wine-200 mb-1 flex items-center justify-between">
                   Saúde do Inventário
-                  <span className="text-[8px] bg-wine-800 px-1.5 py-0.5 rounded text-wine-300">ESTIMADO</span>
+                  <span className="text-[8px] bg-wine-800 px-1.5 py-0.5 rounded text-wine-100">ESTIMADO</span>
                 </p>
                 <div className="w-full bg-white/10 h-2 rounded-full mt-2 overflow-hidden">
                   <div
@@ -564,18 +564,18 @@ const SummaryPanel = ({ title, heroLabel, heroValue, heroPrevValue, heroInverse,
         <div className="p-2.5 bg-gray-50 dark:bg-slate-700 text-wine-900 dark:text-white rounded-xl shadow-inner">
           {icon}
         </div>
-        <h3 className="font-black uppercase tracking-widest text-[11px] text-wine-400 dark:text-wine-300">{title}</h3>
+        <h3 className="font-black uppercase tracking-widest text-[11px] text-wine-ink dark:text-wine-300">{title}</h3>
       </div>
 
       <div className="mb-6 relative z-10">
-        <p className="text-[10px] uppercase font-bold text-wine-300 dark:text-slate-400 mb-1 tracking-widest">{heroLabel}</p>
+        <p className="text-[10px] uppercase font-bold text-wine-ink dark:text-slate-400 mb-1 tracking-widest">{heroLabel}</p>
         <div className="flex items-end gap-3">
           <h2 className="text-3xl font-black text-wine-900 dark:text-white tracking-tighter truncate">
             {isCurrency ? `R$ ${heroValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` :
              isPercent ? `${heroValue.toFixed(1)}%` : heroValue.toLocaleString()}
           </h2>
           {!isNeutral && (
-             <div className={`flex items-center gap-0.5 px-2 py-1.5 rounded-lg text-xs font-black mb-1 shadow-sm ${isGood ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400'}`}>
+             <div className={`flex items-center gap-0.5 px-2 py-1.5 rounded-lg text-xs font-black mb-1 shadow-sm ${isGood ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400'}`}>
                {isPositive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />} 
                {Math.abs(change).toFixed(0)}%
              </div>
@@ -598,10 +598,10 @@ const MetricMiniCard = ({ label, value, icon, isCurrency, isPercent }: any) => {
   return (
     <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-gray-200/60 dark:border-slate-700 shadow-sm flex flex-col justify-between hover:shadow-md transition-all group/minicard relative overflow-hidden">
       <div className="flex items-center gap-1.5 mb-2 relative z-10">
-         <span className="text-wine-400 dark:text-wine-300 opacity-70 group-hover/minicard:scale-110 transition-transform">
+         <span className="text-wine-ink dark:text-wine-300 opacity-70 group-hover/minicard:scale-110 transition-transform">
            {icon}
          </span>
-         <span className="text-[9px] uppercase font-black text-wine-500/80 dark:text-slate-400 tracking-wider truncate" title={label}>{label}</span>
+         <span className="text-[9px] uppercase font-black text-wine-ink dark:text-slate-400 tracking-wider truncate" title={label}>{label}</span>
       </div>
       <div className="flex justify-between items-end relative z-10">
          <span className="text-sm font-black text-wine-900 dark:text-white truncate" title={isCurrency ? `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : isPercent ? `${value.toFixed(1)}%` : value.toLocaleString()}>

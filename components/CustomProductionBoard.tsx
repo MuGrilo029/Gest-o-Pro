@@ -62,7 +62,7 @@ export const ProductionModeTabs: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onChang
         role="tab"
         aria-selected={mode === m}
         onClick={() => onChange(m)}
-        className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${mode === m ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+        className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${mode === m ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
       >
         {m === 'STANDARD' ? 'OS padrão' : 'Sob medida'}
       </button>
@@ -224,7 +224,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
     return (
       <div key={o.id} className={`bg-white dark:bg-slate-800 rounded-lg border p-3 shadow-sm space-y-2 ${overdue ? 'border-red-400 ring-1 ring-red-300' : 'border-slate-200 dark:border-slate-700'}`}>
         <button type="button" onClick={() => setSelected(o)} className="w-full text-left">
-          <p className="text-[11px] font-mono text-slate-400">OS #{o.id.slice(0, 4)}</p>
+          <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400">OS #{o.id.slice(0, 4)}</p>
           <p className="font-bold text-slate-800 dark:text-white line-clamp-1">{o.itemName}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1"><User size={12} /> {o.customerName}</p>
           {spec?.measures && <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">Medidas: {spec.measures}</p>}
@@ -269,7 +269,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2"><Wrench /> Produção sob medida</h2>
-          <p className="text-wine-500 dark:text-slate-400 text-sm mt-1">Acompanhe cada pedido: orçado, em produção, pronto e entregue.</p>
+          <p className="text-wine-ink dark:text-slate-400 text-sm mt-1">Acompanhe cada pedido: orçado, em produção, pronto e entregue.</p>
         </div>
         <div className="flex items-center gap-3">
           <ProductionModeTabs mode={mode} onChange={onModeChange} />
@@ -294,7 +294,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
               <Badge color={STAGE_INFO[stage].color}>{byStage[stage].length}</Badge>
             </div>
             {byStage[stage].map(o => renderCard(o, stage))}
-            {byStage[stage].length === 0 && <p className="text-center text-xs text-slate-400 py-4">Nenhuma OS nesta etapa</p>}
+            {byStage[stage].length === 0 && <p className="text-center text-xs text-slate-600 dark:text-slate-400 py-4">Nenhuma OS nesta etapa</p>}
           </div>
         ))}
       </div>
@@ -316,8 +316,8 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
                 <ul className="list-disc pl-5 space-y-1">
                   {selected.attachments!.map((_ref, i) => {
                     const url = attachmentUrls[i];
-                    if (url === undefined) return <li key={i} className="text-slate-400">Anexo {i + 1} (carregando…)</li>;
-                    if (url === null) return <li key={i} className="text-slate-400">Anexo {i + 1} (indisponível)</li>;
+                    if (url === undefined) return <li key={i} className="text-slate-600 dark:text-slate-400">Anexo {i + 1} (carregando…)</li>;
+                    if (url === null) return <li key={i} className="text-slate-600 dark:text-slate-400">Anexo {i + 1} (indisponível)</li>;
                     return <li key={i}><a className="text-wine-700 underline" href={url} target="_blank" rel="noreferrer">Anexo {i + 1}</a></li>;
                   })}
                 </ul>

@@ -188,7 +188,7 @@ export const Customers: React.FC = () => {
               onKeyDown={e => { if (e.key === 'Enter') handleOpenModal(c); }}
             >
               <td className="py-3 px-4 font-medium">{c.name}</td>
-              <td className="py-3 px-4 text-wine-500 dark:text-slate-400">{c.cpfCnpj || '-'}</td>
+              <td className="py-3 px-4 text-wine-ink dark:text-slate-400">{c.cpfCnpj || '-'}</td>
               <td className="py-3 px-4">
                 <div className="flex flex-col text-sm">
                   {c.phone && (
@@ -198,7 +198,7 @@ export const Customers: React.FC = () => {
                         href={`https://wa.me/55${c.phone.replace(/\D/g, '')}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-emerald-500 hover:text-emerald-600 p-1"
+                        className="text-emerald-700 dark:text-emerald-500 hover:text-emerald-600 p-1"
                         onClick={(e) => e.stopPropagation()}
                         title="Abrir WhatsApp"
                       >
@@ -206,14 +206,14 @@ export const Customers: React.FC = () => {
                       </a>
                     </div>
                   )}
-                  {c.email && <span className="flex items-center gap-1 text-wine-400"><Mail size={12} /> {c.email}</span>}
+                  {c.email && <span className="flex items-center gap-1 text-wine-ink dark:text-wine-400"><Mail size={12} /> {c.email}</span>}
                 </div>
               </td>
-              <td className="py-3 px-4 text-sm text-wine-500 dark:text-slate-400 truncate max-w-[200px]">
+              <td className="py-3 px-4 text-sm text-wine-ink dark:text-slate-400 truncate max-w-[200px]">
                 {c.address && <span className="flex items-center gap-1"><MapPin size={12} /> {c.address}</span>}
               </td>
               <td className="py-3 px-4">
-                <button className="text-wine-500 hover:text-wine-700 dark:text-slate-300 dark:hover:text-white p-1" aria-label={`Editar ${c.name}`}>Editar</button>
+                <button className="text-wine-ink hover:text-wine-700 dark:text-slate-300 dark:hover:text-white p-1" aria-label={`Editar ${c.name}`}>Editar</button>
               </td>
             </tr>
           ))}

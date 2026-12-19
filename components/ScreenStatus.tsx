@@ -59,7 +59,7 @@ export class ScreenErrorBoundary extends ErrorBase {
     return (
       <div role="alert" className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-lg font-bold text-wine-900 dark:text-white">Esta tela não abriu.</p>
-        <p className="max-w-md text-sm text-wine-600 dark:text-slate-300">
+        <p className="max-w-md text-sm text-wine-ink dark:text-slate-300">
           Confira a internet e tente de novo. Se continuar, atualize o sistema: pode haver uma versão nova.
         </p>
         <div className="flex flex-wrap justify-center gap-2 mt-2">

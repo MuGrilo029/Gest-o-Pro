@@ -40,7 +40,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
           <span className="text-xs font-bold text-wine-900 dark:text-wine-100 bg-wine-50 dark:bg-wine-900/40 px-2 py-1 rounded">
             #{order.id.slice(0, 4)}
           </span>
-          <span className="text-xs text-wine-400">{new Date(order.date).toLocaleDateString()}</span>
+          <span className="text-xs text-wine-ink dark:text-wine-400">{new Date(order.date).toLocaleDateString()}</span>
         </div>
         <ManagerOnly>
         <button
@@ -50,7 +50,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
               deleteProductionOrder(order.id);
             }
           }}
-          className="p-1 text-wine-300 hover:text-red-500 transition-colors"
+          className="p-1 text-wine-ink dark:text-wine-300 hover:text-red-500 transition-colors"
           title="Excluir Ordem"
         >
           <X size={14} />
@@ -58,7 +58,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
         </ManagerOnly>
         <button
           onClick={(e) => { e.stopPropagation(); onPrint(order); }}
-          className="p-1 text-wine-300 hover:text-wine-600 transition-colors ml-1"
+          className="p-1 text-wine-ink dark:text-wine-300 hover:text-wine-600 transition-colors ml-1"
           title="Imprimir OS"
         >
           <Printer size={14} />
@@ -70,7 +70,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
         <h4 className="font-bold text-wine-900 dark:text-white leading-tight">
           {furnitureSpecs?.model || order.itemName}
         </h4>
-        <p className="text-xs text-wine-600 dark:text-slate-400 mt-1">Cliente: {order.customerName}</p>
+        <p className="text-xs text-wine-ink dark:text-slate-400 mt-1">Cliente: {order.customerName}</p>
       </div>
 
       {/* Visual Reference Preview (Thumbnail) */}
@@ -90,7 +90,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
             {furnitureSpecs.foam && furnitureSpecs.foam.length > 0 && (
               <div className="col-span-2 truncate"><span className="font-bold">Espuma:</span> {furnitureSpecs.foam.join(', ')}</div>
             )}
-            <div className="col-span-2 text-wine-400 dark:text-slate-500 text-[10px] text-center mt-1 font-medium uppercase tracking-wide">
+            <div className="col-span-2 text-wine-ink dark:text-slate-500 text-[10px] text-center mt-1 font-medium uppercase tracking-wide">
               Ver OS Completa
             </div>
           </div>
@@ -109,7 +109,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
           {order.status === 'IN_PROGRESS' && (
             <button
               onClick={(e) => { e.stopPropagation(); updateProductionOrderStatus(order.id, 'PENDING'); }}
-              className="flex items-center gap-1 text-xs font-bold text-wine-400 hover:text-wine-600 dark:text-slate-500 dark:hover:text-slate-300 px-2 py-1 rounded transition-colors"
+              className="flex items-center gap-1 text-xs font-bold text-wine-ink hover:text-wine-600 dark:text-slate-500 dark:hover:text-slate-300 px-2 py-1 rounded transition-colors"
               title="Voltar para Pendente"
             >
               <ArrowLeft size={14} /> Voltar
@@ -118,7 +118,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
           {order.status === 'COMPLETED' && (
             <button
               onClick={(e) => { e.stopPropagation(); updateProductionOrderStatus(order.id, 'IN_PROGRESS'); }}
-              className="flex items-center gap-1 text-xs font-bold text-wine-400 hover:text-wine-600 dark:text-slate-500 dark:hover:text-slate-300 px-2 py-1 rounded transition-colors"
+              className="flex items-center gap-1 text-xs font-bold text-wine-ink hover:text-wine-600 dark:text-slate-500 dark:hover:text-slate-300 px-2 py-1 rounded transition-colors"
               title="Voltar para Produção"
             >
               <ArrowLeft size={14} /> Voltar
@@ -145,7 +145,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
                     updateProductionOrderStatus(order.id, 'COMPLETED');
                     setShowConfirm(false);
                   }}
-                  className="text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 px-2 py-1 rounded transition-colors"
+                  className="text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-2 py-1 rounded transition-colors"
                 >
                   Sim
                 </button>
@@ -165,14 +165,14 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
                   e.stopPropagation();
                   setShowConfirm(true);
                 }}
-                className="flex items-center gap-1 text-xs font-bold text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30 px-2 py-1 rounded transition-colors"
+                className="flex items-center gap-1 text-xs font-bold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30 px-2 py-1 rounded transition-colors"
               >
                 Concluir <CheckCircle size={14} />
               </button>
             )
           )}
           {order.status === 'COMPLETED' && (
-            <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+            <span className="flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
               <CheckCircle size={14} /> Finalizado
             </span>
           )}
@@ -375,14 +375,14 @@ export const Production: React.FC = () => {
         <div className="flex items-center justify-between">
           <button
             onClick={handleBackToBoard}
-            className="flex items-center gap-2 text-wine-600 hover:text-wine-900 dark:text-slate-300 dark:hover:text-white transition-colors bg-white dark:bg-slate-800 px-4 py-2 rounded-lg border border-wine-100 dark:border-slate-700 shadow-sm"
+            className="flex items-center gap-2 text-wine-ink hover:text-wine-900 dark:text-slate-300 dark:hover:text-white transition-colors bg-white dark:bg-slate-800 px-4 py-2 rounded-lg border border-wine-100 dark:border-slate-700 shadow-sm"
           >
             <ArrowLeft size={20} /> Voltar para o Quadro
           </button>
 
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block">
-              <p className="text-xs text-wine-400 dark:text-slate-500 uppercase tracking-wider font-bold">Status Atual</p>
+              <p className="text-xs text-wine-ink dark:text-slate-500 uppercase tracking-wider font-bold">Status Atual</p>
               <Badge color={selectedOrder.status === 'COMPLETED' ? 'green' : (selectedOrder.status === 'IN_PROGRESS' ? 'blue' : 'yellow')}>
                 {selectedOrder.status === 'COMPLETED' ? 'Concluído' : (selectedOrder.status === 'IN_PROGRESS' ? 'Em Produção' : 'Pendente')}
               </Badge>
@@ -403,7 +403,7 @@ export const Production: React.FC = () => {
                         updateProductionOrderStatus(selectedOrder.id, 'COMPLETED');
                         setShowConfirmDetail(false);
                       }}
-                      className="bg-emerald-500 hover:bg-emerald-600 text-white"
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white"
                     >
                       Sim
                     </Button>
@@ -435,7 +435,7 @@ export const Production: React.FC = () => {
                   <h2 className="text-2xl font-bold text-wine-900 dark:text-white mb-1">
                     {specs?.model || selectedOrder.itemName}
                   </h2>
-                  <div className="flex items-center gap-4 text-wine-600 dark:text-slate-400 text-sm">
+                  <div className="flex items-center gap-4 text-wine-ink dark:text-slate-400 text-sm">
                     <span className="flex items-center gap-1"><User size={14} /> {selectedOrder.customerName}</span>
                     <span className="flex items-center gap-1"><Calendar size={14} /> {new Date(selectedOrder.date).toLocaleDateString()}</span>
                   </div>
@@ -466,7 +466,7 @@ export const Production: React.FC = () => {
               {specs ? (
                 <div className="space-y-4">
                   <h3 className="font-bold text-wine-900 dark:text-white flex items-center gap-2 text-lg">
-                    <FileText className="text-wine-500" /> Especificações Técnicas
+                    <FileText className="text-wine-ink dark:text-wine-500" /> Especificações Técnicas
                   </h3>
 
                   <div className="overflow-hidden rounded-xl border border-wine-200 dark:border-slate-700">
@@ -537,7 +537,7 @@ export const Production: React.FC = () => {
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-wine-100 dark:border-slate-700 p-6 sticky top-6">
               <h3 className="font-bold text-wine-900 dark:text-white flex items-center gap-2 mb-4 text-lg">
-                <ImageIcon className="text-wine-500" /> Referência Visual
+                <ImageIcon className="text-wine-ink dark:text-wine-500" /> Referência Visual
               </h3>
 
               {specs?.visualReference ? (
@@ -557,12 +557,12 @@ export const Production: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <p className="text-center text-sm text-wine-400 dark:text-slate-500">
+                  <p className="text-center text-sm text-wine-ink dark:text-slate-500">
                     Clique na imagem para expandir em tela cheia
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-col items-center justify-center h-64 bg-wine-50 dark:bg-slate-700/30 rounded-lg border-2 border-dashed border-wine-200 dark:border-slate-600 text-wine-400 dark:text-slate-500">
+                <div className="flex flex-col items-center justify-center h-64 bg-wine-50 dark:bg-slate-700/30 rounded-lg border-2 border-dashed border-wine-200 dark:border-slate-600 text-wine-ink dark:text-slate-500">
                   <ImageIcon size={64} className="mb-3 opacity-30" />
                   <p className="font-medium">Nenhuma referência visual anexada</p>
                 </div>
@@ -589,7 +589,7 @@ export const Production: React.FC = () => {
             <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
               <Wrench /> Produção
             </h2>
-            <p className="text-wine-500 dark:text-slate-400 text-sm mt-1">
+            <p className="text-wine-ink dark:text-slate-400 text-sm mt-1">
               Gerencie o fluxo de produção. Clique nos cards para abrir a OS completa.
             </p>
           </div>
@@ -608,31 +608,31 @@ export const Production: React.FC = () => {
               <div className="flex bg-wine-50 dark:bg-slate-700 p-1 rounded-lg">
                 <button
                   onClick={() => setTimeRange('TODAY')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'TODAY' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'TODAY' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
                 >
                   Hoje
                 </button>
                 <button
                   onClick={() => setTimeRange('WEEK')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'WEEK' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'WEEK' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
                 >
                   7 Dias
                 </button>
                 <button
                   onClick={() => setTimeRange('MONTH')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'MONTH' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'MONTH' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
                 >
                   Mês
                 </button>
                 <button
                   onClick={() => setTimeRange('YEAR')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'YEAR' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'YEAR' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
                 >
                   Ano
                 </button>
                 <button
                   onClick={() => setTimeRange('CUSTOM')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'CUSTOM' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-500 hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'CUSTOM' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
                 >
                   Personalizado
                 </button>
@@ -672,7 +672,7 @@ export const Production: React.FC = () => {
                       onChange={e => setCustomStart(e.target.value)}
                       className="border border-wine-200 dark:border-slate-600 rounded px-2 py-1 text-xs outline-none focus:border-wine-500 dark:bg-slate-900 dark:text-white"
                     />
-                    <span className="text-wine-300">-</span>
+                    <span className="text-wine-ink dark:text-wine-300">-</span>
                     <input
                       type="date"
                       value={customEnd}
@@ -705,13 +705,13 @@ export const Production: React.FC = () => {
               <h3 className="font-bold text-wine-800 dark:text-white flex items-center gap-2">
                 <Clock size={18} /> A Fazer
               </h3>
-              <span className="bg-wine-200 dark:bg-slate-600 text-wine-800 dark:text-white text-xs font-bold px-2 py-0.5 rounded-full">
+              <span className="bg-wine-200 dark:bg-slate-600 text-wine-900 dark:text-white text-xs font-bold px-2 py-0.5 rounded-full">
                 {pending.length}
               </span>
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
               {pending.map(order => <OrderCard key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
-              {pending.length === 0 && <p className="text-center text-xs text-wine-600 dark:text-slate-300 py-4">Nenhum pedido pendente neste mês</p>}
+              {pending.length === 0 && <p className="text-center text-xs text-wine-ink dark:text-slate-300 py-4">Nenhum pedido pendente neste mês</p>}
             </div>
           </div>
 
@@ -870,7 +870,7 @@ export const Production: React.FC = () => {
               })()}
             </div>
 
-            <div className="mt-12 pt-4 border-t text-center text-xs text-gray-400">
+            <div className="mt-12 pt-4 border-t text-center text-xs text-gray-600 dark:text-gray-400">
               Impresso por {companySettings.name} em {new Date().toLocaleString()}
             </div>
 
@@ -898,7 +898,7 @@ export const Production: React.FC = () => {
                 {matchingCustomers.map(customer => (
                   <button type="button" key={customer.id} onMouseDown={e => e.preventDefault()} onClick={() => selectManualCustomer(customer)} className="w-full text-left px-3 py-2 hover:bg-wine-50 dark:hover:bg-slate-700 border-b last:border-0 border-wine-100 dark:border-slate-700">
                     <span className="block font-bold text-sm text-wine-900 dark:text-white">{customer.name}</span>
-                    <span className="text-xs text-wine-500">{[customer.phone, customer.cpfCnpj].filter(Boolean).join(' · ') || 'Sem contato'}</span>
+                    <span className="text-xs text-wine-ink dark:text-wine-500">{[customer.phone, customer.cpfCnpj].filter(Boolean).join(' · ') || 'Sem contato'}</span>
                   </button>
                 ))}
               </div>
@@ -942,7 +942,7 @@ export const Production: React.FC = () => {
           />
 
           <div className="pt-2">
-            <label className="text-xs font-bold uppercase text-wine-600 dark:text-slate-400 mb-1 block">Especificações Técnicas</label>
+            <label className="text-xs font-bold uppercase text-wine-ink dark:text-slate-400 mb-1 block">Especificações Técnicas</label>
             {manualSpecs ? (
               <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-lg flex justify-between items-center">
                 <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
