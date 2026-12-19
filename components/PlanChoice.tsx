@@ -25,7 +25,18 @@ export const PlanChoice: React.FC<{ ended?: boolean }> = ({ ended = false }) => 
       <p className="text-sm text-wine-700 dark:text-slate-300 mb-2">
         Plano atual: <strong data-testid="plan-current">{planDisplayName(subscription?.plan ?? null)}</strong>
       </p>
-      <p className="text-sm text-wine-600 dark:text-slate-400" data-testid="plan-whatsapp">Fale com a gente no WhatsApp.</p>
+      <p className="text-sm text-wine-600 dark:text-slate-400">
+        <a
+          href="https://wa.me/5562994232948"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold underline hover:text-wine-900 dark:hover:text-white"
+          data-testid="plan-whatsapp"
+        >
+          Fale com a gente no WhatsApp
+        </a>
+        .
+      </p>
     </section>
   );
 };
