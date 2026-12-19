@@ -62,9 +62,9 @@ test.describe('mobile 390px — personalização da barra e do Dashboard', () =>
 
     await expect(page.getByText('Estoque Total')).toBeHidden();
 
-    const metaBox = await page.getByText('Meta Mensal de Vendas').boundingBox();
-    const lucroBox = await page.getByText('Lucro Líquido').boundingBox();
-    expect(metaBox && lucroBox && metaBox.y < lucroBox.y).toBe(true);
+    // Mede de novo até a tela assentar: logo após fechar o painel os cards ainda estão se movendo.
+    const top = async (label: string) => (await page.getByText(label).boundingBox())?.y ?? NaN;
+    await expect.poll(async () => (await top('Meta Mensal de Vendas')) < (await top('Lucro Líquido'))).toBe(true);
 
     await assertNoHorizontalOverflow(page, 'Dashboard personalizado');
     await assertTouchTargets44(page, 'Dashboard personalizado');
