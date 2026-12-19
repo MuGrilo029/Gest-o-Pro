@@ -16,17 +16,21 @@ import {
   Layers,
   Percent,
   CheckCircle2,
-  Receipt
+  Receipt,
+  SlidersHorizontal
 } from 'lucide-react';
 import { MobileTab, TimeFilterOption } from './types';
 import { useStore } from '../../contexts/StoreContext';
 import { Sale, Product, Transaction } from '../../types';
 import { isInRange, formatISO } from '../../lib/utils';
 import { DashCardId, DashCardPref, DEFAULT_DASH_CARDS } from '../../lib/mobilePrefs';
+import { MobileDashboardSheet } from './MobileDashboardSheet';
 
 interface MobileDashboardProps {
   /** Cards na ordem escolhida pelo usuário e com visibilidade. Padrão: todos, na ordem original. */
   cards?: DashCardPref[];
+  /** Salva a nova ordem/visibilidade (painel de ajustes). */
+  onChangeCards?: (next: DashCardPref[]) => void;
   sales?: Sale[];
   products?: Product[];
   transactions?: Transaction[];
@@ -39,6 +43,7 @@ interface MobileDashboardProps {
 
 export const MobileDashboard: React.FC<MobileDashboardProps> = ({
   cards = DEFAULT_DASH_CARDS,
+  onChangeCards,
   sales = [],
   products = [],
   transactions = [],
@@ -52,11 +57,23 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
   const canInventory = canAccessView('INVENTORY');
   const canHistory = canAccessView('SALES_HISTORY');
 
+  const [sheetOpen, setSheetOpen] = useState(false);
+
   // Ordem e ocultação dos cards: só muda a tela, nunca os números.
+  // Cards de meia largura visíveis em número ímpar deixariam um buraco na grade:
+  // o último deles ocupa a linha toda.
+  const HALF_IDS: DashCardId[] = ['lucro', 'faturamento', 'estoque', 'criticos'];
+  const visibleHalf = cards.filter((c) => c.visible && HALF_IDS.includes(c.id)).map((c) => c.id);
+  const soloHalf = visibleHalf.length % 2 === 1 ? visibleHalf[visibleHalf.length - 1] : null;
+
   const cardStyle = (id: DashCardId): React.CSSProperties => {
     const idx = cards.findIndex((c) => c.id === id);
     if (idx < 0) return { order: 0 };
-    return { order: idx, display: cards[idx].visible ? undefined : 'none' };
+    return {
+      order: idx,
+      display: cards[idx].visible ? undefined : 'none',
+      gridColumn: id === soloHalf ? '1 / -1' : undefined,
+    };
   };
   const [timeFilter, setTimeFilter] = useState<TimeFilterOption>('MONTH');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
@@ -224,6 +241,16 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
           <h2 className="text-xl font-black text-white tracking-tight">Dashboard</h2>
         </div>
 
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          aria-label="Personalizar cards do Dashboard"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#182234] border border-white/10 text-slate-200 hover:text-white hover:bg-[#1e2c42] active:scale-95 transition-all shadow-sm"
+        >
+          <SlidersHorizontal size={16} className="text-rose-400" />
+        </button>
+
         {/* Minimalist Dropdown */}
         <div className="relative">
           <button
@@ -263,7 +290,15 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
             </>
           )}
         </div>
+        </div>
       </div>
+
+      <MobileDashboardSheet
+        open={sheetOpen}
+        cards={cards}
+        onChange={(next) => onChangeCards?.(next)}
+        onClose={() => setSheetOpen(false)}
+      />
 
       {/* Grade de cards: 2 por linha; ações e meta ocupam a linha toda. A ordem vem das preferências. */}
       <div className="grid grid-cols-2 gap-3">

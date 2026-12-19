@@ -313,6 +313,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
       ) : visibleTab === 'DASHBOARD' ? (
         <MobileDashboard
           cards={prefs.dashCards}
+          onChangeCards={(dashCards) => changePrefs({ ...prefs, dashCards })}
           sales={store?.sales}
           products={store?.products}
           transactions={store?.transactions}

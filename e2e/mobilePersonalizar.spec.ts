@@ -42,14 +42,24 @@ test.describe('mobile 390px — personalização da barra e do Dashboard', () =>
     await menuBtn.click();
     await expect(page.getByText('Barra inferior')).toBeVisible();
 
-    // Dashboard: esconde Estoque Total e sobe Meta para o topo.
-    await page.getByTestId('card-estoque').uncheck();
+    // Dashboard: abre o painel de ajustes, esconde Estoque Total e sobe Meta para o topo.
+    await nav.getByRole('button', { name: 'Início' }).click();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await page.getByRole('button', { name: 'Personalizar cards do Dashboard' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Personalizar Dashboard' });
+    await expect(sheet).toBeVisible();
+    await assertTouchTargets44(page, 'Painel de ajustes do Dashboard');
+    await assertNoHorizontalOverflow(page, 'Painel de ajustes do Dashboard');
+    await page.screenshot({ path: shot('07-dashboard-painel-ajustes'), fullPage: false });
+
+    await page.getByTestId('card-estoque').click();
+    await expect(page.getByTestId('card-estoque')).toHaveAttribute('aria-checked', 'false');
     for (let i = 0; i < 5; i++) {
       await page.getByRole('button', { name: 'Subir Meta Mensal de Vendas' }).click();
     }
+    await sheet.getByRole('button', { name: 'Concluir' }).click();
+    await expect(sheet).toBeHidden();
 
-    await nav.getByRole('button', { name: 'Início' }).click();
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
     await expect(page.getByText('Estoque Total')).toBeHidden();
 
     const metaBox = await page.getByText('Meta Mensal de Vendas').boundingBox();
@@ -88,5 +98,41 @@ test.describe('mobile 390px — personalização da barra e do Dashboard', () =>
     await page.waitForTimeout(300);
     await assertNoHorizontalOverflow(page, 'Configurações');
     await page.screenshot({ path: shot('06-configuracoes'), fullPage: false });
+  });
+
+  test('painel de ajustes: não zera o Dashboard, restaura o padrão e não deixa buraco na grade', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+    await login(page, 'owner');
+    await page.getByRole('button', { name: 'Personalizar cards do Dashboard' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Personalizar Dashboard' });
+
+    // Esconde todos menos um: o último visível fica bloqueado e aparece o aviso.
+    for (const id of ['lucro', 'faturamento', 'criticos', 'acoes', 'meta']) {
+      await page.getByTestId(`card-${id}`).click();
+    }
+    await expect(sheet.getByRole('status')).toBeVisible();
+    await expect(page.getByTestId('card-estoque')).toBeDisabled();
+    await page.screenshot({ path: shot('08-dashboard-um-card-aviso'), fullPage: false });
+
+    // Restaura o padrão: todos voltam.
+    await sheet.getByRole('button', { name: 'Restaurar', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Concluir' }).click();
+    await expect(page.getByText('Estoque Total')).toBeVisible();
+
+    // Esconde Estoque: 3 cards de meia largura sobram; o último (Itens Críticos) ocupa a linha toda.
+    await page.getByRole('button', { name: 'Personalizar cards do Dashboard' }).click();
+    await page.getByTestId('card-estoque').click();
+    await sheet.getByRole('button', { name: 'Concluir' }).click();
+    await expect(page.getByText('Estoque Total')).toBeHidden();
+
+    // O card de Itens Críticos é o que sobra sozinho: ocupa a linha toda (grid-column 1 / -1).
+    const criticosCard = page.locator('div[style*="grid-column"]').filter({ hasText: 'Itens Críticos' });
+    await expect(criticosCard).toHaveCount(1);
+    const criticosBox = await criticosCard.boundingBox();
+    const gridBox = await criticosCard.locator('xpath=..').boundingBox();
+    expect(criticosBox && gridBox).toBeTruthy();
+    expect(criticosBox!.width).toBeGreaterThan(gridBox!.width * 0.95);
+    await assertNoHorizontalOverflow(page, 'Dashboard com 3 cards de meia largura');
   });
 });
