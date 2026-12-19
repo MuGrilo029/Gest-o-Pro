@@ -642,7 +642,7 @@ export const Quotes: React.FC = () => {
                             {/* Price and Action */}
                             <div className="text-right flex flex-col items-end gap-1">
                                 <span className="font-black text-wine-700 dark:text-wine-400">R$ {formatCurrency(p.price)}</span>
-                                <div className="bg-wine-100 dark:bg-wine-900/50 p-1.5 rounded-full text-wine-700 dark:text-wine-300 group-hover:bg-wine-600 group-hover:text-white transition-colors">
+                                <div className="bg-wine-100 dark:bg-wine-900/50 p-1.5 rounded-full text-wine-700 dark:text-wine-300 group-hover:bg-wine-solid group-hover:text-white transition-colors">
                                     <Plus size={16} />
                                 </div>
                             </div>
@@ -942,7 +942,7 @@ export const Quotes: React.FC = () => {
                                 </div>
                             </div>
 
-                            <Button onClick={handleSaveQuote} className="w-full h-14 text-lg bg-wine-600 hover:bg-wine-700 shadow-lg">
+                            <Button onClick={handleSaveQuote} className="w-full h-14 text-lg bg-wine-solid hover:bg-wine-800 shadow-lg">
                                 <b className="uppercase mr-2">Salvar Orçamento</b>
                             </Button>
                         </div>
@@ -1003,7 +1003,7 @@ export const Quotes: React.FC = () => {
                         role="tab"
                         aria-selected={statusFilter === tab.value}
                         onClick={() => setStatusFilter(tab.value)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${statusFilter === tab.value ? 'bg-wine-700 text-white border-wine-700' : 'bg-white text-gray-600 border-gray-200 hover:border-wine-300 dark:bg-slate-800 dark:text-gray-300 dark:border-slate-700'}`}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${statusFilter === tab.value ? 'bg-wine-solid text-white border-wine-700' : 'bg-white text-gray-600 border-gray-200 hover:border-wine-300 dark:bg-slate-800 dark:text-gray-300 dark:border-slate-700'}`}
                     >
                         {tab.label} <span className="opacity-70">({quotes.filter(q => tab.value === 'TODOS' || getDisplayStatusKey(q) === tab.value).length})</span>
                     </button>

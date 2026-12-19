@@ -775,7 +775,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             <Filter size={16} />
             Filtros Avançados
             {activeFiltersCount > 0 && (
-              <span className="ml-1 bg-wine-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+              <span className="ml-1 bg-wine-solid text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
                 {activeFiltersCount}
               </span>
             )}

@@ -138,7 +138,7 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop, prefs
         <div className="dark">
           <div className="mobile-touch-44 rounded-2xl p-3 bg-[#0F1420] border border-white/10 text-slate-100 overflow-x-auto">
             <ResponsiveTables always>
-              <ScreenErrorBoundary screenKey={openView}>
+              <ScreenErrorBoundary dark screenKey={openView}>
                 <Suspense fallback={<ScreenSkeleton dark={darkMode} />}>
                   {renderPage(openView)}
                 </Suspense>

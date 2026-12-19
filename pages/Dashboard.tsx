@@ -479,7 +479,7 @@ export const Dashboard: React.FC = () => {
             <div className="space-y-6 relative z-10">
               <div className="flex justify-between items-end border-b border-white/10 pb-4">
                 <div><p className="text-wine-200 text-xs uppercase font-bold">Valor do Estoque (Custo)</p><p className="text-2xl font-black">R$ {stockStats.totalStockValue.toLocaleString()}</p></div>
-                <div className="text-right"><p className="text-wine-200 text-[10px] uppercase font-bold">Potencial Venda</p><p className="text-sm font-bold text-emerald-400">R$ {stockStats.totalPotentialRevenue.toLocaleString()}</p></div>
+                <div className="text-right"><p className="text-wine-200 text-[10px] uppercase font-bold">Potencial Venda</p><p className="text-sm font-bold text-emerald-300">R$ {stockStats.totalPotentialRevenue.toLocaleString()}</p></div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">

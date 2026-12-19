@@ -232,7 +232,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   const currentUserName = currentUserEmail.split('@')[0].toUpperCase();
   if (storeRole === 'ENTREGADOR') {
     return (
-      <ScreenErrorBoundary screenKey="entregador">
+      <ScreenErrorBoundary dark screenKey="entregador">
         <Suspense fallback={<div className="p-4"><ScreenSkeleton dark={store?.darkMode ?? true} /></div>}>
           <MobileDelivererApp userName={currentUserName} darkMode={store?.darkMode ?? true} onLogout={auth?.signOut} />
         </Suspense>
@@ -292,7 +292,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
       )}
 
       {/* Screen Switcher */}
-      <ScreenErrorBoundary screenKey={visibleTab}>
+      <ScreenErrorBoundary dark screenKey={visibleTab}>
       <Suspense fallback={<ScreenSkeleton dark={store?.darkMode ?? true} />}>
       {!store.isInitialized ? (
         <ScreenSkeleton dark={store?.darkMode ?? true} />

@@ -193,7 +193,7 @@ export const MobileSettings: React.FC = () => {
       )}
 
       {section === 'SENHA' && (
-        <div className={card}><ChangeOwnPassword /></div>
+        <div className={`dark ${card}`}><ChangeOwnPassword /></div>
       )}
 
       {section === 'CATEGORIAS' && (

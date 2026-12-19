@@ -20,6 +20,8 @@ interface Props {
   children: React.ReactNode;
   /** Muda quando outra tela é aberta: o erro da anterior some. */
   screenKey: string;
+  /** Fundo escuro fixo (celular): usa os textos claros mesmo com o tema claro. */
+  dark?: boolean;
 }
 
 interface State {
@@ -57,7 +59,7 @@ export class ScreenErrorBoundary extends ErrorBase {
   render(): React.ReactNode {
     if (!this.state.failed) return this.props.children;
     return (
-      <div role="alert" className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className={this.props.dark ? 'dark' : undefined}><div role="alert" className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-lg font-bold text-wine-900 dark:text-white">Esta tela não abriu.</p>
         <p className="max-w-md text-sm text-wine-ink dark:text-slate-300">
           Confira a internet e tente de novo. Se continuar, atualize o sistema: pode haver uma versão nova.
@@ -70,7 +72,7 @@ export class ScreenErrorBoundary extends ErrorBase {
             Atualizar o sistema
           </button>
         </div>
-      </div>
+      </div></div>
     );
   }
 }

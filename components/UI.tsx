@@ -14,7 +14,7 @@ export const Card: React.FC<{ children: React.ReactNode, className?: string, tit
 export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'outline' }> = ({ variant = 'primary', className = '', ...props }) => {
   const baseStyle = "px-4 py-2 rounded-lg font-medium transition-all duration-200 flex items-center gap-2 justify-center";
   const variants = {
-    primary: "bg-wine-900 text-white hover:bg-wine-800 shadow-md shadow-wine-900/10 dark:bg-wine-700 dark:hover:bg-wine-600",
+    primary: "bg-wine-900 text-white hover:bg-wine-800 shadow-md shadow-wine-900/10 dark:bg-wine-solid dark:hover:bg-wine-800",
     secondary: "bg-wine-100 text-wine-900 hover:bg-wine-200 dark:bg-slate-700 dark:text-wine-100 dark:hover:bg-slate-600",
     danger: "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30",
     outline: "border border-wine-200 text-wine-700 hover:bg-wine-50 dark:border-slate-600 dark:text-wine-100 dark:hover:bg-slate-700"

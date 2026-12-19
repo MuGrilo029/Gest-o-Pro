@@ -292,7 +292,7 @@ const AppContent: React.FC = () => {
         <SubscriptionBanner floating />
         <DialogHost />
         <ToastContainer mobile />
-        <ScreenErrorBoundary screenKey="mobile">
+        <ScreenErrorBoundary dark screenKey="mobile">
           <Suspense fallback={<LoadingScreen message="Carregando versão mobile..." />}>
             <MobileApp onSwitchToDesktop={() => handleToggleMobileMode(false)} />
           </Suspense>
