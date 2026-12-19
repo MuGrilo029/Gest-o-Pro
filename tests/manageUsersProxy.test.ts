@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import fs from 'node:fs';
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), getSession: vi.fn() }));
 vi.mock('../lib/supabase', () => ({
   supabase: { functions: { invoke: mocks.invoke }, auth: { getSession: mocks.getSession } },
 }));
 
+import { POST } from '../api/manage-users';
 import { callManageUsers, TEST_HOST, usesTestProxy } from '../lib/teamApi';
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -54,10 +54,20 @@ describe('manage-users no endereço de teste', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('o repasse na Vercel vale só para o endereço de teste', () => {
-    const { rewrites } = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
-    expect(rewrites).toHaveLength(1);
-    expect(rewrites[0].source).toBe('/api/manage-users');
-    expect(rewrites[0].has).toEqual([{ type: 'host', value: TEST_HOST }]);
+  it('a ponte só responde no endereço de teste e não repassa cookies', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply(403, { error: 'x' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const call = (host: string, auth = true) => POST(new Request('https://x/api/manage-users', {
+      method: 'POST', body: '{"action":"delete_store"}',
+      headers: { host, cookie: '_vercel_jwt=segredo', apikey: 'anon', ...(auth ? { authorization: 'Bearer tok' } : {}) },
+    }));
+    expect((await call('gest-o-pro-three.vercel.app')).status).toBe(404);
+    expect((await call(TEST_HOST, false)).status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await call(TEST_HOST)).status).toBe(403);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://yfyckreoprwfwhjadfkl.supabase.co/functions/v1/manage-users');
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', Authorization: 'Bearer tok', apikey: 'anon' });
+    expect(init.body).toBe('{"action":"delete_store"}');
   });
 });

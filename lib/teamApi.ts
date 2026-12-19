@@ -45,8 +45,8 @@ export const listStoreMembers = async (storeId: string): Promise<StoreMember[]> 
 
 /**
  * A manage-users só aceita chamadas do navegador vindas do endereço publicado (lista ALLOWED_ORIGINS).
- * No endereço fixo da branch de teste ela é chamada por /api/manage-users, no próprio site, e a Vercel
- * repassa ao Supabase (rewrite em vercel.json, só para este endereço). Login e permissão continuam
+ * No endereço fixo da branch de teste ela é chamada por /api/manage-users, no próprio site, que
+ * repassa ao Supabase (api/manage-users.ts, só para este endereço). Login e permissão continuam
  * conferidos pela função. Nos outros endereços, nada muda.
  */
 export const TEST_HOST = 'gest-o-pro-git-teste-murlos-projects.vercel.app';
