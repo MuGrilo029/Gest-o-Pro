@@ -52,6 +52,22 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement> & { 
   );
 };
 
+/** Liga/desliga: o botão inteiro (chave e texto) responde a clique, toque e teclado. */
+export const Toggle: React.FC<{ checked: boolean; onChange: (checked: boolean) => void; label: string }> = ({ checked, onChange, label }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={() => onChange(!checked)}
+    className="inline-flex items-center gap-2 min-h-[44px] px-2 rounded-lg text-sm font-bold text-gray-700 dark:text-gray-300 outline-none focus-visible:ring-2 focus-visible:ring-wine-500"
+  >
+    <span className={`inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${checked ? 'bg-wine-600' : 'bg-gray-400 dark:bg-slate-600'}`}>
+      <span className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+    </span>
+    {label}
+  </button>
+);
+
 export const SearchableSelect: React.FC<{
   label?: string;
   value: string;

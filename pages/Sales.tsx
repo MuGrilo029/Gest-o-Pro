@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
 import { sellerDiscountProblem } from '../lib/discount';
-import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState } from '../components/UI';
+import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState, Toggle } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
 import {
@@ -123,20 +123,20 @@ const ConfirmationView: React.FC<{
                         <span className="text-[10px] font-bold text-wine-400 uppercase">Entrada</span>
                         <span className="font-bold">{payment.downMethod}</span>
                       </div>
-                      <span className="font-black text-emerald-600">R$ {payment.downPayment.toFixed(2)}</span>
+                      <span className="font-black text-emerald-600">R$ {formatCurrency(payment.downPayment)}</span>
                     </div>
                     <div className="flex justify-between items-center text-sm border-b border-wine-100 pb-2">
                       <div className="flex flex-col">
                         <span className="text-[10px] font-bold text-wine-400 uppercase">Restante</span>
                         <span className="font-bold">{payment.remainingMethod}</span>
                       </div>
-                      <span className="font-black text-wine-900">R$ {payment.remainingAmount.toFixed(2)}</span>
+                      <span className="font-black text-wine-900">R$ {formatCurrency(payment.remainingAmount)}</span>
                     </div>
                     <div className="flex justify-between items-center text-sm"><span>Status Restante:</span><span className="font-bold">{payment.remainingStatus === 'PAID' ? 'Pago Agora' : 'Pendente'}</span></div>
                   </>
                 )}
                 <div className="flex justify-between items-center text-sm"><span>Tipo:</span><span>{payment.type === 'PARTIAL' ? 'Entrada + Restante' : 'Integral'}</span></div>
-                <div className="pt-2 border-t border-wine-100 flex justify-between items-end"><span className="text-xs font-bold uppercase">Total Final</span><span className="text-2xl font-black">R$ {payment.total.toFixed(2)}</span></div>
+                <div className="pt-2 border-t border-wine-100 flex justify-between items-end"><span className="text-xs font-bold uppercase">Total Final</span><span className="text-2xl font-black">R$ {formatCurrency(payment.total)}</span></div>
               </div>
             </div>
           </div>
@@ -154,7 +154,7 @@ const ConfirmationView: React.FC<{
                         <div className="font-bold">{item.name}</div>
                         {item.description && <div className="text-[10px] text-slate-500 italic">{item.description}</div>}
                       </td>
-                      <td className="px-4 py-3 text-right font-bold">R$ {(item.price * item.cartQty).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right font-bold">R$ {formatCurrency(item.price * item.cartQty)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -755,7 +755,7 @@ export const Sales: React.FC = () => {
                         <Input label="Valor da Entrada" type="number" min={0} max={total} value={downPayment} onChange={e => setDownPayment(Math.min(Math.max(0, Number(e.target.value) || 0), total))} />
                         {downPaymentMethod.toLowerCase().includes('cartão') && (
                           <div className="p-2 bg-white dark:bg-slate-800 rounded border border-wine-100 text-xs text-wine-600">
-                            Taxa estimada: {formatCurrency(calculateFeeAmount(downPayment, downPaymentMethod, installmentsDown))}
+                            Taxa estimada: R$ {formatCurrency(calculateFeeAmount(downPayment, downPaymentMethod, installmentsDown))}
                           </div>
                         )}
                       </div>
@@ -773,7 +773,7 @@ export const Sales: React.FC = () => {
                         <Input label="Valor Restante" type="number" value={remainingAmount} disabled />
                         {remainingPaymentMethod.toLowerCase().includes('cartão') && (
                           <div className="p-2 bg-white dark:bg-slate-800 rounded border border-wine-100 text-xs text-wine-600">
-                            Taxa estimada: {formatCurrency(calculateFeeAmount(remainingAmount, remainingPaymentMethod, installmentsRemaining))}
+                            Taxa estimada: R$ {formatCurrency(calculateFeeAmount(remainingAmount, remainingPaymentMethod, installmentsRemaining))}
                           </div>
                         )}
                       </div>
@@ -803,7 +803,7 @@ export const Sales: React.FC = () => {
                       {paymentMethod.toLowerCase().includes('cartão') && (
                         <div className="p-3 bg-wine-50 dark:bg-slate-700/50 rounded-lg border border-wine-100 text-sm text-wine-900 dark:text-white flex justify-between">
                           <span>Taxa de Cartão Estimada:</span>
-                          <span className="font-bold">{formatCurrency(calculateFeeAmount(total, paymentMethod, installments))}</span>
+                          <span className="font-bold">R$ {formatCurrency(calculateFeeAmount(total, paymentMethod, installments))}</span>
                         </div>
                       )}
                     </div>
@@ -820,10 +820,10 @@ export const Sales: React.FC = () => {
                   {cart.map(item => (
                     <div key={item.id} className="flex justify-between border-b pb-2">
                       <span>{item.cartQty}x {item.name}</span>
-                      <span>R$ {(item.price * item.cartQty).toFixed(2)}</span>
+                      <span>R$ {formatCurrency(item.price * item.cartQty)}</span>
                     </div>
                   ))}
-                  <div className="flex justify-between font-bold text-xl pt-4"><span>Total</span><span>R$ {total.toFixed(2)}</span></div>
+                  <div className="flex justify-between font-bold text-xl pt-4"><span>Total</span><span>R$ {formatCurrency(total)}</span></div>
                   <Button className="w-full h-14 text-lg font-bold" disabled={!!discountProblem} onClick={() => {
                     if (editingSaleId) {
                       if (!customerName || (deliveryType === 'DELIVERY' && !customerAddress)) return alertDialog('Preencha os dados do cliente.');
@@ -847,8 +847,8 @@ export const Sales: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-140px)]">
-          <div className="flex-1 flex flex-col gap-4 overflow-hidden">
+        <div className="flex flex-col lg:flex-row gap-6 lg:h-[calc(100vh-140px)]">
+          <div className="lg:flex-1 flex flex-col gap-4 lg:overflow-hidden">
             {/* SEARCH & FILTERS */}
             <div className="flex justify-between items-center mb-2 px-1">
               <h2 className="text-xl font-bold text-wine-900 dark:text-white uppercase tracking-tight">Seleção de Produtos</h2>
@@ -858,13 +858,14 @@ export const Sales: React.FC = () => {
                 </Button>
               )}
             </div>
-            <Card className="p-4 sticky top-0 z-10 bg-white/95 backdrop-blur">
+            <Card className="p-4 lg:sticky top-0 z-10 bg-white/95 backdrop-blur">
               <div className="flex flex-col gap-4 w-full max-w-6xl mx-auto">
                 <div className="relative w-full max-w-5xl mx-auto">
                   <Search className="absolute left-3 top-2.5 text-gray-400" size={20} />
                   <input
                     className="w-full pl-10 p-2 border rounded bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white outline-none focus:ring-2 focus:ring-wine-500"
                     placeholder="Buscar produtos..."
+                    aria-label="Buscar produtos"
                     value={searchTerm}
                     onChange={e => setSearchTerm(e.target.value)}
                   />
@@ -872,24 +873,8 @@ export const Sales: React.FC = () => {
 
 
 
-                <div className="flex items-center justify-center gap-2 px-2">
-                  <div
-                    onClick={() => setOnlyInStock(!onlyInStock)}
-                    className={`
-                      relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none cursor-pointer flex-shrink-0
-                      ${onlyInStock ? 'bg-wine-600' : 'bg-gray-200 dark:bg-slate-600'}
-                    `}
-                  >
-                    <span
-                      className={`
-                        inline-block h-4 w-4 transform rounded-full bg-white transition-transform
-                        ${onlyInStock ? 'translate-x-6' : 'translate-x-1'}
-                      `}
-                    />
-                  </div>
-                  <span className="text-sm font-bold text-gray-600 dark:text-gray-300 select-none cursor-pointer" onClick={() => setOnlyInStock(!onlyInStock)}>
-                    Apenas estoque
-                  </span>
+                <div className="flex items-center justify-center">
+                  <Toggle checked={onlyInStock} onChange={setOnlyInStock} label="Apenas em estoque" />
                 </div>
 
                 <div className="flex justify-center gap-2 overflow-x-auto pb-2 custom-scrollbar">
@@ -905,7 +890,7 @@ export const Sales: React.FC = () => {
                 </div>
               </div>
             </Card>
-            <div className="flex-1 overflow-y-auto pr-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="lg:flex-1 lg:overflow-y-auto lg:pr-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {/* ITEM AVULSO CARD */}
               <div
                 onClick={() => setShowCustomItemModal(true)}
@@ -930,7 +915,7 @@ export const Sales: React.FC = () => {
                     <h3 className="font-bold line-clamp-2">{p.name}</h3>
                     <p className="text-sm text-gray-400">{p.category}</p>
                   </div>
-                  <div className="flex justify-between items-center"><span className="font-bold text-lg">R$ {p.price.toFixed(2)}</span><Plus size={20} className="text-wine-900" /></div>
+                  <div className="flex justify-between items-center"><span className="font-bold text-lg">R$ {formatCurrency(p.price)}</span><Plus size={20} className="text-wine-900" /></div>
                 </div>
               ))}
             </div>
@@ -948,16 +933,17 @@ export const Sales: React.FC = () => {
                         <input
                           type="number"
                           className="w-20 text-xs border rounded p-1"
+                          aria-label={`Preço de ${item.name}`}
                           value={item.price}
                           onChange={e => updatePrice(item.id, Number(e.target.value))}
                         />
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => updateQuantity(item.id, -1)} className="p-1 border rounded"><Minus size={12} /></button>
+                      <button aria-label={`Diminuir quantidade de ${item.name}`} title="Diminuir quantidade" onClick={() => updateQuantity(item.id, -1)} className="inline-flex items-center justify-center w-8 h-8 border rounded"><Minus size={12} /></button>
                       <span className="w-4 text-center">{item.cartQty}</span>
-                      <button onClick={() => updateQuantity(item.id, 1)} className="p-1 border rounded"><Plus size={12} /></button>
-                      <button onClick={() => removeFromCart(item.id)} className="text-red-500 ml-2"><Trash size={16} /></button>
+                      <button aria-label={`Aumentar quantidade de ${item.name}`} title="Aumentar quantidade" onClick={() => updateQuantity(item.id, 1)} className="inline-flex items-center justify-center w-8 h-8 border rounded"><Plus size={12} /></button>
+                      <button aria-label={`Remover ${item.name} do carrinho`} title="Remover do carrinho" onClick={() => removeFromCart(item.id)} className="inline-flex items-center justify-center w-8 h-8 text-red-500"><Trash size={16} /></button>
                     </div>
                   </div>
                 </div>
@@ -965,8 +951,8 @@ export const Sales: React.FC = () => {
             </div>
             <div className="p-4 border-t space-y-3 max-h-[60%] overflow-y-auto">
               {discountAlert}
-              {effectiveDiscount > 0 && <div className="flex justify-between text-sm text-gray-500"><span>Subtotal</span><span>R$ {subtotal.toFixed(2)}</span></div>}
-              <div className="flex justify-between font-bold text-xl"><span>Total</span><span>R$ {total.toFixed(2)}</span></div>
+              {effectiveDiscount > 0 && <div className="flex justify-between text-sm text-gray-500"><span>Subtotal</span><span>R$ {formatCurrency(subtotal)}</span></div>}
+              <div className="flex justify-between font-bold text-xl"><span>Total</span><span>R$ {formatCurrency(total)}</span></div>
               <Button className="w-full h-12" disabled={cart.length === 0 || !!discountProblem} onClick={() => startFinalize()}>
                 Continuar <ArrowRight className="ml-2" />
               </Button>

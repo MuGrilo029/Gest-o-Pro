@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sale, Transaction } from '../types';
+import { formatCurrency } from '../lib/utils';
 import { Modal, Badge, Button } from './UI';
 import { DollarSign, Receipt, Edit, Phone, MapPin, Calendar, Truck, Store } from 'lucide-react';
 
@@ -103,10 +104,10 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
                       )}
                     </td>
                     <td className="p-3 text-right text-slate-600 dark:text-slate-300">
-                      R$ {item.unitPrice.toFixed(2)}
+                      R$ {formatCurrency(item.unitPrice)}
                     </td>
                     <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
-                      R$ {(item.quantity * item.unitPrice).toFixed(2)}
+                      R$ {formatCurrency(item.quantity * item.unitPrice)}
                     </td>
                   </tr>
                 ))}
@@ -177,20 +178,20 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
             {sale.discount > 0 && (
               <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
                 <span>Desconto aplicado:</span>
-                <span className="font-bold text-red-500">- R$ {sale.discount.toFixed(2)}</span>
+                <span className="font-bold text-red-500">- R$ {formatCurrency(sale.discount)}</span>
               </div>
             )}
             <div className="flex justify-between items-end pt-1">
               <div>
                 <p className="text-[10px] font-black uppercase text-wine-400">Total da Venda</p>
                 <p className="text-xl font-black text-wine-900 dark:text-white">
-                  R$ {sale.total.toFixed(2)}
+                  R$ {formatCurrency(sale.total)}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-[10px] font-black uppercase text-amber-500">Saldo Devedor</p>
                 <p className="text-xl font-black text-amber-600">
-                  R$ {remainingTotal.toFixed(2)}
+                  R$ {formatCurrency(remainingTotal)}
                 </p>
               </div>
             </div>

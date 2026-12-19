@@ -296,7 +296,7 @@ export const Dashboard: React.FC = () => {
               <>
                 {timeRange === 'MONTH' && (
                   <select
-                    value={selectedMonth}
+                    aria-label="Mês" value={selectedMonth}
                     onChange={(e) => setSelectedMonth(Number(e.target.value))}
                     className="bg-transparent border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold text-wine-900 dark:text-white"
                   >
@@ -306,7 +306,7 @@ export const Dashboard: React.FC = () => {
                   </select>
                 )}
                 <select
-                  value={selectedYear}
+                  aria-label="Ano" value={selectedYear}
                   onChange={(e) => setSelectedYear(Number(e.target.value))}
                   className="bg-transparent border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold text-wine-900 dark:text-white"
                 >
@@ -316,16 +316,16 @@ export const Dashboard: React.FC = () => {
             )}
             {timeRange === 'CUSTOM' && (
               <div className="flex items-center gap-2">
-                <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)} className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
+                <input type="date" aria-label="Data inicial" value={customStart} onChange={e => setCustomStart(e.target.value)} className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
                 <span className="text-wine-300">-</span>
-                <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)} className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
+                <input type="date" aria-label="Data final" value={customEnd} onChange={e => setCustomEnd(e.target.value)} className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
               </div>
             )}
 
             <div className="flex items-center gap-2 ml-2 pl-2 border-l border-wine-100 dark:border-slate-700">
               <span className="text-[10px] font-black uppercase text-wine-400">Comparar:</span>
               <select
-                value={comparisonMode}
+                aria-label="Comparar com" value={comparisonMode}
                 onChange={(e) => setComparisonMode(e.target.value as ComparisonMode)}
                 className="bg-transparent border border-wine-100 dark:border-slate-600 rounded-lg px-2 py-2 text-xs font-bold text-wine-900 dark:text-white"
               >

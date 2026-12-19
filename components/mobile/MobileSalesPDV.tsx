@@ -367,6 +367,7 @@ export const MobileSalesPDV: React.FC<MobileSalesPDVProps> = ({
               <input
                 type="text"
                 placeholder="Buscar produto ou SKU..."
+          aria-label="Buscar produto ou SKU"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50 transition-all shadow-inner"

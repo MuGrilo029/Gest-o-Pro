@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import { useAppStore } from '../store';
-import { Card, Button, Input, Table, Badge, Modal, Select, EmptyState, alertDialog } from '../components/UI';
-import { Plus, Trash2, AlertTriangle, DollarSign, Package, TrendingUp, TrendingDown, Upload, Image as ImageIcon, Loader2, Layers } from 'lucide-react';
+import { Card, Button, Input, Table, Badge, Modal, Select, EmptyState, Toggle, alertDialog } from '../components/UI';
+import { Plus, Search, Trash2, AlertTriangle, DollarSign, Package, TrendingUp, TrendingDown, Upload, Image as ImageIcon, Loader2, Layers } from 'lucide-react';
 import { Product, ProductVariant } from '../types';
-import { formatDisplayDate, formatISO, getUUID } from '../lib/utils';
+import { formatDisplayDate, formatISO, getUUID, formatCurrency } from '../lib/utils';
 import { ManagerOnly } from '../components/ManagerOnly';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
@@ -175,37 +175,22 @@ export const Inventory: React.FC = () => {
       <Card className="p-4 space-y-4 shadow-xl border-wine-100 dark:border-slate-700">
         <div className="flex flex-col md:flex-row gap-4 items-center max-w-6xl mx-auto">
           <div className="relative flex-1 w-full max-w-5xl">
-            <Plus className="absolute left-3 top-2.5 text-gray-400 rotate-45" size={20} />
+            <Search className="absolute left-3 top-2.5 text-gray-400" size={20} />
             <input
               className="w-full pl-10 p-2 border rounded-xl bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white outline-none focus:ring-2 focus:ring-wine-500"
               placeholder="Buscar por nome ou SKU..."
+              aria-label="Buscar produto por nome ou SKU"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
             />
           </div>
 
-          <div className="flex items-center justify-center gap-2 px-2">
-            <div
-              onClick={() => setOnlyInStock(!onlyInStock)}
-              className={`
-                relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none cursor-pointer flex-shrink-0
-                ${onlyInStock ? 'bg-wine-600' : 'bg-gray-200 dark:bg-slate-600'}
-              `}
-            >
-              <span
-                className={`
-                  inline-block h-4 w-4 transform rounded-full bg-white transition-transform
-                  ${onlyInStock ? 'translate-x-6' : 'translate-x-1'}
-                `}
-              />
-            </div>
-            <span className="text-xs font-black uppercase text-wine-500 dark:text-slate-400 select-none cursor-pointer">
-              Apenas em Estoque
-            </span>
+          <div className="flex items-center justify-center">
+            <Toggle checked={onlyInStock} onChange={setOnlyInStock} label="Apenas em estoque" />
           </div>
         </div>
 
-        <div className="flex justify-center gap-2 overflow-x-auto pb-2 custom-scrollbar">
+        <div className="flex justify-center gap-2 overflow-x-auto mt-4 pb-2 custom-scrollbar">
           {['Todos', ...new Set(productCategories.map(c => c.name))].map(cat => (
             <button
               key={cat}
@@ -591,7 +576,7 @@ export const Inventory: React.FC = () => {
               <p><span className="text-wine-600 dark:text-slate-400">SKU:</span> <span className="font-mono font-medium text-wine-900 dark:text-white">{formData.sku}</span></p>
               <p><span className="text-wine-600 dark:text-slate-400">Categoria:</span> <span className="font-medium text-wine-900 dark:text-white">{formData.category}</span></p>
               <p><span className="text-wine-600 dark:text-slate-400">Qtd. em Estoque:</span> <span className="font-bold text-wine-900 dark:text-white">{formData.quantity}</span></p>
-              <p><span className="text-wine-600 dark:text-slate-400">Valor de Venda:</span> <span className="font-medium text-wine-900 dark:text-white">R$ {formData.price?.toFixed(2)}</span></p>
+              <p><span className="text-wine-600 dark:text-slate-400">Valor de Venda:</span> <span className="font-medium text-wine-900 dark:text-white">R$ {formatCurrency(formData.price ?? 0)}</span></p>
             </div>
           </div>
 
@@ -622,7 +607,7 @@ export const Inventory: React.FC = () => {
               </div>
               <div>
                 <p className="text-[10px] font-bold text-wine-500 uppercase">Custo Atual</p>
-                <p className="text-lg font-black text-wine-900 dark:text-white">R$ {formData.cost?.toFixed(2)}</p>
+                <p className="text-lg font-black text-wine-900 dark:text-white">R$ {formatCurrency(formData.cost ?? 0)}</p>
               </div>
             </div>
           </div>
@@ -739,8 +724,8 @@ export const Inventory: React.FC = () => {
                 </div>
               </td>
               <td className="py-3 px-4 text-xs font-bold text-wine-400 dark:text-slate-400">{p.category || '-'}</td>
-              <td className="py-3 px-4 text-wine-900 dark:text-wine-100">R$ {p.cost.toFixed(2)}</td>
-              <td className="py-3 px-4 font-black text-wine-900 dark:text-wine-100">R$ {p.price.toFixed(2)}</td>
+              <td className="py-3 px-4 text-wine-900 dark:text-wine-100">R$ {formatCurrency(p.cost)}</td>
+              <td className="py-3 px-4 font-black text-wine-900 dark:text-wine-100">R$ {formatCurrency(p.price)}</td>
               <td className="py-3 px-4 text-wine-900 dark:text-wine-100">
                 <div className="flex flex-col">
                   <span>{p.quantity}</span>
@@ -758,7 +743,7 @@ export const Inventory: React.FC = () => {
               <td className="py-3 px-4 text-xs text-wine-500 dark:text-slate-400 font-mono">
                 {p.entryDate ? formatDisplayDate(p.entryDate) : '-'}
               </td>
-              <td className="py-3 px-4 text-emerald-600 dark:text-emerald-400 font-bold">R$ {(p.price * p.quantity).toFixed(2)}</td>
+              <td className="py-3 px-4 text-emerald-600 dark:text-emerald-400 font-bold">R$ {formatCurrency(p.price * p.quantity)}</td>
               <td className="py-3 px-4">
                 {p.minStock > 0 && p.quantity <= p.minStock ? (
                   <Badge color="red">Mínimo atingido</Badge>

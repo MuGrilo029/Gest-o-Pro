@@ -24,7 +24,7 @@ import {
     Receipt
 } from 'lucide-react';
 import { Sale, SaleItem, Product } from '../types';
-import { parseISO, isInRange as utilsIsInRange } from '../lib/utils';
+import { formatCurrency, parseISO, isInRange as utilsIsInRange } from '../lib/utils';
 import { SalePrintTemplate } from '../components/SalePrintTemplate';
 import { ManagerOnly } from '../components/ManagerOnly';
 import { useStore } from '../contexts/StoreContext';
@@ -162,7 +162,7 @@ export const SalesHistory: React.FC = () => {
                             <>
                                 {timeRange === 'MONTH' && (
                                     <select
-                                        value={selectedMonth}
+                                        aria-label="Mês" value={selectedMonth}
                                         onChange={(e) => setSelectedMonth(Number(e.target.value))}
                                         className="bg-transparent border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold text-wine-900 dark:text-white"
                                     >
@@ -172,7 +172,7 @@ export const SalesHistory: React.FC = () => {
                                     </select>
                                 )}
                                 <select
-                                    value={selectedYear}
+                                    aria-label="Ano" value={selectedYear}
                                     onChange={(e) => setSelectedYear(Number(e.target.value))}
                                     className="bg-transparent border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold text-wine-900 dark:text-white"
                                 >
@@ -184,14 +184,14 @@ export const SalesHistory: React.FC = () => {
                             <div className="flex items-center gap-2">
                                 <input
                                     type="date"
-                                    value={customStart}
+                                    aria-label="Data inicial" value={customStart}
                                     onChange={e => setCustomStart(e.target.value)}
                                     className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white"
                                 />
                                 <span className="text-wine-300">-</span>
                                 <input
                                     type="date"
-                                    value={customEnd}
+                                    aria-label="Data final" value={customEnd}
                                     onChange={e => setCustomEnd(e.target.value)}
                                     className="text-xs p-2 border rounded-lg dark:bg-slate-900 dark:border-slate-700 dark:text-white"
                                 />
@@ -217,12 +217,13 @@ export const SalesHistory: React.FC = () => {
                     <input
                         className="w-full pl-10 p-2 border rounded-lg bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white"
                         placeholder="Buscar cliente, telefone ou ID..."
+                        aria-label="Buscar venda por cliente, telefone ou ID"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />
                 </div>
                 <div className="w-full md:w-48">
-                    <Select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                    <Select aria-label="Status da venda" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                         <option value="ALL">Todos Status</option>
                         <option value="COMPLETED">Concluída</option>
                         <option value="CANCELLED">Cancelada</option>
@@ -251,7 +252,7 @@ export const SalesHistory: React.FC = () => {
                                     <td className="p-4 font-mono text-xs text-wine-600 dark:text-wine-400">#{sale.id.slice(0, 8)}</td>
                                     <td className="p-4 font-bold text-slate-800 dark:text-white">{sale.customerName}</td>
                                     <td className="p-4 text-slate-500">{new Date(sale.date).toLocaleDateString()}</td>
-                                    <td className="p-4 text-right font-black text-wine-800 dark:text-white">R$ {sale.total.toFixed(2)}</td>
+                                    <td className="p-4 text-right font-black text-wine-800 dark:text-white">R$ {formatCurrency(sale.total)}</td>
                                     <td className="p-4 text-center">
                                         <Badge color={sale.status === 'COMPLETED' ? 'green' : 'red'}>
                                             {sale.status === 'COMPLETED' ? 'CONCLUÍDA' : 'CANCELADA'}
@@ -351,8 +352,8 @@ export const SalesHistory: React.FC = () => {
                                                 <div className="font-bold">{item.productName}</div>
                                                 {item.description && <div className="text-[10px] text-slate-500 italic">{item.description}</div>}
                                             </td>
-                                            <td className="p-3 text-right">R$ {item.unitPrice.toFixed(2)}</td>
-                                            <td className="p-3 text-right font-bold">R$ {(item.quantity * item.unitPrice).toFixed(2)}</td>
+                                            <td className="p-3 text-right">R$ {formatCurrency(item.unitPrice)}</td>
+                                            <td className="p-3 text-right font-bold">R$ {formatCurrency(item.quantity * item.unitPrice)}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -398,12 +399,12 @@ export const SalesHistory: React.FC = () => {
                             <div className="flex justify-between items-end pt-2 border-t border-wine-100 dark:border-slate-700">
                                 <div>
                                     <p className="text-[10px] font-black uppercase text-wine-400">Total da Venda</p>
-                                    <p className="text-lg font-black text-wine-900 dark:text-white">R$ {viewingSale.total.toFixed(2).toLocaleString()}</p>
+                                    <p className="text-lg font-black text-wine-900 dark:text-white">R$ {formatCurrency(viewingSale.total)}</p>
                                 </div>
                                 <div className="text-right">
                                     <p className="text-[10px] font-black uppercase text-amber-500">Saldo Devedor</p>
                                     <p className="text-lg font-black text-amber-600">
-                                        R$ {(viewingSale.total - transactions.filter(t => t.status === 'PAID' && t.type === 'INCOME' && (t.saleId === viewingSale.id || (t.description && t.description.includes(`Venda #${viewingSale.id.slice(0, 4)}`)))).reduce((acc, current) => acc + current.amount, 0)).toFixed(2)}
+                                        R$ {formatCurrency((viewingSale.total - transactions.filter(t => t.status === 'PAID' && t.type === 'INCOME' && (t.saleId === viewingSale.id || (t.description && t.description.includes(`Venda #${viewingSale.id.slice(0, 4)}`)))).reduce((acc, current) => acc + current.amount, 0)))}
                                     </p>
                                 </div>
                             </div>

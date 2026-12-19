@@ -193,6 +193,7 @@ export const MobileInventory: React.FC<MobileInventoryProps> = ({
         <input
           type="text"
           placeholder="Buscar produto, código ou SKU..."
+          aria-label="Buscar produto, código ou SKU"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="w-full min-h-[44px] pl-10 pr-11 py-2.5 rounded-2xl bg-[#182234] border border-white/10 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50"

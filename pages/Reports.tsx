@@ -1875,7 +1875,7 @@ export const Reports: React.FC = () => {
 
                         {timeRange === 'MONTH' && (
                             <select
-                                value={selectedMonth}
+                                aria-label="Mês" value={selectedMonth}
                                 onChange={(e) => setSelectedMonth(Number(e.target.value))}
                                 className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100 outline-none"
                             >
@@ -1887,7 +1887,7 @@ export const Reports: React.FC = () => {
 
                         {(timeRange === 'MONTH' || timeRange === 'YEAR') && (
                             <select
-                                value={selectedYear}
+                                aria-label="Ano" value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                                 className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100 outline-none"
                             >
@@ -1899,14 +1899,14 @@ export const Reports: React.FC = () => {
                             <div className="flex items-center gap-2">
                                 <input
                                     type="date"
-                                    value={customStart}
+                                    aria-label="Data inicial" value={customStart}
                                     onChange={(e) => setCustomStart(e.target.value)}
                                     className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100"
                                 />
                                 <span className="text-wine-300">-</span>
                                 <input
                                     type="date"
-                                    value={customEnd}
+                                    aria-label="Data final" value={customEnd}
                                     onChange={(e) => setCustomEnd(e.target.value)}
                                     className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100"
                                 />
