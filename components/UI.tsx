@@ -68,6 +68,13 @@ export const Toggle: React.FC<{ checked: boolean; onChange: (checked: boolean) =
   </button>
 );
 
+/** Cartão clicável (role="button"): Enter e Espaço fazem o mesmo que o clique. */
+export const onEnterOrSpace = (action: () => void) => (e: React.KeyboardEvent) => {
+  if (e.target !== e.currentTarget || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  action();
+};
+
 export const SearchableSelect: React.FC<{
   label?: string;
   value: string;

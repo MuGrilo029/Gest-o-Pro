@@ -291,7 +291,7 @@ export const Dashboard: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             {(timeRange === 'MONTH' || timeRange === 'YEAR') && (
               <>
                 {timeRange === 'MONTH' && (
@@ -322,7 +322,7 @@ export const Dashboard: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center gap-2 ml-2 pl-2 border-l border-wine-100 dark:border-slate-700">
+            <div className="flex items-center gap-2 md:ml-2 md:pl-2 md:border-l border-wine-100 dark:border-slate-700">
               <span className="text-[10px] font-black uppercase text-wine-400">Comparar:</span>
               <select
                 aria-label="Comparar com" value={comparisonMode}

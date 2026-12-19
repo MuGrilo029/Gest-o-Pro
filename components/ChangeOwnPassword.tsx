@@ -28,7 +28,7 @@ export const ChangeOwnPassword: React.FC = () => {
     }
   };
 
-  const field = 'mt-1 w-full rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-900';
+  const field = 'mt-1 w-full min-h-[44px] rounded-lg border border-wine-200 dark:border-slate-600 px-3 py-2 text-sm bg-white dark:bg-slate-900';
 
   return (
     <section className="max-w-2xl mb-6 p-4 rounded-lg border border-wine-100 dark:border-slate-700" aria-labelledby="own-password-title">
@@ -42,7 +42,7 @@ export const ChangeOwnPassword: React.FC = () => {
         </label>
         <p id="own-password-help" className="text-xs text-wine-500 dark:text-slate-400">Se você entrou com a senha provisória, troque por uma sua aqui.</p>
         {problem && next !== '' && <p role="status" className="text-xs text-amber-800 dark:text-amber-200">{problem}</p>}
-        {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? 'text-sm text-red-700' : 'text-sm text-green-700'}>{message.text}</p>}
+        {message && <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? 'text-sm text-red-700 dark:text-red-300' : 'text-sm text-green-700 dark:text-green-300'}>{message.text}</p>}
         <button type="submit" disabled={busy || problem !== null} className="px-4 py-2 rounded-lg bg-wine-900 text-white text-sm font-semibold disabled:opacity-50">
           {busy ? 'Trocando…' : 'Trocar senha'}
         </button>

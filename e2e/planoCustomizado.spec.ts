@@ -173,9 +173,7 @@ test.describe('plano Personalizado (admin)', () => {
 
     test('loja pagante mostra valor, limite e Equipe no celular sem campo vazio', async ({ page, db }) => {
       await login(page, 'admin');
-      // No celular a lista vira cards: o próprio card abre a loja. O menu lateral começa aberto e cobre a lista.
-      // O botão "Alternar Menu" fica sob a barra lateral aberta no celular: disparo o clique no elemento.
-      await page.getByRole('button', { name: 'Alternar Menu' }).evaluate((el: HTMLElement) => el.click());
+      // No celular a lista vira cards: o próprio card abre a loja.
       await page.getByRole('list').getByRole('button', { name: /Loja E2E Móveis/ }).click();
       const drawer = page.getByRole('dialog', { name: /gerenciar loja e2e móveis/i });
       await drawer.getByRole('tab', { name: 'Plano' }).click();

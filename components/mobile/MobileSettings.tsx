@@ -324,10 +324,10 @@ export const MobileSettings: React.FC = () => {
           <ul className="rounded-2xl bg-[#111827]/80 border border-white/10 divide-y divide-white/5 overflow-hidden">
             {modules.map(m => (
               <li key={m.id} className="px-4 py-3 flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-white min-w-0 truncate">{m.name}</span>
+                <span className="text-sm font-semibold text-white min-w-0 break-words">{m.name}</span>
                 <div className="flex gap-2 shrink-0">
                   <button type="button" onClick={() => exportModule(m.id, 'csv')} className={btnGhost}>CSV</button>
-                  <button type="button" onClick={() => exportModule(m.id, 'xlsx')} className="min-h-[44px] px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1"><Download size={14} /> Excel</button>
+                  <button type="button" onClick={() => exportModule(m.id, 'xlsx')} className="min-h-[44px] px-3 rounded-xl bg-emerald-700 text-white text-xs font-bold flex items-center gap-1"><Download size={14} /> Excel</button>
                 </div>
               </li>
             ))}

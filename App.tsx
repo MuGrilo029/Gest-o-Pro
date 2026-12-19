@@ -188,7 +188,8 @@ const AppContent: React.FC = () => {
     switchStore,
     subscription,
   } = useStore();
-  const [isSidebarOpen, setSidebarOpen] = useState(true);
+  // Em tela estreita o menu cobre a tela inteira: começa fechado e abre pelo botão do topo.
+  const [isSidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
   // Dono do SaaS fora de uma loja: só o painel de assinaturas.
   const isSuperAdminMode = isPlatformAdmin && !impersonatedStore;
 
@@ -409,7 +410,7 @@ const AppContent: React.FC = () => {
       <DialogHost />
       {/* Sidebar */}
       <aside
-        className={`${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full md:translate-x-0 w-64 md:w-20'} fixed md:relative z-30 h-full ${isSuperAdminMode ? 'bg-[#0D111C] border-r border-white/[0.06] text-slate-100' : 'bg-wine-900 text-white'} transition-all duration-300 ease-in-out flex flex-col shadow-xl print:hidden overflow-hidden`}
+        className={`${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full invisible md:visible md:translate-x-0 w-64 md:w-20'} fixed md:relative z-30 h-full ${isSuperAdminMode ? 'bg-[#0D111C] border-r border-white/[0.06] text-slate-100' : 'bg-wine-900 text-white'} transition-all duration-300 ease-in-out flex flex-col shadow-xl print:hidden overflow-hidden`}
       >
         <button
           onClick={() => navigateTo('DASHBOARD')}
@@ -545,6 +546,7 @@ const AppContent: React.FC = () => {
               isSuperAdminMode ? 'text-slate-300 hover:text-white' : 'text-wine-600 dark:text-wine-100 hover:text-wine-900'
             }`}
             title="Alternar Menu"
+            aria-expanded={isSidebarOpen}
           >
             <Menu size={20} className="sm:w-6 sm:h-6" />
           </button>

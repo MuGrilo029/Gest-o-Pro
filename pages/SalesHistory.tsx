@@ -511,8 +511,8 @@ export const SalesHistory: React.FC = () => {
                                                 <div className="font-bold">{item.productName}</div>
                                                 {item.description && <div className="text-[9px] text-gray-600 italic leading-tight">{item.description}</div>}
                                             </td>
-                                            <td className="py-1 text-right align-top">R$ {item.unitPrice.toFixed(2)}</td>
-                                            <td className="py-1 text-right align-top font-bold">R$ {(item.quantity * item.unitPrice).toFixed(2)}</td>
+                                            <td className="py-1 text-right align-top">R$ {formatCurrency(item.unitPrice)}</td>
+                                            <td className="py-1 text-right align-top font-bold">R$ {formatCurrency(item.quantity * item.unitPrice)}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -523,9 +523,9 @@ export const SalesHistory: React.FC = () => {
                         <div className="border-t-2 border-black pt-2 mb-4">
                             <div className="flex justify-end gap-8 text-sm">
                                 <div className="text-right">
-                                    <p className="text-xs">Subtotal: R$ {viewingSale.items.reduce((acc, i) => acc + (i.unitPrice * i.quantity), 0).toFixed(2)}</p>
-                                    <p className="text-xs">Desconto: - R$ {(viewingSale.discount || 0).toFixed(2)}</p>
-                                    <p className="font-bold text-lg border-t border-black mt-1">TOTAL: R$ {viewingSale.total.toFixed(2)}</p>
+                                    <p className="text-xs">Subtotal: R$ {formatCurrency(viewingSale.items.reduce((acc, i) => acc + (i.unitPrice * i.quantity), 0))}</p>
+                                    <p className="text-xs">Desconto: - R$ {formatCurrency(viewingSale.discount || 0)}</p>
+                                    <p className="font-bold text-lg border-t border-black mt-1">TOTAL: R$ {formatCurrency(viewingSale.total)}</p>
                                 </div>
                             </div>
                             
@@ -535,9 +535,9 @@ export const SalesHistory: React.FC = () => {
                                 </div>
                                 {viewingSale.paymentType === 'PARTIAL' && (
                                     <>
-                                        <div><span className="font-bold">Entrada:</span> R$ {viewingSale.downPayment?.toFixed(2)} ({viewingSale.downPaymentMethod})</div>
+                                        <div><span className="font-bold">Entrada:</span> R$ {formatCurrency(viewingSale.downPayment || 0)} ({viewingSale.downPaymentMethod})</div>
                                         <div>
-                                            <span className="font-bold">Restante:</span> R$ {viewingSale.remainingAmount?.toFixed(2)} ({viewingSale.remainingPaymentMethod})
+                                            <span className="font-bold">Restante:</span> R$ {formatCurrency(viewingSale.remainingAmount || 0)} ({viewingSale.remainingPaymentMethod})
                                         </div>
                                     </>
                                 )}
@@ -568,7 +568,7 @@ export const SalesHistory: React.FC = () => {
                                                     <p className="text-[10px]">
                                                         <span className="font-bold text-red-600 uppercase">Saldo Devedor:</span>{' '}
                                                         <span className="font-bold text-red-700 text-sm">
-                                                            R$ {(viewingSale.total - paidTransactions.reduce((acc, current) => acc + current.amount, 0)).toFixed(2)}
+                                                            R$ {formatCurrency(viewingSale.total - paidTransactions.reduce((acc, current) => acc + current.amount, 0))}
                                                         </span>
                                                     </p>
                                                 </div>
@@ -646,12 +646,12 @@ export const SalesHistory: React.FC = () => {
                         <div className="bg-gray-100 p-4 rounded mb-8 grid grid-cols-2 gap-4 text-xs">
                             <div>
                                 <p className="font-bold uppercase text-gray-500">Resumo da Venda</p>
-                                <p>Total: R$ {printingReceipt.sale.total.toFixed(2)}</p>
+                                <p>Total: R$ {formatCurrency(printingReceipt.sale.total)}</p>
                             </div>
                             <div className="text-right">
                                 <p className="font-bold uppercase text-gray-500">Saldo Restante</p>
                                 <p className="font-bold text-lg">
-                                    R$ {(printingReceipt.sale.total - transactions.filter(t => t.status === 'PAID' && t.type === 'INCOME' && (t.saleId === printingReceipt.sale.id || (t.description && t.description.includes(`Venda #${printingReceipt.sale.id.slice(0, 4)}`))) && new Date(t.date) <= new Date(printingReceipt.transaction.date)).reduce((acc, current) => acc + current.amount, 0)).toFixed(2)}
+                                    R$ {formatCurrency(printingReceipt.sale.total - transactions.filter(t => t.status === 'PAID' && t.type === 'INCOME' && (t.saleId === printingReceipt.sale.id || (t.description && t.description.includes(`Venda #${printingReceipt.sale.id.slice(0, 4)}`))) && new Date(t.date) <= new Date(printingReceipt.transaction.date)).reduce((acc, current) => acc + current.amount, 0))}
                                 </p>
                             </div>
                         </div>

@@ -4,7 +4,7 @@ import { Product, Customer, Quote, QuoteItem, FurnitureSpecs, Sale, QuoteStatus,
 import { nextCartQuantity, isAtStockLimit, cartStockLimit } from '../lib/cartQuantity';
 import { formatBrazilDateTime, formatCurrency, formatDisplayDate, getUUID } from '../lib/utils';
 import { docProblem, findDocOwner } from '../lib/documents';
-import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, confirmDialog, alertDialog } from '../components/UI';
+import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, confirmDialog, alertDialog, onEnterOrSpace } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
 import { Search, ShoppingCart, Trash, Plus, Minus, ArrowRight, ArrowLeft, Printer, FileText, Check, DollarSign, UserCheck, Calendar, Clock, History, Edit, CheckCircle, Trash2, Info, Upload, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-react';
@@ -542,6 +542,7 @@ export const Quotes: React.FC = () => {
                             <input
                                 className="w-full pl-10 p-2 border rounded bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white outline-none focus:ring-2 focus:ring-wine-500"
                                 placeholder="Buscar produtos..."
+                                aria-label="Buscar produtos"
                                 value={searchTerm}
                                 onChange={e => setSearchTerm(e.target.value)}
                             />
@@ -595,8 +596,10 @@ export const Quotes: React.FC = () => {
                 <div className="flex-1 overflow-y-auto pr-2 flex flex-col gap-3 custom-scrollbar">
                     {/* ITEM AVULSO CARD */}
                     <div
+                        role="button" tabIndex={0} aria-label="Adicionar item avulso"
+                        onKeyDown={onEnterOrSpace(() => setShowCustomItemModal(true))}
                         onClick={() => setShowCustomItemModal(true)}
-                        className="bg-white dark:bg-slate-800 p-3 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700/50 cursor-pointer flex items-center gap-4 group transition-all"
+                        className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-3 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700/50 cursor-pointer flex items-center gap-4 group transition-all"
                     >
                         <div className="w-16 h-16 bg-wine-100 dark:bg-wine-900/30 rounded-lg flex items-center justify-center text-wine-600 group-hover:scale-110 transition-transform">
                             <Plus size={32} />
@@ -613,8 +616,10 @@ export const Quotes: React.FC = () => {
                     {filteredProducts.map(p => (
                         <div
                             key={p.id}
+                            role="button" tabIndex={0} aria-label={`Adicionar ${p.name} ao orçamento, R$ ${formatCurrency(p.price)}`}
+                            onKeyDown={onEnterOrSpace(() => addToCart(p))}
                             onClick={() => addToCart(p)}
-                            className="bg-white dark:bg-slate-800 p-3 rounded-xl border hover:shadow-md hover:border-wine-300 dark:hover:border-wine-800 cursor-pointer flex items-center gap-4 group transition-all"
+                            className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-3 rounded-xl border hover:shadow-md hover:border-wine-300 dark:hover:border-wine-800 cursor-pointer flex items-center gap-4 group transition-all"
                         >
                             {/* Product Image/Thumbnail */}
                             <div className="w-16 h-16 flex-shrink-0 bg-wine-50 dark:bg-slate-700 rounded-lg overflow-hidden flex items-center justify-center text-wine-200 dark:text-slate-500 border border-wine-100 dark:border-slate-600">
@@ -636,7 +641,7 @@ export const Quotes: React.FC = () => {
 
                             {/* Price and Action */}
                             <div className="text-right flex flex-col items-end gap-1">
-                                <span className="font-black text-wine-700 dark:text-wine-400">R$ {p.price.toFixed(2)}</span>
+                                <span className="font-black text-wine-700 dark:text-wine-400">R$ {formatCurrency(p.price)}</span>
                                 <div className="bg-wine-100 dark:bg-wine-900/50 p-1.5 rounded-full text-wine-700 dark:text-wine-300 group-hover:bg-wine-600 group-hover:text-white transition-colors">
                                     <Plus size={16} />
                                 </div>
@@ -691,7 +696,7 @@ export const Quotes: React.FC = () => {
                                 </div>
                                 <div className="flex items-center justify-between pt-2 border-t dark:border-slate-700">
                                     <div data-testid="orc-item-total" className="font-bold text-wine-700 dark:text-wine-300 text-sm">
-                                        R$ {(item.price * item.quantity).toFixed(2)}
+                                        R$ {formatCurrency(item.price * item.quantity)}
                                     </div>
                                     <div className="flex items-center gap-2 bg-white dark:bg-slate-700 rounded border dark:border-slate-600">
                                         <button onClick={() => updateQuantity(item.cartId, -1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-l"><Minus size={14} /></button>
@@ -712,7 +717,7 @@ export const Quotes: React.FC = () => {
                 <div className="p-4 border-t dark:border-slate-700 bg-gray-50 dark:bg-slate-800 space-y-4">
                     <div className="flex justify-between font-bold text-xl text-gray-800 dark:text-white">
                         <span>Total</span>
-                        <span>R$ {total.toFixed(2)}</span>
+                        <span>R$ {formatCurrency(total)}</span>
                     </div>
                     <Button
                         className="w-full h-12 text-lg font-bold shadow-lg shadow-wine-200 dark:shadow-none"
@@ -844,7 +849,7 @@ export const Quotes: React.FC = () => {
                                     <div className="col-span-2 p-3 bg-white dark:bg-slate-800 rounded border border-gray-200 dark:border-slate-600">
                                         <div className="flex justify-between items-center mb-2">
                                             <span className="text-xs font-bold uppercase text-gray-500">Restante a Pagar</span>
-                                            <span className="font-bold text-lg">R$ {remainingAmount.toFixed(2)}</span>
+                                            <span className="font-bold text-lg">R$ {formatCurrency(remainingAmount)}</span>
                                         </div>
                                         <div className="flex gap-4">
                                             <label className="flex items-center gap-2 cursor-pointer">
@@ -915,7 +920,7 @@ export const Quotes: React.FC = () => {
                                                 </span>
                                             )}
                                         </div>
-                                        <span className="font-bold">R$ {(item.price * item.quantity).toFixed(2)}</span>
+                                        <span className="font-bold">R$ {formatCurrency(item.price * item.quantity)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -923,17 +928,17 @@ export const Quotes: React.FC = () => {
                             <div className="pt-4 border-t border-gray-200 dark:border-slate-700 space-y-2">
                                 <div className="flex justify-between text-gray-500">
                                     <span>Subtotal</span>
-                                    <span>R$ {subtotal.toFixed(2)}</span>
+                                    <span>R$ {formatCurrency(subtotal)}</span>
                                 </div>
                                 {effectiveDiscount > 0 && (
                                     <div className="flex justify-between text-red-500">
                                         <span>Desconto</span>
-                                        <span>- R$ {effectiveDiscount.toFixed(2)}</span>
+                                        <span>- R$ {formatCurrency(effectiveDiscount)}</span>
                                     </div>
                                 )}
                                 <div className="flex justify-between text-2xl font-black text-wine-800 dark:text-white pt-2 border-t">
                                     <span>Total</span>
-                                    <span>R$ {total.toFixed(2)}</span>
+                                    <span>R$ {formatCurrency(total)}</span>
                                 </div>
                             </div>
 
@@ -1026,7 +1031,7 @@ export const Quotes: React.FC = () => {
                                 </div>
                             </div>
                             <div className="text-right">
-                                <span className="block font-black text-xl text-wine-700 dark:text-wine-400">R$ {quote.total.toFixed(2)}</span>
+                                <span className="block font-black text-xl text-wine-700 dark:text-wine-400">R$ {formatCurrency(quote.total)}</span>
                                 <span className="text-xs text-gray-400">{quote.items.length} itens</span>
                             </div>
                         </div>
@@ -1233,11 +1238,11 @@ export const Quotes: React.FC = () => {
                                     </div>
                                     <div className="flex justify-between text-[10px] font-bold text-slate-400 mb-2">
                                         <span>UNITÁRIO:</span>
-                                        <span className="text-slate-800">R$ {item.price.toFixed(2)}</span>
+                                        <span className="text-slate-800">R$ {formatCurrency(item.price)}</span>
                                     </div>
                                     <div className="border-t border-slate-50 pt-2 text-[#722F37]">
                                         <p className="text-[9px] font-black uppercase tracking-widest mb-1">Total Item</p>
-                                        <p className="text-lg font-black">R$ {(item.price * item.quantity).toFixed(2)}</p>
+                                        <p className="text-lg font-black">R$ {formatCurrency(item.price * item.quantity)}</p>
                                     </div>
                                 </div>
                             </div>
@@ -1249,12 +1254,12 @@ export const Quotes: React.FC = () => {
                 <div className="totals-box">
                     <div className="total-line">
                         <span className="text-slate-400 font-bold uppercase text-[10px] tracking-widest">Subtotal Bruto</span>
-                        <span className="font-bold">R$ {subtotal.toFixed(2)}</span>
+                        <span className="font-bold">R$ {formatCurrency(subtotal)}</span>
                     </div>
                     {effectiveDiscount > 0 && (
                         <div className="total-line text-emerald-600">
                             <span className="font-bold uppercase text-[10px] tracking-widest">Desconto</span>
-                            <span className="font-bold">- R$ {effectiveDiscount.toFixed(2)}</span>
+                            <span className="font-bold">- R$ {formatCurrency(effectiveDiscount)}</span>
                         </div>
                     )}
                     <div className="total-final">

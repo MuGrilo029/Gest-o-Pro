@@ -58,8 +58,6 @@ test.describe('aba Equipe (admin): layout', () => {
 
     test('lista e formulário empilhados, sem estourar a largura', async ({ page }) => {
       await login(page, 'admin');
-      // O menu lateral começa aberto no celular e cobre a lista: fecho pelo botão (clique no elemento).
-      await page.getByRole('button', { name: 'Alternar Menu' }).evaluate((el: HTMLElement) => el.click());
       await page.getByRole('list').getByRole('button', { name: /Loja E2E Móveis/ }).click();
       const drawer = page.getByRole('dialog', { name: /gerenciar loja e2e móveis/i });
       await drawer.getByRole('tab', { name: 'Equipe' }).click();

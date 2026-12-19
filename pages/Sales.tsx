@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
 import { sellerDiscountProblem } from '../lib/discount';
-import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState, Toggle } from '../components/UI';
+import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState, Toggle, onEnterOrSpace } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
 import {
@@ -893,8 +893,10 @@ export const Sales: React.FC = () => {
             <div className="lg:flex-1 lg:overflow-y-auto lg:pr-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {/* ITEM AVULSO CARD */}
               <div
+                role="button" tabIndex={0} aria-label="Adicionar item avulso"
+                onKeyDown={onEnterOrSpace(() => setShowCustomItemModal(true))}
                 onClick={() => setShowCustomItemModal(true)}
-                className="bg-white dark:bg-slate-800 p-4 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700 cursor-pointer flex flex-col items-center justify-center gap-4 min-h-[200px] group transition-all"
+                className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-4 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700 cursor-pointer flex flex-col items-center justify-center gap-4 min-h-[200px] group transition-all"
               >
                 <div className="w-16 h-16 bg-wine-100 rounded-full flex items-center justify-center text-wine-600 group-hover:scale-110 transition-transform">
                   <Plus size={32} />
@@ -909,7 +911,7 @@ export const Sales: React.FC = () => {
               </div>
 
               {filteredProducts.map(p => (
-                <div key={p.id} onClick={() => addToCart(p)} className="bg-white dark:bg-slate-800 p-4 rounded-xl border hover:shadow-md cursor-pointer flex flex-col h-fit gap-4">
+                <div key={p.id} role="button" tabIndex={0} aria-label={`Adicionar ${p.name} ao carrinho, R$ ${formatCurrency(p.price)}`} onKeyDown={onEnterOrSpace(() => addToCart(p))} onClick={() => addToCart(p)} className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-4 rounded-xl border hover:shadow-md cursor-pointer flex flex-col h-fit gap-4">
                   <div>
                     {p.image && <img src={p.image} alt={p.name} className="w-full h-32 object-cover rounded-lg mb-2" />}
                     <h3 className="font-bold line-clamp-2">{p.name}</h3>
@@ -1048,8 +1050,8 @@ export const Sales: React.FC = () => {
                           } catch (e) { return null; }
                         })()}
                       </td>
-                      <td className="py-1 text-right align-top">{item.unitPrice.toFixed(2)}</td>
-                      <td className="py-1 text-right align-top font-bold">{(item.quantity * item.unitPrice).toFixed(2)}</td>
+                      <td className="py-1 text-right align-top">{formatCurrency(item.unitPrice)}</td>
+                      <td className="py-1 text-right align-top font-bold">{formatCurrency(item.quantity * item.unitPrice)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1060,9 +1062,9 @@ export const Sales: React.FC = () => {
             <div className="border-t-2 border-black pt-2 mb-4">
               <div className="flex justify-end gap-8 text-sm">
                 <div className="text-right">
-                  <p>Subtotal: R$ {lastSale.items.reduce((a: number, b: any) => a + (b.quantity * b.unitPrice), 0).toFixed(2)}</p>
-                  <p>Desconto: - R$ {lastSale.discount.toFixed(2)}</p>
-                  <p className="font-bold text-lg border-t border-black mt-1">TOTAL: R$ {lastSale.total.toFixed(2)}</p>
+                  <p>Subtotal: R$ {formatCurrency(lastSale.items.reduce((a: number, b: any) => a + (b.quantity * b.unitPrice), 0))}</p>
+                  <p>Desconto: - R$ {formatCurrency(lastSale.discount)}</p>
+                  <p className="font-bold text-lg border-t border-black mt-1">TOTAL: R$ {formatCurrency(lastSale.total)}</p>
                 </div>
               </div>
               <div className="mt-2 text-[10px] flex gap-4 bg-gray-100 p-2 rounded">
@@ -1071,9 +1073,9 @@ export const Sales: React.FC = () => {
                 </div>
                 {lastSale.paymentType === 'PARTIAL' && (
                   <>
-                    <div><span className="font-bold">Entrada:</span> R$ {lastSale.downPayment?.toFixed(2)} ({lastSale.downPaymentMethod})</div>
+                    <div><span className="font-bold">Entrada:</span> R$ {formatCurrency(lastSale.downPayment || 0)} ({lastSale.downPaymentMethod})</div>
                     <div>
-                      <span className="font-bold">Restante:</span> R$ {lastSale.remainingAmount?.toFixed(2)} ({lastSale.remainingPaymentMethod})
+                      <span className="font-bold">Restante:</span> R$ {formatCurrency(lastSale.remainingAmount || 0)} ({lastSale.remainingPaymentMethod})
                       <span className="ml-1 font-bold italic">[{lastSale.remainingStatus === 'PAID' ? 'PAGO' : 'PENDENTE'}]</span>
                     </div>
                   </>

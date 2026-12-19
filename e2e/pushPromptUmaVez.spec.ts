@@ -61,7 +61,7 @@ for (const [nome, viewport] of [
       await expect(aviso(page)).toHaveCount(0);
 
       await page.reload();
-      await expect(page.getByRole('button', { name: /^dashboard$/i }).first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
       await expect(aviso(page)).toHaveCount(0);
     });
 
@@ -75,7 +75,7 @@ for (const [nome, viewport] of [
       await expect(aviso(page)).toHaveCount(0);
 
       await page.reload();
-      await expect(page.getByRole('button', { name: /^dashboard$/i }).first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
       await expect(aviso(page)).toHaveCount(0);
     });
 
@@ -94,7 +94,7 @@ for (const [nome, viewport] of [
 
       await page.getByRole('button', { name: 'Agora não' }).click();
       await page.reload();
-      await expect(page.getByRole('button', { name: /^dashboard$/i }).first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
       await expect(aviso(page)).toHaveCount(0);
     });
   });
