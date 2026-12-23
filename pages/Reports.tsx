@@ -69,7 +69,7 @@ const DRERow = ({ label, value, isNegative, isBold, highlight, onClick }: any) =
         <span className={`text-xs ${isBold ? 'font-black uppercase tracking-tighter' : 'text-wine-ink dark:text-wine-300'} ${isNegative ? 'pl-4' : ''}`}>
             {label}
         </span>
-        <span className={`font-mono text-sm ${isBold ? 'font-black' : 'font-medium'} ${isNegative ? 'text-red-600 dark:text-red-500' : 'text-emerald-700 dark:text-emerald-600'} ${highlight ? 'text-lg' : ''}`}>
+        <span className={`font-mono text-sm ${isBold ? 'font-black' : 'font-medium'} ${isNegative ? 'text-red-600 dark:text-red-200' : 'text-emerald-700 dark:text-emerald-300'} ${highlight ? 'text-lg' : ''}`}>
             {isNegative ? '-' : ''} R$ {formatCurrency(Math.abs(value))}
         </span>
     </div>
@@ -78,11 +78,11 @@ const DRERow = ({ label, value, isNegative, isBold, highlight, onClick }: any) =
 const InventoryCard = ({ title, value, icon, color, subtitle }: any) => (
     <Card className="p-6">
         <div className="flex justify-between items-start mb-2">
-            <span className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-400 tracking-widest">{title}</span>
+            <span className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-300 tracking-widest">{title}</span>
             <div className={`p-2 bg-gray-50 dark:bg-slate-700 rounded-xl ${color}`}>{icon}</div>
         </div>
         <h3 className={`text-2xl font-black ${color}`}>{value}</h3>
-        {subtitle && <p className="text-[10px] text-gray-600 dark:text-gray-400 mt-2 font-medium leading-tight">{subtitle}</p>}
+        {subtitle && <p className="text-[10px] text-gray-600 dark:text-gray-300 mt-2 font-medium leading-tight">{subtitle}</p>}
     </Card>
 );
 
@@ -743,13 +743,13 @@ export const Reports: React.FC = () => {
                 {strategicData.alerts.length > 0 && (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 animate-in fade-in slide-in-from-top-4 duration-500">
                         {strategicData.alerts.map((alert, i) => (
-                            <div key={i} className={`p-4 rounded-2xl flex items-center gap-3 border shadow-sm ${alert.type === 'danger' ? 'bg-red-50 border-red-100 text-red-700' :
-                                alert.type === 'warning' ? 'bg-amber-50 border-amber-100 text-amber-700' :
-                                    'bg-blue-50 border-blue-100 text-blue-700'
+                            <div key={i} className={`p-4 rounded-2xl flex items-center gap-3 border shadow-sm ${alert.type === 'danger' ? 'bg-red-50 border-red-100 text-red-700 dark:bg-slate-700 dark:text-red-200' :
+                                alert.type === 'warning' ? 'bg-amber-50 border-amber-100 text-amber-700 dark:bg-slate-700 dark:text-amber-300' :
+                                    'bg-blue-50 border-blue-100 text-blue-700 dark:bg-slate-700 dark:text-blue-300'
                                 }`}>
-                                <div className={`p-2 rounded-xl ${alert.type === 'danger' ? 'bg-red-100' :
-                                    alert.type === 'warning' ? 'bg-amber-100' :
-                                        'bg-blue-100'
+                                <div className={`p-2 rounded-xl ${alert.type === 'danger' ? 'bg-red-100 dark:bg-slate-700' :
+                                    alert.type === 'warning' ? 'bg-amber-100 dark:bg-slate-700' :
+                                        'bg-blue-100 dark:bg-slate-700'
                                     }`}>
                                     {alert.icon}
                                 </div>
@@ -779,15 +779,15 @@ export const Reports: React.FC = () => {
                     <Card className="p-6 border-l-4 border-indigo-500">
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-400 uppercase tracking-widest">Ponto de Equilíbrio</h4>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase tracking-widest">Ponto de Equilíbrio</h4>
                                 <h3 data-testid="break-even" className="text-xl font-black text-slate-800 dark:text-white mt-1">
                                     {strategicData.breakEven.value !== null ? `R$ ${formatCurrency(strategicData.breakEven.value)}`
                                         : strategicData.breakEven.margin === null ? 'Sem vendas no período' : 'Sem margem para cobrir as fixas'}
                                 </h3>
                             </div>
-                            <div className="p-2 bg-indigo-50 text-indigo-500 rounded-xl"><Target size={20} /></div>
+                            <div className="p-2 bg-indigo-50 text-indigo-500 rounded-xl dark:bg-slate-700 dark:text-indigo-300"><Target size={20} /></div>
                         </div>
-                        <p className="text-[9px] text-gray-600 dark:text-gray-400 font-bold uppercase leading-tight italic">
+                        <p className="text-[9px] text-gray-600 dark:text-gray-300 font-bold uppercase leading-tight italic">
                             Faturamento mínimo para não ter prejuízo: despesas fixas ÷ margem de contribuição
                             {strategicData.breakEven.margin !== null ? ` (${(strategicData.breakEven.margin * 100).toFixed(1).replace('.', ',')}%)` : ''}
                         </p>
@@ -796,15 +796,15 @@ export const Reports: React.FC = () => {
                     <Card className="p-6 border-l-4 border-emerald-500">
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-400 uppercase tracking-widest">Dias de Caixa</h4>
-                                <h3 className={`text-xl font-black mt-1 ${strategicData.cashDays > 30 ? 'text-emerald-700 dark:text-emerald-600' : strategicData.cashDays > 15 ? 'text-amber-700 dark:text-amber-500' : 'text-red-600'}`}>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase tracking-widest">Dias de Caixa</h4>
+                                <h3 className={`text-xl font-black mt-1 ${strategicData.cashDays > 30 ? 'text-emerald-700 dark:text-emerald-300' : strategicData.cashDays > 15 ? 'text-amber-700 dark:text-amber-300' : 'text-red-600 dark:text-red-200'}`}>
                                     {strategicData.cashDays} Dias
                                 </h3>
-                                <p className="text-[9px] text-gray-600 dark:text-gray-400 font-bold uppercase leading-tight italic mt-1">Saldo pago ÷ gasto médio pago por dia</p>
+                                <p className="text-[9px] text-gray-600 dark:text-gray-300 font-bold uppercase leading-tight italic mt-1">Saldo pago ÷ gasto médio pago por dia</p>
                             </div>
-                            <div className={`p-2 rounded-xl ${strategicData.cashDays > 30 ? 'bg-emerald-50 text-emerald-700 dark:text-emerald-500' : 'bg-amber-50 text-amber-700 dark:text-amber-500'}`}><Clock size={20} /></div>
+                            <div className={`p-2 rounded-xl ${strategicData.cashDays > 30 ? 'bg-emerald-50 text-emerald-700 dark:text-emerald-300 dark:bg-slate-700' : 'bg-amber-50 text-amber-700 dark:text-amber-300 dark:bg-slate-700'}`}><Clock size={20} /></div>
                         </div>
-                        <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden dark:bg-slate-700">
                             <div className={`h-full transition-all duration-1000 ${strategicData.cashDays > 30 ? 'bg-emerald-500' : strategicData.cashDays > 15 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${Math.min((strategicData.cashDays / 60) * 100, 100)}%` }} />
                         </div>
                     </Card>
@@ -812,12 +812,12 @@ export const Reports: React.FC = () => {
                     <Card className="p-6 border-l-4 border-orange-500">
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-400 uppercase tracking-widest">Dependência de Crédito</h4>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase tracking-widest">Dependência de Crédito</h4>
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white mt-1">{strategicData.creditDependency.toFixed(1)}%</h3>
                             </div>
-                            <div className="p-2 bg-orange-50 text-orange-700 dark:text-orange-500 rounded-xl"><CreditCard size={20} /></div>
+                            <div className="p-2 bg-orange-50 text-orange-700 dark:text-orange-300 rounded-xl dark:bg-slate-700"><CreditCard size={20} /></div>
                         </div>
-                        <p className="text-[9px] text-gray-600 dark:text-gray-400 font-bold uppercase leading-tight italic">
+                        <p className="text-[9px] text-gray-600 dark:text-gray-300 font-bold uppercase leading-tight italic">
                             Parte das vendas paga no cartão de crédito
                         </p>
                     </Card>
@@ -832,13 +832,13 @@ export const Reports: React.FC = () => {
                         <div className="space-y-3">
                             <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-wine-100/50 flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-red-100 text-red-700 dark:text-red-600 rounded-lg"><Zap size={14} /></div>
+                                    <div className="p-2 bg-red-100 text-red-700 dark:text-red-200 rounded-lg dark:bg-slate-700"><Zap size={14} /></div>
                                     <div>
-                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-400 uppercase">Maior Crescimento de Despesa</p>
+                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-300 uppercase">Maior Crescimento de Despesa</p>
                                         <p className="text-xs font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{strategicData.bottleneckCat?.cat || 'Nenhuma'}</p>
                                     </div>
                                 </div>
-                                <span data-testid="maior-crescimento" className="text-[10px] font-black text-red-600 text-right">
+                                <span data-testid="maior-crescimento" className="text-[10px] font-black text-red-600 text-right dark:text-red-200">
                                     {strategicData.bottleneckCat
                                         ? `+R$ ${formatCurrency(strategicData.bottleneckCat.growth)}${strategicData.bottleneckCat.pct !== null ? ` (${pctText(strategicData.bottleneckCat.pct)})` : ' (nova)'}`
                                         : 'sem aumento'}
@@ -847,24 +847,24 @@ export const Reports: React.FC = () => {
 
                             <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-wine-100/50 flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-amber-100 text-amber-700 dark:text-amber-600 rounded-lg"><Package size={14} /></div>
+                                    <div className="p-2 bg-amber-100 text-amber-700 dark:text-amber-300 rounded-lg dark:bg-slate-700"><Package size={14} /></div>
                                     <div>
-                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-400 uppercase">Menor Giro / Maior Custo</p>
+                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-300 uppercase">Menor Giro / Maior Custo</p>
                                         <p className="text-xs font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{strategicData.bottleneckProduct?.name || 'Nenhum'}</p>
                                     </div>
                                 </div>
-                                <span className="text-[10px] font-black text-amber-700 dark:text-amber-600">R$ {formatCurrency(strategicData.bottleneckProduct?.cost || 0)}</span>
+                                <span className="text-[10px] font-black text-amber-700 dark:text-amber-300">R$ {formatCurrency(strategicData.bottleneckProduct?.cost || 0)}</span>
                             </div>
 
                             <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-wine-100/50 flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-blue-100 text-blue-600 rounded-lg"><Activity size={14} /></div>
+                                    <div className="p-2 bg-blue-100 text-blue-600 rounded-lg dark:bg-slate-700 dark:text-blue-300"><Activity size={14} /></div>
                                     <div>
-                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-400 uppercase">Alto Volume / Baixa Margem</p>
+                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-300 uppercase">Alto Volume / Baixa Margem</p>
                                         <p className="text-xs font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{strategicData.bottleneckLowMargin?.name || 'Nenhum'}</p>
                                     </div>
                                 </div>
-                                <span className="text-[10px] font-black text-blue-600">{strategicData.bottleneckLowMargin?.margin.toFixed(1)}% MG</span>
+                                <span className="text-[10px] font-black text-blue-600 dark:text-blue-300">{strategicData.bottleneckLowMargin?.margin.toFixed(1)}% MG</span>
                             </div>
                         </div>
                     </Card>
@@ -874,24 +874,24 @@ export const Reports: React.FC = () => {
                             <Percent size={16} /> Qualidade da Receita
                         </h3>
                         <div className="grid grid-cols-2 gap-4 h-[120px]">
-                            <div className="p-4 bg-emerald-50 rounded-2xl text-center flex flex-col justify-center">
-                                <p className="text-[9px] font-black text-emerald-800 uppercase mb-1">À vista e crédito 1x</p>
-                                <p className="text-lg font-black text-emerald-900">R$ {formatCurrency(strategicData.revenueQuality.cash)}</p>
+                            <div className="p-4 bg-emerald-50 rounded-2xl text-center flex flex-col justify-center dark:bg-slate-700">
+                                <p className="text-[9px] font-black text-emerald-800 uppercase mb-1 dark:text-emerald-300">À vista e crédito 1x</p>
+                                <p className="text-lg font-black text-emerald-900 dark:text-emerald-300">R$ {formatCurrency(strategicData.revenueQuality.cash)}</p>
                             </div>
-                            <div className="p-4 bg-wine-50 rounded-2xl text-center flex flex-col justify-center">
-                                <p className="text-[9px] font-black text-wine-800 uppercase mb-1">Parcelada (2x ou mais)</p>
-                                <p className="text-lg font-black text-wine-900">R$ {formatCurrency(strategicData.revenueQuality.installment)}</p>
+                            <div className="p-4 bg-wine-50 rounded-2xl text-center flex flex-col justify-center dark:bg-slate-700">
+                                <p className="text-[9px] font-black text-wine-800 uppercase mb-1 dark:text-wine-300">Parcelada (2x ou mais)</p>
+                                <p className="text-lg font-black text-wine-900 dark:text-wine-300">R$ {formatCurrency(strategicData.revenueQuality.installment)}</p>
                             </div>
                         </div>
                         <div className="mt-4 pt-4 border-t border-wine-100">
-                            <div className="flex justify-between items-center text-[10px] font-black text-wine-900 uppercase">
+                            <div className="flex justify-between items-center text-[10px] font-black text-wine-900 uppercase dark:text-wine-300">
                                 <span>Ticket Médio por Canal</span>
                             </div>
                             <div className="mt-2 space-y-1">
                                 {Object.entries(strategicData.revenueQuality.ticketByMethod).slice(0, 3).map(([method, stats]: [string, any]) => (
                                     <div key={method} className="flex justify-between text-[11px]">
-                                        <span className="text-gray-600 dark:text-gray-400 uppercase">{method}</span>
-                                        <span className="font-black text-wine-900">R$ {formatCurrency(stats.total / stats.count)}</span>
+                                        <span className="text-gray-600 dark:text-gray-300 uppercase">{method}</span>
+                                        <span className="font-black text-wine-900 dark:text-wine-300">R$ {formatCurrency(stats.total / stats.count)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -903,9 +903,9 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-2">
                         <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase flex items-center gap-2">
-                            <CalendarDays size={20} className="text-wine-600" /> Previsão de Caixa (Projeção)
+                            <CalendarDays size={20} className="text-wine-600 dark:text-wine-300" /> Previsão de Caixa (Projeção)
                         </h3>
-                        <p className="text-[9px] text-wine-ink dark:text-wine-400 font-bold uppercase bg-wine-50 px-3 py-1 rounded-full">
+                        <p className="text-[9px] text-wine-ink dark:text-wine-300 font-bold uppercase bg-wine-50 px-3 py-1 rounded-full dark:bg-slate-700">
                             Entradas: o maior entre o que falta receber e 85% da média de vendas. Saídas: o maior entre o que falta pagar e a média de gastos (últ. 3 meses)
                         </p>
                     </div>
@@ -913,22 +913,22 @@ export const Reports: React.FC = () => {
                         {strategicData.forecast.map((f, i) => (
                             <div key={i} className={`p-5 rounded-3xl border-2 transition-all ${f.projectedBalance >= 0 ? 'border-emerald-100 bg-emerald-50/20' : 'border-red-100 bg-red-50/20'}`}>
                                 <div className="flex justify-between items-center mb-4">
-                                    <span className="text-[10px] font-black uppercase text-gray-500">{f.label}</span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${f.projectedBalance >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                                    <span className="text-[10px] font-black uppercase text-gray-500 dark:text-slate-300">{f.label}</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${f.projectedBalance >= 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-slate-700 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-slate-700 dark:text-red-200'}`}>
                                         {f.projectedBalance >= 0 ? 'Saldo Positivo' : 'Saldo Negativo'}
                                     </span>
                                 </div>
-                                <h4 className={`text-2xl font-black mb-4 ${f.projectedBalance >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                                <h4 className={`text-2xl font-black mb-4 ${f.projectedBalance >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-200'}`}>
                                     R$ {formatCurrency(f.projectedBalance)}
                                 </h4>
                                 <div className="space-y-2">
                                     <div className="flex justify-between text-[10px] font-bold">
-                                        <span className="text-gray-600 dark:text-gray-400">ENTRADAS PREV.</span>
-                                        <span className="text-emerald-700 dark:text-emerald-600">R$ {formatCurrency(f.income)}</span>
+                                        <span className="text-gray-600 dark:text-gray-300">ENTRADAS PREV.</span>
+                                        <span className="text-emerald-700 dark:text-emerald-300">R$ {formatCurrency(f.income)}</span>
                                     </div>
                                     <div className="flex justify-between text-[10px] font-bold">
-                                        <span className="text-gray-600 dark:text-gray-400">SAÍDAS PREV.</span>
-                                        <span className="text-red-600 dark:text-red-500">R$ {formatCurrency(f.expenses)}</span>
+                                        <span className="text-gray-600 dark:text-gray-300">SAÍDAS PREV.</span>
+                                        <span className="text-red-600 dark:text-red-200">R$ {formatCurrency(f.expenses)}</span>
                                     </div>
                                 </div>
                             </div>
@@ -942,7 +942,7 @@ export const Reports: React.FC = () => {
                         <div className="flex justify-between items-center mb-6">
                             <div>
                                 <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase tracking-tighter">Resultado de caixa (DRE)</h3>
-                                <p className="text-[10px] text-gray-600 dark:text-gray-400 font-bold">Entradas pagas menos saídas pagas, pela data de vencimento. Não é o "Lucro das vendas" do gráfico.</p>
+                                <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold">Entradas pagas menos saídas pagas, pela data de vencimento. Não é o "Lucro das vendas" do gráfico.</p>
                             </div>
                             <Button variant="outline" size="sm" onClick={() => exportToExcel([
                                 { Descrição: 'Entradas pagas', Valor: financialReport.revenue },
@@ -954,7 +954,7 @@ export const Reports: React.FC = () => {
                         </div>
                         <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
                             <section>
-                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-400 uppercase mb-2">Receitas e Custos Diretos</h4>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase mb-2">Receitas e Custos Diretos</h4>
                                 <DRERow 
                                     label="(+) Entradas pagas" 
                                     value={financialReport.revenue} 
@@ -980,9 +980,9 @@ export const Reports: React.FC = () => {
                             </section>
 
                             <section className="mt-6">
-                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-400 uppercase mb-2">Despesas Operacionais</h4>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase mb-2">Despesas Operacionais</h4>
                                 {Object.entries(financialReport.expensesGrouped).filter(([_, data]: [string, any]) => !data.isCost).length === 0 ? (
-                                    <p className="text-[10px] text-gray-600 dark:text-gray-400 font-bold uppercase py-2">Nenhuma despesa no período</p>
+                                    <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase py-2">Nenhuma despesa no período</p>
                                 ) : Object.entries(financialReport.expensesGrouped)
                                     .filter(([_, data]: [string, any]) => !data.isCost)
                                     .sort((a: any, b: any) => b[1].value - a[1].value)
@@ -1047,10 +1047,10 @@ export const Reports: React.FC = () => {
     const renderSales = () => (
         <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <InventoryCard title="Total vendido" value={`R$ ${formatCurrency(salesSeriesData.kpis.total)}`} icon={<DollarSign />} color="text-emerald-700 dark:text-emerald-600" />
-                <InventoryCard title="Quantidade de vendas" value={salesSeriesData.kpis.count.toString()} icon={<ShoppingBag />} color="text-wine-ink dark:text-wine-600" subtitle={`${salesReport.totalQuantity} unidade(s) vendida(s)`} />
-                <InventoryCard title="Ticket médio" value={`R$ ${formatCurrency(salesSeriesData.kpis.averageTicket)}`} icon={<Activity />} color="text-blue-600" />
-                <InventoryCard title="Lucro das vendas" value={`R$ ${formatCurrency(periodSalesProfit.lucro)}`} icon={<TrendingUp />} color="text-emerald-700 dark:text-emerald-600"
+                <InventoryCard title="Total vendido" value={`R$ ${formatCurrency(salesSeriesData.kpis.total)}`} icon={<DollarSign />} color="text-emerald-700 dark:text-emerald-300" />
+                <InventoryCard title="Quantidade de vendas" value={salesSeriesData.kpis.count.toString()} icon={<ShoppingBag />} color="text-wine-ink dark:text-wine-300" subtitle={`${salesReport.totalQuantity} unidade(s) vendida(s)`} />
+                <InventoryCard title="Ticket médio" value={`R$ ${formatCurrency(salesSeriesData.kpis.averageTicket)}`} icon={<Activity />} color="text-blue-600 dark:text-blue-300" />
+                <InventoryCard title="Lucro das vendas" value={`R$ ${formatCurrency(periodSalesProfit.lucro)}`} icon={<TrendingUp />} color="text-emerald-700 dark:text-emerald-300"
                     subtitle={`Vendas menos custo dos produtos e taxa de cartão (R$ ${formatCurrency(periodSalesProfit.custos)}) e despesas pagas (R$ ${formatCurrency(periodSalesProfit.despesas)})`} />
             </div>
 
@@ -1097,13 +1097,13 @@ export const Reports: React.FC = () => {
     const renderInventory = () => (
         <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <InventoryCard title="Valor Imobilizado" value={`R$ ${formatCurrency(inventoryReport.totalValue)}`} icon={<DollarSign />} color="text-emerald-700 dark:text-emerald-600" />
-                <InventoryCard title="Estoque Baixo / Crítico" value={inventoryReport.lowStock.length.toString()} icon={<AlertCircle />} color="text-red-600" />
+                <InventoryCard title="Valor Imobilizado" value={`R$ ${formatCurrency(inventoryReport.totalValue)}`} icon={<DollarSign />} color="text-emerald-700 dark:text-emerald-300" />
+                <InventoryCard title="Estoque Baixo / Crítico" value={inventoryReport.lowStock.length.toString()} icon={<AlertCircle />} color="text-red-600 dark:text-red-200" />
                 <InventoryCard 
                     title="Compras dos últimos 90 dias" 
                     value={`R$ ${formatCurrency(inventoryReport.purchases90Days)}`} 
                     icon={<TrendingUp />} 
-                    color="text-blue-600" 
+                    color="text-blue-600 dark:text-blue-300" 
                     subtitle="Gasto passado: entradas de estoque pelo custo pago em cada compra."
                 />
             </div>
@@ -1112,7 +1112,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-red-100 rounded-lg text-red-700 dark:text-red-600"><AlertCircle size={20} /></div>
+                            <div className="p-2 bg-red-100 rounded-lg text-red-700 dark:text-red-200 dark:bg-slate-700"><AlertCircle size={20} /></div>
                             <h3 className="text-lg font-black uppercase tracking-tighter">Reposição Crítica</h3>
                         </div>
                         <Button variant="ghost" size="sm" onClick={() => exportToExcel(inventoryReport.lowStock, 'Estoque_Baixo')}><Download size={16} className="mr-2" /> Exportar</Button>
@@ -1132,16 +1132,16 @@ export const Reports: React.FC = () => {
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                                 {inventoryReport.lowStock.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-400 py-8 text-xs font-bold uppercase">Nenhum item em estoque baixo</td>
+                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Nenhum item em estoque baixo</td>
                                     </tr>
                                 )}
                                 {inventoryReport.lowStock.map((p, i) => (
                                     <tr key={i} className="hover:bg-wine-50/30 transition-colors">
                                         <td className="p-3 font-bold">{p.name}</td>
-                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-500">{p.category}</td>
-                                        <td className="p-3 text-center font-bold text-gray-500">{p.unit || 'un'}</td>
-                                        <td className="p-3 text-right font-bold text-gray-500">{p.minStock}</td>
-                                        <td className="p-3 text-right font-black text-red-600">{p.quantity}</td>
+                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{p.category}</td>
+                                        <td className="p-3 text-center font-bold text-gray-500 dark:text-slate-300">{p.unit || 'un'}</td>
+                                        <td className="p-3 text-right font-bold text-gray-500 dark:text-slate-300">{p.minStock}</td>
+                                        <td className="p-3 text-right font-black text-red-600 dark:text-red-200">{p.quantity}</td>
                                         <td className="p-3">
                                             <div className="w-full max-w-[100px] mx-auto h-2 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden">
                                                 <div className="h-full bg-red-500" style={{ width: `${Math.min(((Number(p.quantity) || 0) / (Number(p.minStock) || 1)) * 100, 100)}%` }} />
@@ -1157,7 +1157,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-emerald-100 rounded-lg text-emerald-700 dark:text-emerald-600"><TrendingUp size={20} /></div>
+                            <div className="p-2 bg-emerald-100 rounded-lg text-emerald-700 dark:text-emerald-300 dark:bg-slate-700"><TrendingUp size={20} /></div>
                             <h3 className="text-lg font-black uppercase tracking-tighter">Alto Giro (Últimos 60 dias)</h3>
                         </div>
                     </div>
@@ -1176,17 +1176,17 @@ export const Reports: React.FC = () => {
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                                 {inventoryReport.highTurnover.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-400 py-8 text-xs font-bold uppercase">Nenhuma venda nos últimos 60 dias</td>
+                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Nenhuma venda nos últimos 60 dias</td>
                                     </tr>
                                 )}
                                 {inventoryReport.highTurnover.map((item, i) => (
                                     <tr key={i} className="hover:bg-wine-50/30 transition-colors">
                                         <td className="p-3 font-bold">{item.product.name}</td>
-                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-500">{item.product.category}</td>
-                                        <td className="p-3 text-right font-black text-amber-700 dark:text-amber-600">{item.avgTurnoverDays >= 999 ? 'N/A' : `${Math.round(item.avgTurnoverDays)} dias`}</td>
-                                        <td className="p-3 text-right font-bold text-gray-500">R$ {formatCurrency(item.quantity > 0 ? item.revenue / item.quantity : 0)}</td>
-                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-600">{item.quantity} {item.product.unit || 'un'}.</td>
-                                        <td className="p-3 text-right font-black text-emerald-700">R$ {formatCurrency(item.revenue)}</td>
+                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{item.product.category}</td>
+                                        <td className="p-3 text-right font-black text-amber-700 dark:text-amber-300">{item.avgTurnoverDays >= 999 ? 'N/A' : `${Math.round(item.avgTurnoverDays)} dias`}</td>
+                                        <td className="p-3 text-right font-bold text-gray-500 dark:text-slate-300">R$ {formatCurrency(item.quantity > 0 ? item.revenue / item.quantity : 0)}</td>
+                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-300">{item.quantity} {item.product.unit || 'un'}.</td>
+                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-300">R$ {formatCurrency(item.revenue)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -1197,7 +1197,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-blue-100 rounded-lg text-blue-600"><ShoppingBag size={20} /></div>
+                            <div className="p-2 bg-blue-100 rounded-lg text-blue-600 dark:bg-slate-700 dark:text-blue-300"><ShoppingBag size={20} /></div>
                             <h3 className="text-lg font-black uppercase tracking-tighter">Previsão de Compras (45 dias)</h3>
                         </div>
                     </div>
@@ -1215,16 +1215,16 @@ export const Reports: React.FC = () => {
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                                 {inventoryReport.purchaseForecast.length === 0 && (
                                     <tr>
-                                        <td colSpan={5} className="text-center text-gray-600 dark:text-gray-400 py-8 text-xs font-bold uppercase">Sem vendas nos últimos 60 dias para prever</td>
+                                        <td colSpan={5} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Sem vendas nos últimos 60 dias para prever</td>
                                     </tr>
                                 )}
                                 {inventoryReport.purchaseForecast.map((item, i) => (
                                     <tr key={`prev-${i}`} className="hover:bg-wine-50/30 transition-colors">
                                         <td className="p-3 font-bold">{item.product.name}</td>
-                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-500">{item.product.category}</td>
-                                        <td className="p-3 text-right font-bold text-gray-500">{item.quantity} {item.product.unit || 'un'}. em 60 dias</td>
-                                        <td className="p-3 text-right font-black text-blue-600">{item.suggestedQty} {item.product.unit || 'un'}.</td>
-                                        <td className="p-3 text-right font-black text-blue-700">R$ {formatCurrency(item.estimatedCost)}</td>
+                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{item.product.category}</td>
+                                        <td className="p-3 text-right font-bold text-gray-500 dark:text-slate-300">{item.quantity} {item.product.unit || 'un'}. em 60 dias</td>
+                                        <td className="p-3 text-right font-black text-blue-600 dark:text-blue-300">{item.suggestedQty} {item.product.unit || 'un'}.</td>
+                                        <td className="p-3 text-right font-black text-blue-700 dark:text-blue-300">R$ {formatCurrency(item.estimatedCost)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -1235,7 +1235,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-amber-100 rounded-lg text-amber-700 dark:text-amber-600"><Activity size={20} /></div>
+                            <div className="p-2 bg-amber-100 rounded-lg text-amber-700 dark:text-amber-300 dark:bg-slate-700"><Activity size={20} /></div>
                             <h3 className="text-lg font-black uppercase tracking-tighter">Baixo Giro (sem venda há +90 dias)</h3>
                         </div>
                         <Button variant="ghost" size="sm" onClick={() => exportToExcel(inventoryReport.stagnant, 'Produtos_Baixo_Giro')}><Download size={16} className="mr-2" /> Exportar</Button>
@@ -1255,18 +1255,18 @@ export const Reports: React.FC = () => {
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                                 {inventoryReport.stagnant.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-400 py-8 text-xs font-bold uppercase">Nenhum produto de baixo giro</td>
+                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Nenhum produto de baixo giro</td>
                                     </tr>
                                 )}
                                 {inventoryReport.stagnant.map((p, i) => {
                                     return (
                                         <tr key={i} className="hover:bg-wine-50/30 transition-colors">
                                             <td className="p-3 font-bold">{p.name}</td>
-                                            <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-500">{p.category}</td>
-                                            <td className="p-3 text-center font-bold text-gray-500">{p.since ? `${formatDisplayDate(p.since)} (${p.sinceKind === 'venda' ? 'última venda' : 'entrada'})` : 'sem data'}</td>
-                                            <td className="p-3 text-center font-bold text-amber-700 dark:text-amber-600">{p.daysStopped !== null ? `${p.daysStopped} dias` : 'sem data'}</td>
+                                            <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{p.category}</td>
+                                            <td className="p-3 text-center font-bold text-gray-500 dark:text-slate-300">{p.since ? `${formatDisplayDate(p.since)} (${p.sinceKind === 'venda' ? 'última venda' : 'entrada'})` : 'sem data'}</td>
+                                            <td className="p-3 text-center font-bold text-amber-700 dark:text-amber-300">{p.daysStopped !== null ? `${p.daysStopped} dias` : 'sem data'}</td>
                                             <td className="p-3 text-right font-black">{p.quantity} {p.unit || 'un'}.</td>
-                                            <td className="p-3 text-right font-black text-amber-700">R$ {formatCurrency((Number(p.quantity) || 0) * (Number(p.cost) || 0))}</td>
+                                            <td className="p-3 text-right font-black text-amber-700 dark:text-amber-300">R$ {formatCurrency((Number(p.quantity) || 0) * (Number(p.cost) || 0))}</td>
                                         </tr>
                                     );
                                 })}
@@ -1309,15 +1309,15 @@ export const Reports: React.FC = () => {
             <div className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <Card className="p-4 border-l-4 border-l-wine-600">
-                        <p className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-500">Total Despesas</p>
+                        <p className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-300">Total Despesas</p>
                         <h4 className="text-xl font-black">R$ {formatCurrency(totals.total)}</h4>
                     </Card>
                     <Card className="p-4 border-l-4 border-l-emerald-500">
-                        <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-600">Pago</p>
+                        <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300">Pago</p>
                         <h4 className="text-xl font-black">R$ {formatCurrency(totals.paid)}</h4>
                     </Card>
                     <Card className="p-4 border-l-4 border-l-amber-500">
-                        <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-600">Pendente/Atrasado</p>
+                        <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-300">Pendente/Atrasado</p>
                         <h4 className="text-xl font-black">R$ {formatCurrency(totals.pending)}</h4>
                     </Card>
                 </div>
@@ -1383,11 +1383,11 @@ export const Reports: React.FC = () => {
                                             </div>
                                             <div className="text-right">
                                                 <span className="text-sm font-mono font-bold text-wine-ink dark:text-wine-300">R$ {formatCurrency(data.value)}</span>
-                                                <p className="text-[10px] text-gray-600 dark:text-gray-400 font-bold uppercase">{((data.value / financialReport.expensesTotal) * 100).toFixed(1)}%</p>
+                                                <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase">{((data.value / financialReport.expensesTotal) * 100).toFixed(1)}%</p>
                                             </div>
                                         </div>
                                     ))}
-                                    <p className="text-[9px] text-center text-wine-ink dark:text-wine-400 font-bold uppercase mt-6 pt-4 border-t border-wine-100/50">* Clique em um grupo ou fatia para visualizar detalhes</p>
+                                    <p className="text-[9px] text-center text-wine-ink dark:text-wine-300 font-bold uppercase mt-6 pt-4 border-t border-wine-100/50">* Clique em um grupo ou fatia para visualizar detalhes</p>
                                 </>
                             ) : (
                                 <>
@@ -1512,7 +1512,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="bg-wine-50 text-wine-900 uppercase text-[10px] font-black">
+                            <thead className="bg-wine-50 text-wine-900 uppercase text-[10px] font-black dark:bg-slate-700 dark:text-wine-300">
                                 <tr>
                                     <th className="p-3">Cliente</th>
                                     <th className="p-3 text-right">Faturamento</th>
@@ -1522,7 +1522,7 @@ export const Reports: React.FC = () => {
                                 {customerReport.ranking.slice(0, 10).map((c, i) => (
                                     <tr key={i} className="border-b border-wine-50">
                                         <td className="p-3 font-bold">{c.name}</td>
-                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-600">R$ {formatCurrency(c.revenue)}</td>
+                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-300">R$ {formatCurrency(c.revenue)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -1570,13 +1570,13 @@ export const Reports: React.FC = () => {
                     <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
                         <div>
                             <h3 className="text-sm font-black text-wine-900 dark:text-white uppercase tracking-tighter flex items-center gap-2">
-                                <Zap size={16} className="text-amber-500" />
+                                <Zap size={16} className="text-amber-500 dark:text-amber-300" />
                                 Simulador de Boletos
                             </h3>
-                            <p className="text-[10px] text-gray-500 font-bold uppercase mt-1">Veja o impacto no caixa futuro antes de fechar o negócio</p>
+                            <p className="text-[10px] text-gray-500 font-bold uppercase mt-1 dark:text-slate-300">Veja o impacto no caixa futuro antes de fechar o negócio</p>
                         </div>
                         {simulations.length > 0 && (
-                            <Button variant="outline" size="sm" className="text-[10px] text-red-600 dark:text-red-500 border-red-200" onClick={() => setShowClearSimulationsModal(true)}>
+                            <Button variant="outline" size="sm" className="text-[10px] text-red-600 dark:text-red-200 border-red-200" onClick={() => setShowClearSimulationsModal(true)}>
                                 Limpar Simulações
                             </Button>
                         )}
@@ -1631,14 +1631,14 @@ export const Reports: React.FC = () => {
                                 return (
                                     <div key={monthKey} className={`w-[280px] shrink-0 bg-white dark:bg-slate-800 rounded-2xl border ${isSimulatedTarget ? 'border-amber-300 dark:border-amber-700/50 shadow-md transform scale-[1.02] transition-transform' : 'border-wine-100 dark:border-slate-700'} overflow-hidden flex flex-col`}>
                                         <div className={`p-4 border-b ${isSimulatedTarget ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700/50' : 'bg-wine-50/50 dark:bg-slate-800 border-wine-100 dark:border-slate-700'}`}>
-                                            <h4 className="text-xs font-black uppercase text-gray-500 mb-1">{monthName}</h4>
-                                            <h3 className={`text-xl font-black ${isSimulatedTarget ? 'text-amber-700 dark:text-amber-400' : 'text-wine-900 dark:text-white'}`}>
+                                            <h4 className="text-xs font-black uppercase text-gray-500 mb-1 dark:text-slate-300">{monthName}</h4>
+                                            <h3 className={`text-xl font-black ${isSimulatedTarget ? 'text-amber-700 dark:text-amber-300' : 'text-wine-900 dark:text-white'}`}>
                                                 R$ {formatCurrency(total)}
                                             </h3>
                                         </div>
                                         <div className="p-4 flex-1 space-y-3 overflow-y-auto max-h-[500px] custom-scrollbar bg-gray-50/50 dark:bg-slate-900/20">
                                             {items.length === 0 && (
-                                                <p className="text-[10px] uppercase font-bold text-gray-600 dark:text-gray-400 text-center py-4">Nenhum boleto</p>
+                                                <p className="text-[10px] uppercase font-bold text-gray-600 dark:text-gray-300 text-center py-4">Nenhum boleto</p>
                                             )}
                                             {items.map((item, i) => (
                                                 <div key={i} className={`p-3 rounded-xl border ${item.isSimulation ? 'bg-amber-50 border-amber-200 border-dashed dark:bg-amber-900/20 dark:border-amber-700/50' : 'bg-white dark:bg-slate-800 border-wine-100 dark:border-slate-700'} shadow-sm`}>
@@ -1648,22 +1648,22 @@ export const Reports: React.FC = () => {
                                                             {item.isSimulation && (
                                                                 <button 
                                                                     onClick={() => deleteSimulationGroup(item.groupId)}
-                                                                    className="text-[9px] font-black uppercase text-red-600 dark:text-red-500 hover:text-red-700 mt-1 flex items-center gap-1 transition-colors"
+                                                                    className="text-[9px] font-black uppercase text-red-600 dark:text-red-200 hover:text-red-700 mt-1 flex items-center gap-1 transition-colors"
                                                                     title="Excluir compra completa"
                                                                 >
                                                                     <Trash2 size={10} /> Excluir Compra
                                                                 </button>
                                                             )}
                                                         </div>
-                                                        <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${item.isSimulation ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-gray-300'}`}>
+                                                        <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${item.isSimulation ? 'bg-amber-100 text-amber-700 dark:bg-slate-700 dark:text-amber-300' : 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-gray-300'}`}>
                                                             {parseISO(item.dueDate).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}
                                                         </span>
                                                     </div>
                                                     <div className="flex justify-between items-end mt-3">
-                                                        <span className={`text-sm font-black tracking-tight ${item.isSimulation ? 'text-amber-700 dark:text-amber-400' : 'text-wine-700 dark:text-wine-400'}`}>
+                                                        <span className={`text-sm font-black tracking-tight ${item.isSimulation ? 'text-amber-700 dark:text-amber-300' : 'text-wine-700 dark:text-wine-300'}`}>
                                                             R$ {formatCurrency(item.amount)}
                                                         </span>
-                                                        {item.isSimulation && <span className="text-[8px] font-black uppercase text-amber-700 dark:text-amber-500 flex items-center gap-1"><Zap size={8} /> Projeção</span>}
+                                                        {item.isSimulation && <span className="text-[8px] font-black uppercase text-amber-700 dark:text-amber-300 flex items-center gap-1"><Zap size={8} /> Projeção</span>}
                                                     </div>
                                                 </div>
                                             ))}
@@ -1682,7 +1682,7 @@ export const Reports: React.FC = () => {
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Relatórios</h2>
-                    <p className="text-wine-ink dark:text-wine-500 text-sm font-medium">Vendas, despesas, estoque e resultado da loja no período</p>
+                    <p className="text-wine-ink dark:text-wine-300 text-sm font-medium">Vendas, despesas, estoque e resultado da loja no período</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-800 p-2 rounded-2xl border border-wine-100 dark:border-slate-700 shadow-xl flex flex-col lg:flex-row items-stretch lg:items-center gap-3 w-full lg:w-auto">
@@ -1698,7 +1698,7 @@ export const Reports: React.FC = () => {
                             <button
                                 key={t.id}
                                 onClick={() => setActiveTab(t.id as ReportTab)}
-                                className={`px-3 py-2 rounded-lg text-[10px] sm:text-xs font-black uppercase transition-all flex justify-center items-center gap-2 shrink-0 ${activeTab === t.id ? 'bg-wine-900 text-white shadow-md' : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100'}`}
+                                className={`px-3 py-2 rounded-lg text-[10px] sm:text-xs font-black uppercase transition-all flex justify-center items-center gap-2 shrink-0 ${activeTab === t.id ? 'bg-wine-900 text-white shadow-md' : 'text-wine-ink dark:text-wine-300 hover:bg-wine-100'}`}
                             >
                                 {t.icon} <span className="sm:inline">{t.label}</span>
                             </button>
@@ -1727,7 +1727,7 @@ export const Reports: React.FC = () => {
                                     onClick={() => setTimeRange(opt.id as TimeRange)}
                                     className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${timeRange === opt.id
                                         ? 'bg-wine-900 text-white shadow-lg'
-                                        : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100 dark:hover:bg-slate-600'
+                                        : 'text-wine-ink dark:text-wine-300 hover:bg-wine-100 dark:hover:bg-slate-600'
                                         }`}
                                 >
                                     {opt.label}
@@ -1812,7 +1812,7 @@ export const Reports: React.FC = () => {
                         <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                             {drillDownModal.transactions.length === 0 && (
                                 <tr>
-                                    <td colSpan={5} className="text-center py-8 text-gray-600 dark:text-gray-400 font-bold uppercase text-xs">Nenhum registro encontrado</td>
+                                    <td colSpan={5} className="text-center py-8 text-gray-600 dark:text-gray-300 font-bold uppercase text-xs">Nenhum registro encontrado</td>
                                 </tr>
                             )}
                             {drillDownModal.transactions.map((item, i) => {
@@ -1825,17 +1825,17 @@ export const Reports: React.FC = () => {
                                 
                                 return (
                                     <tr key={i} className="hover:bg-wine-50/30 transition-colors">
-                                        <td className="p-3 font-medium text-gray-500">{formatDisplayDate(item.dueDate || item.date)}</td>
+                                        <td className="p-3 font-medium text-gray-500 dark:text-slate-300">{formatDisplayDate(item.dueDate || item.date)}</td>
                                         <td className="p-3 font-bold">{item.description || item.customerName || 'Sem descrição'}</td>
                                         <td className="p-3">
-                                            <span className="text-[10px] font-black bg-wine-100 text-wine-700 px-2 py-0.5 rounded-full uppercase">
+                                            <span className="text-[10px] font-black bg-wine-100 text-wine-700 px-2 py-0.5 rounded-full uppercase dark:bg-slate-700 dark:text-wine-300">
                                                 {item.category || 'Geral'}
                                             </span>
                                         </td>
-                                        <td className="p-3 text-[10px] font-bold text-wine-ink dark:text-wine-600 uppercase">
+                                        <td className="p-3 text-[10px] font-bold text-wine-ink dark:text-wine-300 uppercase">
                                             {item.paymentMethod ? paymentMethodLabel(item.paymentMethod) : '-'}
                                         </td>
-                                        <td className={`p-3 text-right font-black ${drillDownModal.type === 'SALE' ? 'text-emerald-700 dark:text-emerald-600' : 'text-red-600'}`}>
+                                        <td className={`p-3 text-right font-black ${drillDownModal.type === 'SALE' ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-200'}`}>
                                             R$ {formatCurrency(value)}
                                         </td>
                                     </tr>
