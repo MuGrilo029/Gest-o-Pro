@@ -1,19 +1,21 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-// Fontes locais (antes vinham do Google Fonts). Mesmos pesos de antes.
-import '@fontsource/plus-jakarta-sans/300.css';
-import '@fontsource/plus-jakarta-sans/400.css';
-import '@fontsource/plus-jakarta-sans/500.css';
-import '@fontsource/plus-jakarta-sans/600.css';
-import '@fontsource/plus-jakarta-sans/700.css';
-import '@fontsource/plus-jakarta-sans/800.css';
-import '@fontsource/plus-jakarta-sans/400-italic.css';
-import '@fontsource/plus-jakarta-sans/600-italic.css';
-// Inter: impressão do orçamento (pages/Quotes.tsx).
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/700.css';
-import '@fontsource/inter/900.css';
+// Fontes locais (antes vinham do Google Fonts). Só os alfabetos que o português usa e os pesos em uso.
+import '@fontsource/plus-jakarta-sans/latin-400.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-400.css';
+import '@fontsource/plus-jakarta-sans/latin-500.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-500.css';
+import '@fontsource/plus-jakarta-sans/latin-600.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-600.css';
+import '@fontsource/plus-jakarta-sans/latin-700.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-700.css';
+import '@fontsource/plus-jakarta-sans/latin-800.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-800.css';
+import '@fontsource/plus-jakarta-sans/latin-400-italic.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-400-italic.css';
+import '@fontsource/plus-jakarta-sans/latin-600-italic.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-600-italic.css';
 import './index.css';
 
 // Global error handling for easier debugging

@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { useAppStore } from '../store';
-import { Card, Button, Input, Select, Table, Modal, formatCpfCnpj, formatPhone } from '../components/UI';
+import { Card, Button, Input, Select, Table, Modal, formatCpfCnpj, formatPhone, EmptyState } from '../components/UI';
 import { Plus, Trash2, Search, Phone, MapPin, Building2, Tag, Edit } from 'lucide-react';
 import { Supplier } from '../types';
 import { getUUID } from '../lib/utils';
@@ -67,7 +67,7 @@ export const Suppliers: React.FC = () => {
     return (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Gestão de Fornecedores</h2>
+                <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Fornecedores</h2>
                 <Button onClick={() => handleOpenModal()}><Plus size={18} /> Novo Fornecedor</Button>
             </div>
 
@@ -179,14 +179,14 @@ export const Suppliers: React.FC = () => {
                             <td className="py-3 px-4">
                                 <div className="flex flex-col">
                                     <span className="font-medium text-wine-900 dark:text-wine-100">{s.name}</span>
-                                    {s.companyName && <span className="text-xs text-wine-400">{s.companyName}</span>}
+                                    {s.companyName && <span className="text-xs text-wine-ink dark:text-wine-400">{s.companyName}</span>}
                                 </div>
                             </td>
-                            <td className="py-3 px-4 text-wine-600 dark:text-wine-300">{s.cpfCnpj || '-'}</td>
+                            <td className="py-3 px-4 text-wine-ink dark:text-wine-300">{s.cpfCnpj || '-'}</td>
                             <td className="py-3 px-4">
-                                <div className="flex flex-col text-sm text-wine-600 dark:text-wine-300">
+                                <div className="flex flex-col text-sm text-wine-ink dark:text-wine-300">
                                     <span className="flex items-center gap-1"><Phone size={12} /> {s.contact}</span>
-                                    {s.address && <span className="flex items-center gap-1 text-wine-400 mt-1 truncate max-w-[150px]" title={s.address}><MapPin size={12} /> {s.address}</span>}
+                                    {s.address && <span className="flex items-center gap-1 text-wine-ink dark:text-wine-400 mt-1 truncate max-w-[150px]" title={s.address}><MapPin size={12} /> {s.address}</span>}
                                 </div>
                             </td>
                             <td className="py-3 px-4">
@@ -198,7 +198,7 @@ export const Suppliers: React.FC = () => {
                                 )}
                             </td>
                             <td className="py-3 px-4">
-                                <button className="text-wine-400 hover:text-wine-600 dark:hover:text-wine-200 p-1">
+                                <button aria-label={`Editar ${s.name}`} className="text-wine-ink dark:text-wine-400 hover:text-wine-600 dark:hover:text-wine-200 p-1">
                                     <Edit size={16} />
                                 </button>
                             </td>
@@ -206,8 +206,22 @@ export const Suppliers: React.FC = () => {
                     ))}
                     {filteredSuppliers.length === 0 && (
                         <tr>
-                            <td colSpan={5} className="text-center py-8 text-wine-300 dark:text-slate-500">
-                                Nenhum fornecedor encontrado.
+                            <td colSpan={5}>
+                                {searchTerm ? (
+                                    <EmptyState
+                                        title="Nenhum fornecedor encontrado"
+                                        description={`Nada corresponde a "${searchTerm}". Confira o nome ou o CNPJ.`}
+                                        actionLabel="Limpar busca"
+                                        onAction={() => setSearchTerm('')}
+                                    />
+                                ) : (
+                                    <EmptyState
+                                        title="Nenhum fornecedor cadastrado"
+                                        description="Cadastre de quem você compra para ter contato e CNPJ sempre à mão."
+                                        actionLabel="Novo fornecedor"
+                                        onAction={() => handleOpenModal()}
+                                    />
+                                )}
                             </td>
                         </tr>
                     )}

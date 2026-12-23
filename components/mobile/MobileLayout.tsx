@@ -16,13 +16,29 @@ import {
   ShieldCheck,
   ChevronRight,
   MoreHorizontal,
+  Menu,
+  UserCheck,
+  Settings,
   X
 } from 'lucide-react';
 import { MobileTab, MOBILE_TAB_VIEW } from './types';
+import { DEFAULT_BAR_TABS } from '../../lib/mobilePrefs';
+
+const BAR_ITEM_VISUAL: Partial<Record<MobileTab, { icon: React.ElementType; label: string }>> = {
+  DASHBOARD: { icon: LayoutDashboard, label: 'Início' },
+  POS: { icon: ShoppingCart, label: 'PDV' },
+  HISTORY: { icon: History, label: 'Histórico' },
+  INVENTORY: { icon: Package, label: 'Estoque' },
+  CUSTOMERS: { icon: UserCheck, label: 'Clientes' },
+  SETTINGS: { icon: Settings, label: 'Configurações' },
+  MORE: { icon: MoreHorizontal, label: 'Mais' },
+};
 
 interface MobileLayoutProps {
   currentTab: MobileTab;
   onTabChange: (tab: MobileTab) => void;
+  /** Atalhos da barra inferior (até 5), escolhidos pelo usuário. Padrão: Início, PDV, Histórico, Estoque, Mais. */
+  barTabs?: MobileTab[];
   cartCount?: number;
   userName?: string;
   userRole?: string;
@@ -37,6 +53,7 @@ interface MobileLayoutProps {
 export const MobileLayout: React.FC<MobileLayoutProps> = ({
   currentTab,
   onTabChange,
+  barTabs = DEFAULT_BAR_TABS,
   cartCount = 0,
   userName = 'Administrador',
   userRole = 'ADMIN',
@@ -60,34 +77,15 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
     setTimeout(() => setIsRefreshing(false), 800);
   };
 
-  const navItems = [
-    {
-      id: 'DASHBOARD' as MobileTab,
-      label: 'Início',
-      icon: LayoutDashboard
-    },
-    {
-      id: 'POS' as MobileTab,
-      label: 'PDV',
-      icon: ShoppingCart,
-      badge: cartCount > 0 ? cartCount : undefined
-    },
-    {
-      id: 'HISTORY' as MobileTab,
-      label: 'Histórico',
-      icon: History
-    },
-    {
-      id: 'INVENTORY' as MobileTab,
-      label: 'Estoque',
-      icon: Package
-    },
-    {
-      id: 'MORE' as MobileTab,
-      label: 'Mais',
-      icon: MoreHorizontal
-    }
-  ];
+  // Atalhos da barra seguem a escolha do usuário; 'Mais' sempre leva a todos os módulos.
+  const navItems = barTabs
+    .filter((id) => BAR_ITEM_VISUAL[id])
+    .map((id) => ({
+      id,
+      label: BAR_ITEM_VISUAL[id]!.label,
+      icon: BAR_ITEM_VISUAL[id]!.icon,
+      badge: id === 'POS' && cartCount > 0 ? cartCount : undefined,
+    }));
 
   return (
     <div className="fixed inset-0 z-[100] min-h-screen w-screen bg-[#0B0F19] text-slate-100 flex flex-col font-sans selection:bg-wine-700 selection:text-white relative overflow-x-hidden">
@@ -116,6 +114,20 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
 
           {/* User Profile Button & Actions */}
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onTabChange('MORE')}
+              className={`min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center active:scale-95 transition-all ${
+                currentTab === 'MORE'
+                  ? 'bg-wine-900/70 border-rose-600/50 text-white'
+                  : 'bg-slate-800/80 border-white/10 text-slate-300 hover:text-white hover:bg-slate-700/80'
+              }`}
+              aria-label="Abrir menu com todos os módulos"
+              title="Menu"
+            >
+              <Menu size={18} />
+            </button>
+
             {onRefresh && (
               <button
                 onClick={handleRefreshClick}

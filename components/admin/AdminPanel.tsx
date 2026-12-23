@@ -6,7 +6,7 @@ import { formatRemaining } from '../SubscriptionBanner';
 import {
   AdminStoreFilters, AdminStoreRow, StoreStatus, closeStore, extendStore, listStores, setStoreStatus,
 } from '../../lib/adminApi';
-import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, PLANS, PlanCode, isPlanCode } from '../../lib/plans';
+import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, LEGACY_PLANS } from '../../lib/plans';
 import { CreateStoreForm } from './CreateStoreForm';
 import { PlanChangePanel } from './PlanChangePanel';
 import { ModuleOverridesPanel } from './ModuleOverridesPanel';
@@ -14,6 +14,7 @@ import { DeleteStorePanel } from './DeleteStorePanel';
 import { EndTrialPanel } from './EndTrialPanel';
 import { canEndTrial, cycleLabel, endTrialPlanName, endTrialPriceText } from '../../lib/endTrial';
 import { TeamPanel } from '../TeamPanel';
+import { SignupQueuePanel } from './SignupQueuePanel';
 
 /**
  * Painel admin da plataforma: uma tela de assinaturas (decisões 33–38 e 41).
@@ -37,7 +38,7 @@ const STATUS_CLASS: Record<StoreStatus, string> = {
   suspended: 'bg-[#64748B]/20 text-slate-300 border border-[#64748B]/30',
   expired: 'bg-[#F43F5E]/15 text-[#FB7185] border border-[#F43F5E]/30',
 };
-const PLAN_LABEL: Record<string, string> = Object.fromEntries([...PLANS.map(p => [p.code, p.name]), ['trial', 'Teste'], [CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME]]);
+const PLAN_LABEL: Record<string, string> = Object.fromEntries([...LEGACY_PLANS.map(p => [p.code, p.name]), ['trial', 'Teste'], [CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME]]);
 
 export const planLabel = (plan: string | null) => (plan ? PLAN_LABEL[plan] ?? 'Plano legado' : 'Sem assinatura');
 
@@ -224,11 +225,12 @@ export const AdminPanel: React.FC = () => {
           </div>
         </header>
 
+        <SignupQueuePanel onApproved={load} />
+
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 bg-[#131826] p-4 rounded-xl border border-white/[0.06]">
           <input aria-label="Buscar loja ou e-mail do dono" placeholder="Buscar loja ou e-mail do dono" value={search} onChange={e => setSearch(e.target.value)} className={field} />
-          <select aria-label="Plano" value={filters.plan} onChange={e => setFilters(f => ({ ...f, plan: e.target.value as PlanCode | typeof CUSTOM_PLAN_CODE | '' }))} className={field}>
+          <select aria-label="Plano" value={filters.plan} onChange={e => setFilters(f => ({ ...f, plan: e.target.value as typeof CUSTOM_PLAN_CODE | '' }))} className={field}>
             <option value="">Todos os planos</option>
-            {PLANS.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
             <option value={CUSTOM_PLAN_CODE}>{CUSTOM_PLAN_NAME}</option>
           </select>
           <select aria-label="Status" value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value as StoreStatus | '' }))} className={field}>
@@ -356,7 +358,7 @@ export const AdminPanel: React.FC = () => {
 
         {selected && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:flex md:justify-end" onClick={closeDetail}>
-            <aside role="dialog" aria-modal="true" aria-label={`Gerenciar ${selected.name}`} onClick={e => e.stopPropagation()} className="dark bg-[#0D111C] border-l border-white/[0.08] text-slate-100 w-full md:w-[640px] h-full overflow-y-auto shadow-2xl">
+            <aside role="dialog" aria-modal="true" aria-label={`Gerenciar ${selected.name}`} onClick={e => e.stopPropagation()} className={`dark bg-[#0D111C] border-l border-white/[0.08] text-slate-100 w-full h-full overflow-y-auto shadow-2xl ${tab === 'equipe' ? 'md:w-[min(1040px,100vw)]' : 'md:w-[640px]'}`}>
               <div className="flex items-start justify-between gap-2 p-5 border-b border-white/[0.06]">
                 <div className="min-w-0">
                   <h2 className="font-semibold text-lg text-[#F8FAFC] break-words">{selected.name}</h2>
@@ -467,7 +469,7 @@ export const AdminPanel: React.FC = () => {
                     key={selected.id}
                     storeId={selected.id}
                     storeName={selected.name}
-                    currentPlan={selected.plan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_CODE : selected.plan === 'trial' ? 'trial' : isPlanCode(selected.plan) ? selected.plan : null}
+                    currentPlan={selected.plan === CUSTOM_PLAN_CODE ? CUSTOM_PLAN_CODE : selected.plan === 'trial' ? 'trial' : null}
                     onChanged={load}
                   />
                 )}

@@ -15,7 +15,7 @@ test.describe('admin da plataforma: entrada em Assinaturas', () => {
     });
     await login(page, 'admin');
     await expect(page.getByTestId('admin-panel')).toBeVisible();
-    await expect(page.getByText('Configurações do Sistema')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Configurações', exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('COM_STILLO_CURRENT_VIEW'))).toBe('STORE_ADMIN');
 
     // Depois de entrar, a navegação do admin é respeitada: não volta sozinho para Assinaturas.

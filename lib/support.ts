@@ -19,3 +19,6 @@ export const supportWhatsappUrl = (number: string | null = SUPPORT_WHATSAPP, sto
   const text = storeName ? `Olá! Preciso de ajuda com o Gestão Pro (loja ${storeName}).` : 'Olá! Preciso de ajuda com o Gestão Pro.';
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 };
+
+/** Contato comercial do Gestão Pro (dono, 18/12): 55 (Brasil) + 62 (DDD) + número. Link wa.me sem mensagem pronta. */
+export const CONTATO_WHATSAPP_URL = 'https://wa.me/5562994232948';

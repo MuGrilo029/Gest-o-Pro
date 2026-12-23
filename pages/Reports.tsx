@@ -4,6 +4,14 @@ import { Product } from '../types';
 import { Card, Button, Input, Modal } from '../components/UI';
 import { formatISO, parseISO, isInRange as utilsIsInRange, formatDisplayDate } from '../lib/utils';
 import { isDirectCost, matchCategory } from '../lib/reportRules';
+import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../lib/salesSeries';
+import { creditIndicators, paymentMethodLabel, productTurnover, salesRevenue } from '../lib/salesIndicators';
+import { Bounds, growthPct, inBounds, periodBounds, previousBounds, yearAgoBounds } from '../lib/reportPeriod';
+import { breakEvenPoint, cashReserveDays, monthlyAverage, purchaseNeed45, stagnantProducts, topExpenseGrowth } from '../lib/reportCalc';
+import { salesProfit } from '../lib/reportTrend';
+import { reachedLoadLimits } from '../lib/loadLimits';
+import { SalesPeriodChart } from '../components/reports/SalesPeriodChart';
+import { TrendChart } from '../components/reports/TrendChart';
 
 import {
     TrendingUp,
@@ -35,7 +43,7 @@ import {
 } from 'lucide-react';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-    LineChart, Line, PieChart, Pie, Cell, AreaChart, Area, ComposedChart, ReferenceLine
+    LineChart, Line, PieChart, Pie, Cell, AreaChart, Area
 } from 'recharts';
 
 type ReportTab = 'FINANCIAL' | 'SALES' | 'STOCK' | 'EXPENSES' | 'CUSTOMERS' | 'BOLETOS';
@@ -48,16 +56,20 @@ const formatCurrency = (value: number) => {
 };
 
 
+/** Variação em %, com sinal; sem base de comparação mostra "sem base". */
+const pctText = (v: number | null | undefined) =>
+    v === null || v === undefined ? 'sem base' : `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+
 // --- HELPER COMPONENTS ---
 const DRERow = ({ label, value, isNegative, isBold, highlight, onClick }: any) => (
     <div 
         className={`flex justify-between items-center py-1 transition-colors ${onClick ? 'cursor-pointer hover:bg-wine-50/50 dark:hover:bg-slate-700/30 px-2 rounded' : ''} ${highlight ? 'bg-wine-50 dark:bg-slate-700/50 -mx-4 px-4 py-3 rounded-lg' : ''}`}
         onClick={onClick}
     >
-        <span className={`text-xs ${isBold ? 'font-black uppercase tracking-tighter' : 'text-wine-600 dark:text-wine-300'} ${isNegative ? 'pl-4' : ''}`}>
+        <span className={`text-xs ${isBold ? 'font-black uppercase tracking-tighter' : 'text-wine-ink dark:text-wine-300'} ${isNegative ? 'pl-4' : ''}`}>
             {label}
         </span>
-        <span className={`font-mono text-sm ${isBold ? 'font-black' : 'font-medium'} ${isNegative ? 'text-red-500' : 'text-emerald-600'} ${highlight ? 'text-lg' : ''}`}>
+        <span className={`font-mono text-sm ${isBold ? 'font-black' : 'font-medium'} ${isNegative ? 'text-red-600 dark:text-red-200' : 'text-emerald-700 dark:text-emerald-300'} ${highlight ? 'text-lg' : ''}`}>
             {isNegative ? '-' : ''} R$ {formatCurrency(Math.abs(value))}
         </span>
     </div>
@@ -66,11 +78,11 @@ const DRERow = ({ label, value, isNegative, isBold, highlight, onClick }: any) =
 const InventoryCard = ({ title, value, icon, color, subtitle }: any) => (
     <Card className="p-6">
         <div className="flex justify-between items-start mb-2">
-            <span className="text-[10px] font-black uppercase text-wine-400 tracking-widest">{title}</span>
+            <span className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-300 tracking-widest">{title}</span>
             <div className={`p-2 bg-gray-50 dark:bg-slate-700 rounded-xl ${color}`}>{icon}</div>
         </div>
         <h3 className={`text-2xl font-black ${color}`}>{value}</h3>
-        {subtitle && <p className="text-[10px] text-gray-400 mt-2 font-medium leading-tight">{subtitle}</p>}
+        {subtitle && <p className="text-[10px] text-gray-600 dark:text-gray-300 mt-2 font-medium leading-tight">{subtitle}</p>}
     </Card>
 );
 
@@ -90,7 +102,15 @@ export const Reports: React.FC = () => {
         clearSimulations,
         addNotification
     } = useAppStore();
+    // Aviso quando alguma lista chegou ao limite de carga (as somas podem ficar sem os registros mais antigos).
+    const loadLimitWarning = useMemo(() => reachedLoadLimits({
+        transactions: (transactions || []).length,
+        sales: (sales || []).length,
+        stockMovements: (stockMovements || []).length,
+    }), [transactions, sales, stockMovements]);
     const [activeTab, setActiveTab] = useState<ReportTab>('FINANCIAL');
+    // Gráfico de vendas: agrupamento por dia, semana ou mês.
+    const [salesGranularity, setSalesGranularity] = useState<SeriesGranularity>('DAY');
     // Celular: período recolhível (no desktop sempre visível).
     const [showPeriod, setShowPeriod] = useState(false);
     const [drillDownGroup, setDrillDownGroup] = useState<string | null>(null);
@@ -310,120 +330,117 @@ export const Reports: React.FC = () => {
         };
     }, [sales, productMap, timeRange, selectedMonth, selectedYear, customStart, customEnd]);
 
+    // "Lucro das vendas" do período: mesma regra do gráfico (lib/reportTrend).
+    const periodSalesProfit = useMemo(
+        () => salesProfit({ sales, transactions, products, categories, categoryGroups }, (d) => isInRange(d)),
+        [sales, transactions, products, categories, categoryGroups, timeRange, selectedMonth, selectedYear, customStart, customEnd]);
+
+    // Série e KPIs do gráfico de vendas: mesmo período e mesmas regras (só COMPLETED).
+    const salesSeriesData = useMemo(() => {
+        const periodSales = (sales || []).filter(s => isInRange(s.date));
+        return {
+            kpis: computeSalesKpis(periodSales),
+            buckets: buildSalesSeries(periodSales, salesGranularity),
+        };
+    }, [sales, salesGranularity, timeRange, selectedMonth, selectedYear, customStart, customEnd]);
+
     const inventoryReport = useMemo(() => {
         const totalValue = (products || []).reduce((acc, p) => acc + ((Number(p.quantity) || 0) * (Number(p.cost) || 0)), 0);
         const lowStock = (products || []).filter(p => (Number(p.minStock) || 0) > 0 && (Number(p.quantity) || 0) <= (Number(p.minStock) || 0));
 
-        const ninetyDaysAgo = new Date();
-        ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+        const today = new Date();
+        const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const dayOf = (date: string) => { const p = parseISO(date); return new Date(p.getFullYear(), p.getMonth(), p.getDate()); };
+        const ninetyDaysAgo = new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() - 90);
+        const sixtyDaysAgo = new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() - 60);
 
-        const sixtyDaysAgo = new Date();
-        sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+        // Baixo giro: em estoque e sem venda há mais de 90 dias (sem venda, conta da entrada; sem as duas, "sem data").
+        const stagnant = stagnantProducts(products || [], sales || [], today);
 
-        // Baixo Giro: produtos que entraram há mais de 90 dias
-        const stagnant = products.filter(p => {
-            const isInStock = (Number(p.quantity) || 0) > 0;
-            const isOldEnough = p.entryDate ? new Date(p.entryDate) < ninetyDaysAgo : false;
-            return isInStock && isOldEnough;
-        });
-
-        // Alto Giro: produtos que mais vendem nos últimos 60 dias, ordenados por velocidade de giro
-        const recentSales = (sales || []).filter(s => new Date(s.date) > sixtyDaysAgo && s.status === 'COMPLETED');
-        const highTurnoverStats: Record<string, { 
-            quantity: number, 
-            revenue: number, 
+        // Alto giro: o que vendeu nos últimos 60 dias, ordenado pelo tempo médio entre a entrada e a venda.
+        const recentSales = (sales || []).filter(s => s.status === 'COMPLETED' && s.date && dayOf(s.date) > sixtyDaysAgo);
+        const highTurnoverStats: Record<string, {
+            quantity: number,
+            revenue: number,
             product: Product,
             totalTurnoverDays: number,
             salesCount: number
         }> = {};
+        const soldIn60: Record<string, { product: Product, quantity: number }> = {};
 
         recentSales.forEach(s => {
+            const gross = (s.items || []).reduce((a, i) => a + (Number(i.unitPrice) || 0) * (Number(i.quantity) || 0), 0);
+            const discountFactor = gross > 0 ? (Number(s.total) || 0) / gross : 1;
             s.items?.forEach(item => {
-                if (item.productId) {
-                    const prod = productMap.get(item.productId);
-                    if (prod && prod.entryDate) {
-                        // Ignora produtos que sejam serviços (não faz sentido medir giro de serviço)
-                        const catName = (prod.category || '').toUpperCase();
-                        if (catName.includes('SERVIÇO') || catName.includes('SERVICO')) {
-                            return;
-                        }
+                if (!item.productId) return;
+                const prod = productMap.get(item.productId);
+                if (!prod) return;
+                // Serviço não tem giro de estoque.
+                const catName = (prod.category || '').toUpperCase();
+                if (catName.includes('SERVIÇO') || catName.includes('SERVICO')) return;
+                const qty = Number(item.quantity) || 0;
 
-                        const entryDate = new Date(prod.entryDate);
-                        // Zera a hora para comparar apenas as datas
-                        entryDate.setHours(0, 0, 0, 0);
-                        
-                        const saleDate = new Date(s.date);
-                        saleDate.setHours(0, 0, 0, 0);
+                if (!soldIn60[item.productId]) soldIn60[item.productId] = { product: prod, quantity: 0 };
+                soldIn60[item.productId].quantity += qty;
 
-                        const diffTime = saleDate.getTime() - entryDate.getTime();
-                        
-                        // Só contabiliza se a venda ocorreu DEPOIS (ou no mesmo dia) da entrada.
-                        // Se diffTime for negativo, a venda é de um lote de estoque antigo.
-                        if (diffTime >= 0) {
-                            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                            
-                            // Considera como Alto Giro apenas se foi vendido em até 60 dias após a entrada
-                            if (diffDays <= 60) {
-                                if (!highTurnoverStats[item.productId]) {
-                                    highTurnoverStats[item.productId] = { 
-                                        quantity: 0, 
-                                        revenue: 0, 
-                                        product: prod,
-                                        totalTurnoverDays: 0,
-                                        salesCount: 0
-                                    };
-                                }
-                                
-                                const stats = highTurnoverStats[item.productId];
-                                stats.quantity += (Number(item.quantity) || 0);
-                                stats.revenue += (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0);
-                                stats.totalTurnoverDays += diffDays;
-                                stats.salesCount += 1;
-                            }
-                        }
-                    }
+                if (!prod.entryDate) return;
+                // Datas comparadas como dia do calendário local (sem escorregar um dia pelo fuso).
+                const diffDays = Math.round((dayOf(s.date).getTime() - dayOf(prod.entryDate).getTime()) / 86400000);
+                // Venda antes da entrada é de lote antigo; alto giro = vendido em até 60 dias da entrada.
+                if (diffDays < 0 || diffDays > 60) return;
+                if (!highTurnoverStats[item.productId]) {
+                    highTurnoverStats[item.productId] = { quantity: 0, revenue: 0, product: prod, totalTurnoverDays: 0, salesCount: 0 };
                 }
+                const stats = highTurnoverStats[item.productId];
+                stats.quantity += qty;
+                stats.revenue += qty * (Number(item.unitPrice) || 0) * discountFactor;
+                stats.totalTurnoverDays += diffDays;
+                stats.salesCount += 1;
             });
         });
 
         const highTurnover = Object.values(highTurnoverStats)
-            .filter(stats => stats.salesCount > 0) // Garante que só mostra os que tiveram vendas no critério
-            .map(stats => ({
-                ...stats,
-                avgTurnoverDays: stats.totalTurnoverDays / stats.salesCount
-            }))
+            .filter(stats => stats.salesCount > 0)
+            .map(stats => ({ ...stats, avgTurnoverDays: stats.totalTurnoverDays / stats.salesCount }))
             .sort((a, b) => a.avgTurnoverDays - b.avgTurnoverDays); // Menor tempo é melhor
 
-        // Previsão de Estoque (Próximos 90 dias)
-        // Baseada na média de valor de entrada dos últimos 90 dias
-        const past90DaysPurchases = (stockMovements || []).filter(m => 
-            m.type === 'PURCHASE' && new Date(m.date) >= ninetyDaysAgo
-        );
+        // Previsão de compras: ritmo dos últimos 60 dias (vendidas ÷ 60 × 45).
+        const purchaseForecast = Object.values(soldIn60)
+            .map(({ product, quantity }) => {
+                const suggestedQty = purchaseNeed45(quantity);
+                return { product, quantity, suggestedQty, estimatedCost: suggestedQty * (Number(product.cost) || 0) };
+            })
+            .filter(x => x.suggestedQty > 0)
+            .sort((a, b) => b.estimatedCost - a.estimatedCost);
 
-        let forecast90Days = 0;
-        past90DaysPurchases.forEach(m => {
-            const prod = productMap.get(m.productId);
-            if (prod) {
-                forecast90Days += (Number(m.quantity) || 0) * (Number(prod.cost) || 0);
-            }
+        // Compras dos últimos 90 dias pelo custo pago em cada entrada (sem custo gravado, usa o custo atual).
+        let purchases90Days = 0;
+        (stockMovements || []).forEach(m => {
+            if (m.type !== 'PURCHASE' || !m.date || dayOf(m.date) < ninetyDaysAgo) return;
+            const unit = m.unitCost ?? Number(productMap.get(m.productId)?.cost || 0);
+            purchases90Days += Math.abs(Number(m.quantity) || 0) * (Number(unit) || 0);
         });
 
-        return { totalValue, lowStock, stagnant, highTurnover, forecast90Days };
+        return { totalValue, lowStock, stagnant, highTurnover, purchaseForecast, purchases90Days };
     }, [products, sales, productMap, stockMovements]);
 
     const customerReport = useMemo(() => {
         const periodSales = (sales || []).filter(s => isInRange(s.date) && s.status === 'COMPLETED');
         const customerStats: Record<string, any> = {};
 
+        // Mesmo cliente = mesmo telefone; sem telefone, mesmo nome (sem acento, caixa ou espaços extras).
+        const normName = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
         periodSales.forEach(s => {
-            const name = s.customerName || 'Cliente Final';
-            if (!customerStats[name]) {
-                customerStats[name] = { name, revenue: 0, salesCount: 0, lastSale: s.date };
+            const name = (s.customerName || '').trim() || 'Cliente Final';
+            const phone = (s.customerPhone || '').replace(/\D/g, '');
+            const key = phone.length >= 8 ? `tel:${phone}` : `nome:${normName(name)}`;
+            if (!customerStats[key]) {
+                customerStats[key] = { name, revenue: 0, salesCount: 0, lastSale: s.date };
             }
-            customerStats[name].revenue += (Number(s.total) || 0);
-            customerStats[name].salesCount += 1;
-            if (new Date(s.date) > new Date(customerStats[name].lastSale)) {
-                customerStats[name].lastSale = s.date;
+            customerStats[key].revenue += (Number(s.total) || 0);
+            customerStats[key].salesCount += 1;
+            if (parseISO(s.date) > parseISO(customerStats[key].lastSale)) {
+                customerStats[key].lastSale = s.date;
             }
         });
 
@@ -435,85 +452,56 @@ export const Reports: React.FC = () => {
     }, [sales, timeRange, selectedMonth, selectedYear, customStart, customEnd]);
 
     // --- STRATEGIC INDICATORS CALCULATIONS ---
+    // Período do filtro e períodos de comparação (o anterior de mesmo tamanho e o mesmo período do ano passado).
+    const bounds = useMemo(() => periodBounds(timeRange, { customStart, customEnd, selectedMonth, selectedYear }),
+        [timeRange, customStart, customEnd, selectedMonth, selectedYear]);
+
+    const isDirectTx = (t: { category?: string }) => {
+        const category = matchCategory(t.category || '', categories || []);
+        const group = (categoryGroups || []).find(g => g.id === category?.groupId);
+        return isDirectCost(category, t.category || '', group?.name);
+    };
+
     const strategicData = useMemo(() => {
         const today = new Date();
-        const now = today.getTime();
+        const prevB = bounds ? previousBounds(timeRange, bounds) : null;
+        const yearB = bounds ? yearAgoBounds(timeRange, bounds) : null;
+        const expenseDate = (t: { dueDate?: string; date: string }) => t.dueDate || t.date;
 
-        // 1. Médias Históricas (Últimos 3 meses)
-        const last3MonthsTrans = (transactions || []).filter(t => {
-            const d = new Date(t.date);
-            const threeMonthsAgo = new Date();
-            threeMonthsAgo.setMonth(today.getMonth() - 3);
-            return d >= threeMonthsAgo && d <= today;
-        });
+        // 1. Médias dos últimos 90 dias, divididas pelos meses com movimento: só despesas pagas e vendas concluídas.
+        const paidExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && t.status === 'PAID');
+        const avgMonthlyExpenses = monthlyAverage(paidExpenses.map(t => ({ date: expenseDate(t), amount: Number(t.amount) || 0 })), today);
+        const completedSales = (sales || []).filter(s => s.status === 'COMPLETED');
+        const avgMonthlyRevenue = monthlyAverage(completedSales.map(s => ({ date: s.date, amount: Number(s.total) || 0 })), today);
 
-        const avgFixedExpenses = last3MonthsTrans.filter(t => t.type === 'EXPENSE' && t.accountType === 'FIXED').reduce((acc, t) => acc + (Number(t.amount) || 0), 0) / 3 || 0;
-        const avgVariableExpenses = last3MonthsTrans.filter(t => t.type === 'EXPENSE' && t.accountType === 'VARIABLE').reduce((acc, t) => acc + (Number(t.amount) || 0), 0) / 3 || 0;
-        const avgMonthlyExpenses = avgFixedExpenses + avgVariableExpenses;
+        // 2. Período do filtro: despesas pelo vencimento (pagas ou não) e vendas concluídas pela data da venda.
+        const periodExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && isInRange(expenseDate(t)));
+        const periodSales = completedSales.filter(s => isInRange(s.date));
+        const { total: totalSalesAmount, credit: creditSalesAmount, installment: installmentSalesAmount, dependency: creditDependency } = creditIndicators(periodSales);
 
-        const last3MonthsSales = (sales || []).filter(s => {
-            const d = new Date(s.date);
-            const threeMonthsAgo = new Date();
-            threeMonthsAgo.setMonth(today.getMonth() - 3);
-            return d >= threeMonthsAgo && d <= today && s.status === 'COMPLETED';
-        });
-        const avgMonthlyRevenue = last3MonthsSales.reduce((acc, s) => acc + (Number(s.total) || 0), 0) / 3 || 0;
+        // Ponto de equilíbrio = fixas ÷ margem de contribuição. Custo do produto vendido entra pela venda;
+        // compras de matéria-prima (custo direto) e a taxa de cartão lançada pela venda não entram de novo.
+        const operational = periodExpenses.filter(t => !t.saleId && !isDirectTx(t));
+        const fixedExpensesTotal = operational.filter(t => t.accountType === 'FIXED').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+        const cardFees = periodSales.reduce((acc, s) => acc + (Number(s.cardFeeAmount) || 0), 0);
+        const variableExpensesTotal = operational.filter(t => t.accountType !== 'FIXED').reduce((acc, t) => acc + (Number(t.amount) || 0), 0) + cardFees;
+        const cogs = periodSales.reduce((acc, s) => acc + (s.items || []).reduce((a, i) =>
+            a + (Number(i.quantity) || 0) * (Number(i.productId ? productMap.get(i.productId)?.cost : 0) || 0), 0), 0);
+        const breakEven = breakEvenPoint({ fixed: fixedExpensesTotal, variable: variableExpensesTotal, revenue: totalSalesAmount, cogs });
 
-        // 2. Indicadores do Período Atual
-        const periodExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && isInRange(t.dueDate));
-        const fixedExpensesTotal = periodExpenses.filter(t => t.accountType === 'FIXED').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-        const variableExpensesTotal = periodExpenses.filter(t => t.accountType === 'VARIABLE').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-
-        const breakEven = fixedExpensesTotal + variableExpensesTotal;
-
+        // Dias de caixa: saldo pago de sempre ÷ gasto médio por dia. Negativo mostra 0.
         const totalIncomeAcrossTime = (transactions || []).filter(t => t.type === 'INCOME' && t.status === 'PAID').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-        const totalExpenseAcrossTime = (transactions || []).filter(t => t.type === 'EXPENSE' && t.status === 'PAID').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+        const totalExpenseAcrossTime = paidExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
         const currentBalance = totalIncomeAcrossTime - totalExpenseAcrossTime;
-        const dailyExpense = avgMonthlyExpenses / 30;
-        const cashDays = dailyExpense > 0 ? Math.floor(currentBalance / dailyExpense) : 0;
+        const cashDays = cashReserveDays(currentBalance, avgMonthlyExpenses);
 
-        const periodSales = (sales || []).filter(s => isInRange(s.date));
-        const totalSalesAmount = periodSales.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-        const installmentSalesAmount = periodSales
-            .filter(s => {
-                const m1 = (s.paymentMethod || '').toLowerCase();
-                const m2 = (s.remainingPaymentMethod || '').toLowerCase();
-                return m1.includes('cartão') || m1.includes('cartao') || m1.includes('parcelado') || 
-                       m2.includes('cartão') || m2.includes('cartao') || m2.includes('parcelado');
-            })
-            .reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-        const creditDependency = totalSalesAmount > 0 ? (installmentSalesAmount / totalSalesAmount) * 100 : 0;
-
-        // 3. Gargalos
-        const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-        const lastMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0);
-        const lastMonthExpenses = (transactions || []).filter(t => {
-            const d = new Date(t.date);
-            return t.type === 'EXPENSE' && d >= lastMonth && d <= lastMonthEnd;
-        });
-
-        const getCatGrowth = () => {
-            const currentByCat: Record<string, number> = {};
-            const lastByCat: Record<string, number> = {};
-            periodExpenses.forEach(t => { currentByCat[t.category] = (currentByCat[t.category] || 0) + t.amount; });
-            lastMonthExpenses.forEach(t => { lastByCat[t.category] = (lastByCat[t.category] || 0) + t.amount; });
-            let maxGrowth = -Infinity;
-            let topCat = 'Nenhuma';
-            Object.keys(currentByCat).forEach(cat => {
-                const growth = currentByCat[cat] - (lastByCat[cat] || 0);
-                if (growth > maxGrowth) { maxGrowth = growth; topCat = cat; }
-            });
-            return { cat: topCat, growth: maxGrowth };
-        };
-        const bottleneckCat = getCatGrowth();
+        // 3. Gargalos: crescimento contra o período anterior ao filtro, os dois pelo vencimento.
+        const prevExpenses = prevB ? (transactions || []).filter(t => t.type === 'EXPENSE' && inBounds(expenseDate(t), prevB)) : [];
+        const bottleneckCat = prevB ? topExpenseGrowth(periodExpenses, prevExpenses) : null;
 
         const sixtyDaysAgo = new Date();
         sixtyDaysAgo.setDate(today.getDate() - 60);
-        const recent60Sales = (sales || []).filter(s => new Date(s.date) >= sixtyDaysAgo);
-        const prodTurnover: Record<string, number> = {};
-        recent60Sales.forEach(s => s.items?.forEach(i => {
-            if (i.productId) prodTurnover[i.productId] = (prodTurnover[i.productId] || 0) + (Number(i.quantity) || 0);
-        }));
+        const prodTurnover = productTurnover(sales, sixtyDaysAgo);
         const bottleneckProduct = (products || [])
             .map(p => ({
                 ...p,
@@ -522,8 +510,11 @@ export const Reports: React.FC = () => {
             }))
             .sort((a, b) => b.score - a.score)[0];
 
+        // Margem por produto com o desconto da venda repartido entre os itens.
         const productVolumeStats: Record<string, { total: number, cost: number }> = {};
         periodSales.forEach(s => {
+            const gross = (s.items || []).reduce((a, i) => a + (Number(i.unitPrice) || 0) * (Number(i.quantity) || 0), 0);
+            const factor = gross > 0 ? (Number(s.total) || 0) / gross : 1;
             s.items?.forEach(item => {
                 const name = item.productName || 'Sem Nome';
                 if (!productVolumeStats[name]) productVolumeStats[name] = { total: 0, cost: 0 };
@@ -531,7 +522,7 @@ export const Reports: React.FC = () => {
                 const price = Number(item.unitPrice) || 0;
                 const p = item.productId ? productMap.get(item.productId) : null;
 
-                productVolumeStats[name].total += price * qty;
+                productVolumeStats[name].total += price * qty * factor;
                 productVolumeStats[name].cost += qty * (Number(p?.cost) || 0);
             });
         });
@@ -542,26 +533,30 @@ export const Reports: React.FC = () => {
                 margin: stats.total > 0 ? ((stats.total - stats.cost) / stats.total) * 100 : 0
             }))
             .filter(p => p.total > 0)
-            .sort((a, b) => b.total - a.total) // Primeiro prioriza volume
-            .sort((a, b) => a.margin - b.margin)[0]; // Depois pega a menor margem
+            .sort((a, b) => a.margin - b.margin || b.total - a.total)[0];
 
-        // 4. Previsão de Caixa (Futuro) - REFINADA
+        // 4. Previsão de caixa. A receber vem dos lançamentos; o restante de venda só entra se a venda não gerou lançamento.
+        const incomeSaleIds = new Set((transactions || []).filter(t => t.type === 'INCOME' && t.saleId).map(t => t.saleId));
+        const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const upTo = (date: string | undefined, days: number) => {
+            if (!date) return false;
+            const p = parseISO(date);
+            return new Date(p.getFullYear(), p.getMonth(), p.getDate()) <= new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() + days);
+        };
         const getProjection = (days: number) => {
-            const futureDate = new Date();
-            futureDate.setDate(today.getDate() + days);
             const monthsForward = days / 30;
-
             const inflowPending = (transactions || [])
-                .filter(t => t.type === 'INCOME' && (t.status === 'PENDING' || t.status === 'LATE') && new Date(t.dueDate) <= futureDate)
-                .reduce((acc, t) => acc + t.amount, 0) +
+                .filter(t => t.type === 'INCOME' && (t.status === 'PENDING' || t.status === 'LATE') && upTo(t.dueDate, days))
+                .reduce((acc, t) => acc + (Number(t.amount) || 0), 0) +
                 (sales || [])
-                    .filter(s => s.remainingStatus === 'PENDING' && new Date(s.date) <= futureDate)
+                    .filter(s => s.status !== 'CANCELLED' && s.remainingStatus === 'PENDING' && !incomeSaleIds.has(s.id) && upTo(s.deliveryDate || s.date, days))
                     .reduce((acc, s) => acc + (Number(s.remainingAmount) || 0), 0);
 
             const outflowPending = (transactions || [])
-                .filter(t => t.type === 'EXPENSE' && (t.status === 'PENDING' || t.status === 'LATE') && new Date(t.dueDate) <= futureDate)
-                .reduce((acc, t) => acc + t.amount, 0);
+                .filter(t => t.type === 'EXPENSE' && (t.status === 'PENDING' || t.status === 'LATE') && upTo(t.dueDate, days))
+                .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
+            // Regra mantida (decisão B11): o maior entre o que falta receber e 85% da média de vendas; idem para saídas.
             const projectedRevenue = Math.max(inflowPending, (avgMonthlyRevenue * monthsForward) * 0.85);
             const projectedExpenses = Math.max(outflowPending, (avgMonthlyExpenses * monthsForward));
 
@@ -575,22 +570,23 @@ export const Reports: React.FC = () => {
 
         // 5. Alertas
         const alerts = [];
-        const periodRevenue = (sales || []).filter(s => isInRange(s.date)).reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-        const periodExpenseTotal = periodExpenses.reduce((acc, t) => acc + t.amount, 0);
+        const periodRevenue = totalSalesAmount;
+        const periodExpenseTotal = periodExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
         if (periodExpenseTotal > periodRevenue) alerts.push({ type: 'danger', msg: 'Despesas superaram as receitas no período!', icon: <TrendingDown size={14} /> });
-        if (breakEven > periodRevenue) alerts.push({ type: 'warning', msg: 'Faturamento abaixo do ponto de equilíbrio.', icon: <Target size={14} /> });
-        if (cashDays < 15) alerts.push({ type: 'danger', msg: 'Caixa crítico! Menos de 15 dias de reserva.', icon: <Clock size={14} /> });
-        const stagnantCount = products.filter(p => (p.quantity || 0) > 0 && (!p.entryDate || (now - new Date(p.entryDate).getTime()) > 90 * 24 * 60 * 60 * 1000)).length;
-        if (stagnantCount > 5) alerts.push({ type: 'info', msg: `${stagnantCount} produtos parados há mais de 90 dias.`, icon: <Package size={14} /> });
+        if (breakEven.value !== null && breakEven.value > periodRevenue) alerts.push({ type: 'warning', msg: 'Faturamento abaixo do ponto de equilíbrio.', icon: <Target size={14} /> });
+        if (breakEven.value === null && breakEven.margin !== null) alerts.push({ type: 'danger', msg: 'Custos e despesas variáveis maiores que as vendas.', icon: <Target size={14} /> });
+        if (avgMonthlyExpenses > 0 && cashDays < 15) alerts.push({ type: 'danger', msg: 'Caixa crítico! Menos de 15 dias de reserva.', icon: <Clock size={14} /> });
+        const stagnantCount = stagnantProducts(products || [], sales || [], today).length;
+        if (stagnantCount > 5) alerts.push({ type: 'info', msg: `${stagnantCount} produtos sem venda há mais de 90 dias.`, icon: <Package size={14} /> });
 
-        // 6. Qualidade da Receita
+        // 6. Qualidade da receita: à vista inclui crédito em 1x; parcelada é crédito em 2x ou mais.
         const revenueQuality = {
             cash: totalSalesAmount - installmentSalesAmount,
             installment: installmentSalesAmount,
-            highTax: periodSales.filter(s => s.paymentMethod.toLowerCase().includes('cartão') && !s.paymentMethod.toLowerCase().includes('débito')).reduce((acc, s) => acc + (Number(s.total) || 0), 0),
-            lowTax: periodSales.filter(s => !s.paymentMethod.toLowerCase().includes('cartão') || s.paymentMethod.toLowerCase().includes('débito')).reduce((acc, s) => acc + (Number(s.total) || 0), 0),
+            highTax: creditSalesAmount,
+            lowTax: totalSalesAmount - creditSalesAmount,
             ticketByMethod: periodSales.reduce((acc: Record<string, { total: number, count: number }>, s) => {
-                const method = s.paymentMethod || 'Outros';
+                const method = paymentMethodLabel(s.paymentType === 'PARTIAL' ? (s.remainingPaymentMethod || s.paymentMethod) : s.paymentMethod);
                 if (!acc[method]) acc[method] = { total: 0, count: 0 };
                 acc[method].total += (Number(s.total) || 0);
                 acc[method].count += 1;
@@ -598,17 +594,13 @@ export const Reports: React.FC = () => {
             }, {})
         };
 
-        // 7. Comparativos
-        const getPrevYearMonth = () => {
-            const start = new Date(today.getFullYear() - 1, today.getMonth(), 1);
-            const end = new Date(today.getFullYear() - 1, today.getMonth() + 1, 0);
-            return (sales || []).filter(s => { const d = new Date(s.date); return d >= start && d <= end; }).reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-        };
-        const prevMonthRevenue = (sales || []).filter(s => { const d = new Date(s.date); return d >= lastMonth && d <= lastMonthEnd; }).reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-
+        // 7. Comparativos contra o período anterior ao filtro e contra o mesmo período do ano passado.
+        const revenueIn = (b: Bounds | null) => b ? salesRevenue(completedSales.filter(s => inBounds(s.date, b))) : 0;
         const comparatives = {
-            vsPrevMonth: prevMonthRevenue > 0 ? ((periodRevenue - prevMonthRevenue) / prevMonthRevenue) * 100 : 0,
-            vsPrevYear: getPrevYearMonth() > 0 ? ((periodRevenue - getPrevYearMonth()) / getPrevYearMonth()) * 100 : 0,
+            prevLabel: timeRange === 'MONTH' ? 'vs mês anterior' : timeRange === 'YEAR' ? 'vs ano anterior' : 'vs período anterior',
+            vsPrev: prevB ? growthPct(periodRevenue, revenueIn(prevB)) : null,
+            // No filtro por ano, o anterior já é o ano passado: não repete.
+            vsPrevYear: yearB && timeRange !== 'YEAR' ? growthPct(periodRevenue, revenueIn(yearB)) : undefined,
             avgLast3: avgMonthlyExpenses
         };
 
@@ -621,21 +613,25 @@ export const Reports: React.FC = () => {
             ],
             alerts, revenueQuality, comparatives, currentBalance
         };
-    }, [transactions, sales, products, categories, categoryGroups, isInRange, productMap]);
+    }, [transactions, sales, products, categories, categoryGroups, bounds, timeRange, productMap]);
 
     const cashFlowByCategory = useMemo(() => {
         const paidTrans = financialReport.periodTrans.filter(t => t.status === 'PAID');
-        const grouped = paidTrans.reduce((acc: Record<string, { value: number, type: string }>, t) => {
+        // Entrada e saída da mesma categoria ficam em barras separadas (antes somavam numa barra só).
+        const grouped = paidTrans.reduce((acc: Record<string, { name: string, value: number, type: string }>, t) => {
             const cat = t.category || 'Outros';
-            if (!acc[cat]) acc[cat] = { value: 0, type: t.type };
-            acc[cat].value += t.amount;
+            const key = `${t.type}:${cat}`;
+            if (!acc[key]) acc[key] = { name: cat, value: 0, type: t.type };
+            acc[key].value += Number(t.amount) || 0;
             return acc;
         }, {});
-
-        return Object.entries(grouped).map(([name, data]: [string, { value: number, type: string }]) => ({
-            name,
-            value: data.value,
-            type: data.type
+        const groups = Object.values(grouped) as { name: string, value: number, type: string }[];
+        const names = groups.map(g => g.name);
+        // Nome repetido nas duas colunas ganha a marca de entrada ou saída, para não ficar ambíguo no eixo.
+        return groups.map(g => ({
+            name: names.filter(n => n === g.name).length > 1 ? `${g.name} (${g.type === 'INCOME' ? 'entrada' : 'saída'})` : g.name,
+            value: g.value,
+            type: g.type
         }));
     }, [financialReport.periodTrans]);
 
@@ -658,7 +654,7 @@ export const Reports: React.FC = () => {
             unit = 'month';
         } else if (timeRange === 'WEEK') {
             startDate = new Date(now);
-            startDate.setDate(now.getDate() - 7);
+            startDate.setDate(now.getDate() - 6);
             endDate = now;
             unit = 'day';
         } else if (timeRange === 'TODAY') {
@@ -678,6 +674,11 @@ export const Reports: React.FC = () => {
             unit = 'day';
         }
 
+        // Mais de um ano no gráfico: o rótulo leva o ano, para jan/2025 e jan/2026 não virarem uma barra só.
+        const withYear = startDate.getFullYear() !== endDate.getFullYear();
+        const labelOf = (d: Date) => unit === 'day'
+            ? d.toLocaleDateString('pt-BR', withYear ? { day: '2-digit', month: 'short', year: '2-digit' } : { day: '2-digit', month: 'short' })
+            : d.toLocaleDateString('pt-BR', withYear ? { month: 'short', year: '2-digit' } : { month: 'short' });
         const tempResult: Record<string, { label: string, value: number, sortKey: string }> = {};
         const cursor = new Date(startDate);
         cursor.setHours(0, 0, 0, 0);
@@ -686,9 +687,7 @@ export const Reports: React.FC = () => {
         const limit = 500;
         let count = 0;
         while (cursor <= endDate && count < limit) {
-            const label = unit === 'day'
-                ? cursor.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-                : cursor.toLocaleDateString('pt-BR', { month: 'short' });
+            const label = labelOf(cursor);
 
             const sortKey = cursor.toISOString();
             if (!tempResult[label]) {
@@ -714,11 +713,10 @@ export const Reports: React.FC = () => {
             });
         }
 
+        // Posiciona pelo vencimento, o mesmo campo que escolhe quem entra no período (antes usava a data do lançamento).
         baseExpenses.forEach(t => {
-            const d = parseISO(t.date);
-            const label = unit === 'day'
-                ? d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-                : d.toLocaleDateString('pt-BR', { month: 'short' });
+            const d = parseISO(t.dueDate || t.date);
+            const label = labelOf(d);
 
             if (tempResult[label]) {
                 tempResult[label].value += Number(t.amount) || 0;
@@ -727,88 +725,6 @@ export const Reports: React.FC = () => {
 
         return Object.values(tempResult).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     }, [financialReport.periodTrans, timeRange, selectedMonth, selectedYear, customStart, customEnd, drillDownGroup, categories]);
-
-    // --- MONTHLY DRE ANALYTICS ---
-    const [activeMetrics, setActiveMetrics] = useState<string[]>(['faturamento']);
-    const [isAccumulated, setIsAccumulated] = useState(false);
-
-    const monthlyData = useMemo(() => {
-        const baseData = Array.from({ length: 12 }, (_, monthIdx) => {
-            const start = new Date(selectedYear, monthIdx, 1);
-            const end = new Date(selectedYear, monthIdx + 1, 0);
-
-            const periodSales = (sales || []).filter(s => {
-                const d = new Date(s.date);
-                return d >= start && d <= end && s.status === 'COMPLETED';
-            });
-
-            const periodTrans = (transactions || []).filter(t => {
-                const d = new Date(t.date);
-                return d >= start && d <= end && t.status === 'PAID';
-            });
-
-            const faturamento = periodSales.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
-
-            // CMV
-            const cmv = periodSales.reduce((acc, s) => acc + (s.items?.reduce((sum, item) => {
-                const prod = (products || []).find(p => p.id === item.productId);
-                return sum + ((Number(item.quantity) || 0) * (Number(prod?.cost) || 0));
-            }, 0) || 0), 0);
-
-            const periodExpenses = periodTrans.filter(t => t.type === 'EXPENSE');
-
-            // Custos Diretos vs Despesas Operacionais
-            const directCosts = periodExpenses.filter(t => {
-                const category = matchCategory(t.category || '', categories || []);
-                const group = categoryGroups.find(g => g.id === category?.groupId);
-                return isDirectCost(category, t.category || '', group?.name);
-            }).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-
-            const operationalExpenses = periodExpenses.filter(t => {
-                const category = matchCategory(t.category || '', categories || []);
-                const group = categoryGroups.find(g => g.id === category?.groupId);
-                return !isDirectCost(category, t.category || '', group?.name);
-            }).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-
-            const custos = cmv + directCosts;
-            const despesas = operationalExpenses;
-            const quantidades = periodSales.reduce((acc, s) => acc + (s.items?.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0) || 0), 0);
-
-            return {
-                name: new Date(0, monthIdx).toLocaleString('pt-BR', { month: 'short' }),
-                faturamento,
-                custos,
-                despesas,
-                lucroLiquido: faturamento - custos - despesas,
-                quantidades
-            };
-        });
-
-        if (!isAccumulated) return baseData;
-
-        // Transform into accumulated data
-        let accFaturamento = 0;
-        let accCustos = 0;
-        let accDespesas = 0;
-        let accQuantidades = 0;
-
-        return baseData.map(d => {
-            accFaturamento += d.faturamento;
-            accCustos += d.custos;
-            accDespesas += d.despesas;
-            accQuantidades += d.quantidades;
-
-            return {
-                ...d,
-                faturamento: accFaturamento,
-                custos: accCustos,
-                despesas: accDespesas,
-                lucroBruto: accFaturamento - accCustos,
-                lucroLiquido: (accFaturamento - accCustos) - accDespesas,
-                quantidades: accQuantidades
-            };
-        });
-    }, [sales, transactions, products, selectedYear, isAccumulated]);
 
     // --- EXPORT FUNCTION ---
     const exportToExcel = async (data: any[], fileName: string) => {
@@ -827,13 +743,13 @@ export const Reports: React.FC = () => {
                 {strategicData.alerts.length > 0 && (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 animate-in fade-in slide-in-from-top-4 duration-500">
                         {strategicData.alerts.map((alert, i) => (
-                            <div key={i} className={`p-4 rounded-2xl flex items-center gap-3 border shadow-sm ${alert.type === 'danger' ? 'bg-red-50 border-red-100 text-red-700' :
-                                alert.type === 'warning' ? 'bg-amber-50 border-amber-100 text-amber-700' :
-                                    'bg-blue-50 border-blue-100 text-blue-700'
+                            <div key={i} className={`p-4 rounded-2xl flex items-center gap-3 border shadow-sm ${alert.type === 'danger' ? 'bg-red-50 border-red-100 text-red-700 dark:bg-slate-700 dark:text-red-200' :
+                                alert.type === 'warning' ? 'bg-amber-50 border-amber-100 text-amber-700 dark:bg-slate-700 dark:text-amber-300' :
+                                    'bg-blue-50 border-blue-100 text-blue-700 dark:bg-slate-700 dark:text-blue-300'
                                 }`}>
-                                <div className={`p-2 rounded-xl ${alert.type === 'danger' ? 'bg-red-100' :
-                                    alert.type === 'warning' ? 'bg-amber-100' :
-                                        'bg-blue-100'
+                                <div className={`p-2 rounded-xl ${alert.type === 'danger' ? 'bg-red-100 dark:bg-slate-700' :
+                                    alert.type === 'warning' ? 'bg-amber-100 dark:bg-slate-700' :
+                                        'bg-blue-100 dark:bg-slate-700'
                                     }`}>
                                     {alert.icon}
                                 </div>
@@ -843,130 +759,52 @@ export const Reports: React.FC = () => {
                     </div>
                 )}
 
-                {/* PERFORMANCE E COMPARATIVOS */}
-                <Card className="p-6">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
-                        <div className="flex items-center gap-4">
-                            <div>
-                                <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase tracking-tighter">Performance Mensal ({selectedYear})</h3>
-                                <div className="flex items-center gap-2 mt-1">
-                                    <p className="text-[10px] text-wine-500 font-bold uppercase">
-                                        {isAccumulated ? '📊 Visão Acumulada (YTD)' : '📅 Evolução Mensal'}
-                                    </p>
-                                    <span className="text-[8px] px-2 py-0.5 bg-wine-50 text-wine-600 rounded-full font-black uppercase">
-                                        vs Mês Ant: {strategicData.comparatives.vsPrevMonth > 0 ? '+' : ''}{strategicData.comparatives.vsPrevMonth.toFixed(1)}%
-                                    </span>
-                                    <span className="text-[8px] px-2 py-0.5 bg-wine-50 text-wine-600 rounded-full font-black uppercase">
-                                        vs Ano Ant: {strategicData.comparatives.vsPrevYear > 0 ? '+' : ''}{strategicData.comparatives.vsPrevYear.toFixed(1)}%
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="flex flex-wrap gap-2 items-center">
-                            <div className="flex bg-wine-50 dark:bg-slate-700 p-1 rounded-xl">
-                                <button onClick={() => setIsAccumulated(false)} className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all ${!isAccumulated ? 'bg-wine-900 text-white shadow-md' : 'text-wine-500 hover:bg-wine-100'}`}>MENSAL</button>
-                                <button onClick={() => setIsAccumulated(true)} className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all ${isAccumulated ? 'bg-wine-900 text-white shadow-md' : 'text-wine-500 hover:bg-wine-100'}`}>ACUMULADO</button>
-                            </div>
+                <TrendChart variant="desktop" year={selectedYear} />
 
-                            <div className="flex flex-wrap gap-1 bg-wine-50 dark:bg-slate-700 p-1 rounded-xl">
-                                {[
-                                    { id: 'faturamento', label: 'Faturamento', color: '#10b981' },
-                                    { id: 'custos', label: 'Custos', color: '#f59e0b' },
-                                    { id: 'despesas', label: 'Despesas', color: '#ef4444' },
-                                    { id: 'lucroLiquido', label: 'Lucro Líquido', color: '#881337' }
-                                ].map(m => (
-                                    <button
-                                        key={m.id}
-                                        onClick={() => {
-                                            if (activeMetrics.includes(m.id)) {
-                                                if (activeMetrics.length > 1) setActiveMetrics(activeMetrics.filter(id => id !== m.id));
-                                            } else {
-                                                setActiveMetrics([...activeMetrics, m.id]);
-                                            }
-                                        }}
-                                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all border-b-2 ${activeMetrics.includes(m.id) ? 'bg-white dark:bg-slate-600 text-wine-900 dark:text-white shadow-sm' : 'text-wine-500 hover:bg-wine-100'}`}
-                                        style={{ borderColor: activeMetrics.includes(m.id) ? m.color : 'transparent' }}
-                                    >
-                                        {m.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="h-[400px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <ComposedChart data={monthlyData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.1} />
-                                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} dy={10} />
-                                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} tickFormatter={(val) => val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val} />
-                                <Tooltip
-                                    contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04)', padding: '16px' }}
-                                    cursor={{ fill: '#f1f5f9', opacity: 0.5 }}
-                                    content={({ active, payload, label }) => {
-                                        if (active && payload && payload.length) {
-                                            return (
-                                                <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-md p-4 rounded-2xl shadow-2xl border border-wine-100/50 dark:border-slate-700/50">
-                                                    <p className="text-xs font-black text-wine-900 dark:text-white uppercase mb-3 pb-2 border-b border-wine-100 dark:border-slate-700">{label} / {selectedYear}</p>
-                                                    <div className="space-y-2">
-                                                        {payload.map((entry: any, index: number) => (
-                                                            <div key={index} className="flex justify-between items-center gap-8">
-                                                                <div className="flex items-center gap-2">
-                                                                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
-                                                                    <span className="text-[10px] font-bold text-gray-500 uppercase">{entry.name}</span>
-                                                                </div>
-                                                                <span className="text-sm font-mono font-black text-wine-900 dark:text-white">R$ {formatCurrency(entry.value)}</span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            );
-                                        }
-                                        return null;
-                                    }}
-                                />
-                                <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '10px', fontWeight: '900', textTransform: 'uppercase' }} />
-                                {activeMetrics.includes('faturamento') && <Bar dataKey="faturamento" name="Faturamento" fill="#10b981" radius={[4, 4, 0, 0]} barSize={25} />}
-                                {activeMetrics.includes('custos') && <Bar dataKey="custos" name="Custos" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={25} />}
-                                {activeMetrics.includes('despesas') && <Bar dataKey="despesas" name="Despesas" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={25} />}
-                                {activeMetrics.includes('lucroLiquido') && (
-                                    <Bar dataKey="lucroLiquido" name="Lucro Líquido" radius={[4, 4, 0, 0]} barSize={25}>
-                                        {monthlyData.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={entry.lucroLiquido >= 0 ? '#10b981' : '#f43f5e'} />
-                                        ))}
-                                    </Bar>
-                                )}
-                                <ReferenceLine y={0} stroke="#64748b" strokeWidth={1} strokeDasharray="3 3" />
-                            </ComposedChart>
-                        </ResponsiveContainer>
-                    </div>
-                </Card>
+                {/* COMPARATIVOS: usam o período do filtro no topo da página, não o do gráfico */}
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <span>Vendas do período do filtro no topo:</span>
+                    <span data-testid="cmp-prev" className="px-3 py-1 bg-wine-50 dark:bg-slate-700 text-wine-ink dark:text-wine-300 rounded-full">
+                        {strategicData.comparatives.prevLabel}: {pctText(strategicData.comparatives.vsPrev)}
+                    </span>
+                    {strategicData.comparatives.vsPrevYear !== undefined && (
+                        <span data-testid="cmp-year" className="px-3 py-1 bg-wine-50 dark:bg-slate-700 text-wine-ink dark:text-wine-300 rounded-full">
+                            vs mesmo período do ano anterior: {pctText(strategicData.comparatives.vsPrevYear)}
+                        </span>
+                    )}
+                </div>
 
                 {/* 2. INDICADORES DE DECISÃO */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <Card className="p-6 border-l-4 border-indigo-500">
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Ponto de Equilíbrio</h4>
-                                <h3 className="text-xl font-black text-slate-800 dark:text-white mt-1">R$ {formatCurrency(strategicData.breakEven)}</h3>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase tracking-widest">Ponto de Equilíbrio</h4>
+                                <h3 data-testid="break-even" className="text-xl font-black text-slate-800 dark:text-white mt-1">
+                                    {strategicData.breakEven.value !== null ? `R$ ${formatCurrency(strategicData.breakEven.value)}`
+                                        : strategicData.breakEven.margin === null ? 'Sem vendas no período' : 'Sem margem para cobrir as fixas'}
+                                </h3>
                             </div>
-                            <div className="p-2 bg-indigo-50 text-indigo-500 rounded-xl"><Target size={20} /></div>
+                            <div className="p-2 bg-indigo-50 text-indigo-500 rounded-xl dark:bg-slate-700 dark:text-indigo-300"><Target size={20} /></div>
                         </div>
-                        <p className="text-[9px] text-gray-400 font-bold uppercase leading-tight italic">
-                            Faturamento mínimo necessário para não ter prejuízo
+                        <p className="text-[9px] text-gray-600 dark:text-gray-300 font-bold uppercase leading-tight italic">
+                            Faturamento mínimo para não ter prejuízo: despesas fixas ÷ margem de contribuição
+                            {strategicData.breakEven.margin !== null ? ` (${(strategicData.breakEven.margin * 100).toFixed(1).replace('.', ',')}%)` : ''}
                         </p>
                     </Card>
 
                     <Card className="p-6 border-l-4 border-emerald-500">
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Dias de Caixa</h4>
-                                <h3 className={`text-xl font-black mt-1 ${strategicData.cashDays > 30 ? 'text-emerald-600' : strategicData.cashDays > 15 ? 'text-amber-500' : 'text-red-600'}`}>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase tracking-widest">Dias de Caixa</h4>
+                                <h3 className={`text-xl font-black mt-1 ${strategicData.cashDays > 30 ? 'text-emerald-700 dark:text-emerald-300' : strategicData.cashDays > 15 ? 'text-amber-700 dark:text-amber-300' : 'text-red-600 dark:text-red-200'}`}>
                                     {strategicData.cashDays} Dias
                                 </h3>
+                                <p className="text-[9px] text-gray-600 dark:text-gray-300 font-bold uppercase leading-tight italic mt-1">Saldo pago ÷ gasto médio pago por dia</p>
                             </div>
-                            <div className={`p-2 rounded-xl ${strategicData.cashDays > 30 ? 'bg-emerald-50 text-emerald-500' : 'bg-amber-50 text-amber-500'}`}><Clock size={20} /></div>
+                            <div className={`p-2 rounded-xl ${strategicData.cashDays > 30 ? 'bg-emerald-50 text-emerald-700 dark:text-emerald-300 dark:bg-slate-700' : 'bg-amber-50 text-amber-700 dark:text-amber-300 dark:bg-slate-700'}`}><Clock size={20} /></div>
                         </div>
-                        <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden dark:bg-slate-700">
                             <div className={`h-full transition-all duration-1000 ${strategicData.cashDays > 30 ? 'bg-emerald-500' : strategicData.cashDays > 15 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${Math.min((strategicData.cashDays / 60) * 100, 100)}%` }} />
                         </div>
                     </Card>
@@ -974,13 +812,13 @@ export const Reports: React.FC = () => {
                     <Card className="p-6 border-l-4 border-orange-500">
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Dependência de Crédito</h4>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase tracking-widest">Dependência de Crédito</h4>
                                 <h3 className="text-xl font-black text-slate-800 dark:text-white mt-1">{strategicData.creditDependency.toFixed(1)}%</h3>
                             </div>
-                            <div className="p-2 bg-orange-50 text-orange-500 rounded-xl"><CreditCard size={20} /></div>
+                            <div className="p-2 bg-orange-50 text-orange-700 dark:text-orange-300 rounded-xl dark:bg-slate-700"><CreditCard size={20} /></div>
                         </div>
-                        <p className="text-[9px] text-gray-400 font-bold uppercase leading-tight italic">
-                            Quanto da receita depende de vendas parceladas
+                        <p className="text-[9px] text-gray-600 dark:text-gray-300 font-bold uppercase leading-tight italic">
+                            Parte das vendas paga no cartão de crédito
                         </p>
                     </Card>
                 </div>
@@ -994,35 +832,39 @@ export const Reports: React.FC = () => {
                         <div className="space-y-3">
                             <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-wine-100/50 flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-red-100 text-red-600 rounded-lg"><Zap size={14} /></div>
+                                    <div className="p-2 bg-red-100 text-red-700 dark:text-red-200 rounded-lg dark:bg-slate-700"><Zap size={14} /></div>
                                     <div>
-                                        <p className="text-[9px] font-black text-gray-400 uppercase">Maior Crescimento de Despesa</p>
-                                        <p className="text-xs font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{strategicData.bottleneckCat.cat}</p>
+                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-300 uppercase">Maior Crescimento de Despesa</p>
+                                        <p className="text-xs font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{strategicData.bottleneckCat?.cat || 'Nenhuma'}</p>
                                     </div>
                                 </div>
-                                <span className="text-[10px] font-black text-red-600">+{strategicData.bottleneckCat.growth > 0 ? strategicData.bottleneckCat.growth.toFixed(0) : '0'} %</span>
+                                <span data-testid="maior-crescimento" className="text-[10px] font-black text-red-600 text-right dark:text-red-200">
+                                    {strategicData.bottleneckCat
+                                        ? `+R$ ${formatCurrency(strategicData.bottleneckCat.growth)}${strategicData.bottleneckCat.pct !== null ? ` (${pctText(strategicData.bottleneckCat.pct)})` : ' (nova)'}`
+                                        : 'sem aumento'}
+                                </span>
                             </div>
 
                             <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-wine-100/50 flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-amber-100 text-amber-600 rounded-lg"><Package size={14} /></div>
+                                    <div className="p-2 bg-amber-100 text-amber-700 dark:text-amber-300 rounded-lg dark:bg-slate-700"><Package size={14} /></div>
                                     <div>
-                                        <p className="text-[9px] font-black text-gray-400 uppercase">Menor Giro / Maior Custo</p>
+                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-300 uppercase">Menor Giro / Maior Custo</p>
                                         <p className="text-xs font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{strategicData.bottleneckProduct?.name || 'Nenhum'}</p>
                                     </div>
                                 </div>
-                                <span className="text-[10px] font-black text-amber-600">R$ {formatCurrency(strategicData.bottleneckProduct?.cost || 0)}</span>
+                                <span className="text-[10px] font-black text-amber-700 dark:text-amber-300">R$ {formatCurrency(strategicData.bottleneckProduct?.cost || 0)}</span>
                             </div>
 
                             <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-wine-100/50 flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-blue-100 text-blue-600 rounded-lg"><Activity size={14} /></div>
+                                    <div className="p-2 bg-blue-100 text-blue-600 rounded-lg dark:bg-slate-700 dark:text-blue-300"><Activity size={14} /></div>
                                     <div>
-                                        <p className="text-[9px] font-black text-gray-400 uppercase">Alto Volume / Baixa Margem</p>
+                                        <p className="text-[9px] font-black text-gray-600 dark:text-gray-300 uppercase">Alto Volume / Baixa Margem</p>
                                         <p className="text-xs font-bold text-wine-900 dark:text-white truncate max-w-[150px]">{strategicData.bottleneckLowMargin?.name || 'Nenhum'}</p>
                                     </div>
                                 </div>
-                                <span className="text-[10px] font-black text-blue-600">{strategicData.bottleneckLowMargin?.margin.toFixed(1)}% MG</span>
+                                <span className="text-[10px] font-black text-blue-600 dark:text-blue-300">{strategicData.bottleneckLowMargin?.margin.toFixed(1)}% MG</span>
                             </div>
                         </div>
                     </Card>
@@ -1032,24 +874,24 @@ export const Reports: React.FC = () => {
                             <Percent size={16} /> Qualidade da Receita
                         </h3>
                         <div className="grid grid-cols-2 gap-4 h-[120px]">
-                            <div className="p-4 bg-emerald-50 rounded-2xl text-center flex flex-col justify-center">
-                                <p className="text-[9px] font-black text-emerald-800 uppercase mb-1">À Vista</p>
-                                <p className="text-lg font-black text-emerald-900">R$ {formatCurrency(strategicData.revenueQuality.cash)}</p>
+                            <div className="p-4 bg-emerald-50 rounded-2xl text-center flex flex-col justify-center dark:bg-slate-700">
+                                <p className="text-[9px] font-black text-emerald-800 uppercase mb-1 dark:text-emerald-300">À vista e crédito 1x</p>
+                                <p className="text-lg font-black text-emerald-900 dark:text-emerald-300">R$ {formatCurrency(strategicData.revenueQuality.cash)}</p>
                             </div>
-                            <div className="p-4 bg-wine-50 rounded-2xl text-center flex flex-col justify-center">
-                                <p className="text-[9px] font-black text-wine-800 uppercase mb-1">Parcelada</p>
-                                <p className="text-lg font-black text-wine-900">R$ {formatCurrency(strategicData.revenueQuality.installment)}</p>
+                            <div className="p-4 bg-wine-50 rounded-2xl text-center flex flex-col justify-center dark:bg-slate-700">
+                                <p className="text-[9px] font-black text-wine-800 uppercase mb-1 dark:text-wine-300">Parcelada (2x ou mais)</p>
+                                <p className="text-lg font-black text-wine-900 dark:text-wine-300">R$ {formatCurrency(strategicData.revenueQuality.installment)}</p>
                             </div>
                         </div>
                         <div className="mt-4 pt-4 border-t border-wine-100">
-                            <div className="flex justify-between items-center text-[10px] font-black text-wine-900 uppercase">
+                            <div className="flex justify-between items-center text-[10px] font-black text-wine-900 uppercase dark:text-wine-300">
                                 <span>Ticket Médio por Canal</span>
                             </div>
                             <div className="mt-2 space-y-1">
                                 {Object.entries(strategicData.revenueQuality.ticketByMethod).slice(0, 3).map(([method, stats]: [string, any]) => (
                                     <div key={method} className="flex justify-between text-[11px]">
-                                        <span className="text-gray-400 uppercase">{method}</span>
-                                        <span className="font-black text-wine-900">R$ {formatCurrency(stats.total / stats.count)}</span>
+                                        <span className="text-gray-600 dark:text-gray-300 uppercase">{method}</span>
+                                        <span className="font-black text-wine-900 dark:text-wine-300">R$ {formatCurrency(stats.total / stats.count)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -1061,32 +903,32 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-2">
                         <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase flex items-center gap-2">
-                            <CalendarDays size={20} className="text-wine-600" /> Previsão de Caixa (Projeção)
+                            <CalendarDays size={20} className="text-wine-600 dark:text-wine-300" /> Previsão de Caixa (Projeção)
                         </h3>
-                        <p className="text-[9px] text-wine-400 font-bold uppercase bg-wine-50 px-3 py-1 rounded-full">
-                            Baseado em Médias (Últ. 3 meses) com -15% de margem no faturamento
+                        <p className="text-[9px] text-wine-ink dark:text-wine-300 font-bold uppercase bg-wine-50 px-3 py-1 rounded-full dark:bg-slate-700">
+                            Entradas: o maior entre o que falta receber e 85% da média de vendas. Saídas: o maior entre o que falta pagar e a média de gastos (últ. 3 meses)
                         </p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         {strategicData.forecast.map((f, i) => (
                             <div key={i} className={`p-5 rounded-3xl border-2 transition-all ${f.projectedBalance >= 0 ? 'border-emerald-100 bg-emerald-50/20' : 'border-red-100 bg-red-50/20'}`}>
                                 <div className="flex justify-between items-center mb-4">
-                                    <span className="text-[10px] font-black uppercase text-gray-500">{f.label}</span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${f.projectedBalance >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                                    <span className="text-[10px] font-black uppercase text-gray-500 dark:text-slate-300">{f.label}</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${f.projectedBalance >= 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-slate-700 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-slate-700 dark:text-red-200'}`}>
                                         {f.projectedBalance >= 0 ? 'Saldo Positivo' : 'Saldo Negativo'}
                                     </span>
                                 </div>
-                                <h4 className={`text-2xl font-black mb-4 ${f.projectedBalance >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                                <h4 className={`text-2xl font-black mb-4 ${f.projectedBalance >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-200'}`}>
                                     R$ {formatCurrency(f.projectedBalance)}
                                 </h4>
                                 <div className="space-y-2">
                                     <div className="flex justify-between text-[10px] font-bold">
-                                        <span className="text-gray-400">ENTRADAS PREV.</span>
-                                        <span className="text-emerald-600">R$ {formatCurrency(f.income)}</span>
+                                        <span className="text-gray-600 dark:text-gray-300">ENTRADAS PREV.</span>
+                                        <span className="text-emerald-700 dark:text-emerald-300">R$ {formatCurrency(f.income)}</span>
                                     </div>
                                     <div className="flex justify-between text-[10px] font-bold">
-                                        <span className="text-gray-400">SAÍDAS PREV.</span>
-                                        <span className="text-red-500">R$ {formatCurrency(f.expenses)}</span>
+                                        <span className="text-gray-600 dark:text-gray-300">SAÍDAS PREV.</span>
+                                        <span className="text-red-600 dark:text-red-200">R$ {formatCurrency(f.expenses)}</span>
                                     </div>
                                 </div>
                             </div>
@@ -1098,26 +940,29 @@ export const Reports: React.FC = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <Card className="p-6">
                         <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase tracking-tighter">Demonstrativo de Resultado (DRE) Detalhado</h3>
+                            <div>
+                                <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase tracking-tighter">Resultado de caixa (DRE)</h3>
+                                <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold">Entradas pagas menos saídas pagas, pela data de vencimento. Não é o "Lucro das vendas" do gráfico.</p>
+                            </div>
                             <Button variant="outline" size="sm" onClick={() => exportToExcel([
-                                { Descrição: 'Receita Bruta', Valor: financialReport.revenue },
-                                { Descrição: 'Custos (CMV)', Valor: financialReport.costOfGoods },
-                                { Descrição: 'Lucro Bruto', Valor: financialReport.grossProfit },
+                                { Descrição: 'Entradas pagas', Valor: financialReport.revenue },
+                                { Descrição: 'Compras e custos diretos pagos', Valor: financialReport.costOfGoods },
+                                { Descrição: 'Resultado após custos diretos', Valor: financialReport.grossProfit },
                                 ...Object.entries(financialReport.expensesGrouped).map(([cat, data]: [string, any]) => ({ Descrição: `Despesa: ${cat}`, Valor: data.value })),
-                                { Descrição: 'Lucro Líquido', Valor: financialReport.netoProfit }
-                            ], 'DRE_Detalhado')}><Download size={14} className="mr-2" /> Exportar</Button>
+                                { Descrição: 'Resultado de caixa', Valor: financialReport.netoProfit }
+                            ], 'Resultado_de_caixa')}><Download size={14} className="mr-2" /> Exportar</Button>
                         </div>
                         <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
                             <section>
-                                <h4 className="text-[10px] font-black text-gray-400 uppercase mb-2">Receitas e Custos Diretos</h4>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase mb-2">Receitas e Custos Diretos</h4>
                                 <DRERow 
-                                    label="(+) Receita Operacional Bruta" 
+                                    label="(+) Entradas pagas" 
                                     value={financialReport.revenue} 
                                     isBold 
                                     onClick={() => handleOpenDrillDown('Receitas (Entradas)', (transactions || []).filter(t => isInRange(t.dueDate) && t.status === 'PAID' && t.type === 'INCOME'), 'EXPENSE')}
                                 />
                                 <DRERow 
-                                    label="(-) Compras e Despesas (CMV)" 
+                                    label="(-) Compras e custos diretos pagos" 
                                     value={financialReport.directCostsFromTrans} 
                                     isNegative 
                                     onClick={() => {
@@ -1131,13 +976,13 @@ export const Reports: React.FC = () => {
                                     }}
                                 />
                                 <div className="h-px bg-wine-100 my-2" />
-                                <DRERow label="(=) LUCRO BRUTO" value={financialReport.grossProfit} isBold highlight isNegative={financialReport.grossProfit < 0} />
+                                <DRERow label="(=) Resultado após custos diretos" value={financialReport.grossProfit} isBold highlight isNegative={financialReport.grossProfit < 0} />
                             </section>
 
                             <section className="mt-6">
-                                <h4 className="text-[10px] font-black text-gray-400 uppercase mb-2">Despesas Operacionais</h4>
+                                <h4 className="text-[10px] font-black text-gray-600 dark:text-gray-300 uppercase mb-2">Despesas Operacionais</h4>
                                 {Object.entries(financialReport.expensesGrouped).filter(([_, data]: [string, any]) => !data.isCost).length === 0 ? (
-                                    <p className="text-[10px] text-gray-400 font-bold uppercase py-2">Nenhuma despesa no período</p>
+                                    <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase py-2">Nenhuma despesa no período</p>
                                 ) : Object.entries(financialReport.expensesGrouped)
                                     .filter(([_, data]: [string, any]) => !data.isCost)
                                     .sort((a: any, b: any) => b[1].value - a[1].value)
@@ -1171,7 +1016,7 @@ export const Reports: React.FC = () => {
                             </section>
 
                             <section className="mt-6 pt-4 border-t-2 border-wine-50">
-                                <DRERow label="(=) RESULTADO LÍQUIDO DO PERÍODO" value={financialReport.netoProfit} isBold highlight isNegative={financialReport.netoProfit < 0} />
+                                <DRERow label="(=) Resultado de caixa do período" value={financialReport.netoProfit} isBold highlight isNegative={financialReport.netoProfit < 0} />
                             </section>
                         </div>
                     </Card>
@@ -1202,11 +1047,19 @@ export const Reports: React.FC = () => {
     const renderSales = () => (
         <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <InventoryCard title="Total Faturado" value={`R$ ${formatCurrency(salesReport.totalRevenue)}`} icon={<DollarSign />} color="text-emerald-600" />
-                <InventoryCard title="Qtd Vendida" value={salesReport.totalQuantity.toString()} icon={<ShoppingBag />} color="text-wine-600" />
-                <InventoryCard title="Ticket Médio" value={`R$ ${formatCurrency(salesReport.averageTicket)}`} icon={<Activity />} color="text-blue-600" />
-                <InventoryCard title="Lucro Estimado" value={`R$ ${formatCurrency(salesReport.estimatedProfit)}`} icon={<TrendingUp />} color="text-emerald-600" />
+                <InventoryCard title="Total vendido" value={`R$ ${formatCurrency(salesSeriesData.kpis.total)}`} icon={<DollarSign />} color="text-emerald-700 dark:text-emerald-300" />
+                <InventoryCard title="Quantidade de vendas" value={salesSeriesData.kpis.count.toString()} icon={<ShoppingBag />} color="text-wine-ink dark:text-wine-300" subtitle={`${salesReport.totalQuantity} unidade(s) vendida(s)`} />
+                <InventoryCard title="Ticket médio" value={`R$ ${formatCurrency(salesSeriesData.kpis.averageTicket)}`} icon={<Activity />} color="text-blue-600 dark:text-blue-300" />
+                <InventoryCard title="Lucro das vendas" value={`R$ ${formatCurrency(periodSalesProfit.lucro)}`} icon={<TrendingUp />} color="text-emerald-700 dark:text-emerald-300"
+                    subtitle={`Vendas menos custo dos produtos e taxa de cartão (R$ ${formatCurrency(periodSalesProfit.custos)}) e despesas pagas (R$ ${formatCurrency(periodSalesProfit.despesas)})`} />
             </div>
+
+            <SalesPeriodChart
+                variant="desktop"
+                buckets={salesSeriesData.buckets}
+                granularity={salesGranularity}
+                onGranularityChange={setSalesGranularity}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card className="p-6 lg:col-span-2">
@@ -1244,14 +1097,14 @@ export const Reports: React.FC = () => {
     const renderInventory = () => (
         <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <InventoryCard title="Valor Imobilizado" value={`R$ ${formatCurrency(inventoryReport.totalValue)}`} icon={<DollarSign />} color="text-emerald-600" />
-                <InventoryCard title="Estoque Baixo / Crítico" value={inventoryReport.lowStock.length.toString()} icon={<AlertCircle />} color="text-red-600" />
+                <InventoryCard title="Valor Imobilizado" value={`R$ ${formatCurrency(inventoryReport.totalValue)}`} icon={<DollarSign />} color="text-emerald-700 dark:text-emerald-300" />
+                <InventoryCard title="Estoque Baixo / Crítico" value={inventoryReport.lowStock.length.toString()} icon={<AlertCircle />} color="text-red-600 dark:text-red-200" />
                 <InventoryCard 
-                    title="Orçamento de Compras (90d)" 
-                    value={`R$ ${formatCurrency(inventoryReport.forecast90Days)}`} 
+                    title="Compras dos últimos 90 dias" 
+                    value={`R$ ${formatCurrency(inventoryReport.purchases90Days)}`} 
                     icon={<TrendingUp />} 
-                    color="text-blue-600" 
-                    subtitle="Estimativa de gasto necessário para repor o estoque nos próximos 3 meses."
+                    color="text-blue-600 dark:text-blue-300" 
+                    subtitle="Gasto passado: entradas de estoque pelo custo pago em cada compra."
                 />
             </div>
 
@@ -1259,7 +1112,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-red-100 rounded-lg text-red-600"><AlertCircle size={20} /></div>
+                            <div className="p-2 bg-red-100 rounded-lg text-red-700 dark:text-red-200 dark:bg-slate-700"><AlertCircle size={20} /></div>
                             <h3 className="text-lg font-black uppercase tracking-tighter">Reposição Crítica</h3>
                         </div>
                         <Button variant="ghost" size="sm" onClick={() => exportToExcel(inventoryReport.lowStock, 'Estoque_Baixo')}><Download size={16} className="mr-2" /> Exportar</Button>
@@ -1270,7 +1123,7 @@ export const Reports: React.FC = () => {
                                 <tr>
                                     <th className="p-3 rounded-tl-lg">Produto</th>
                                     <th className="p-3">Categoria</th>
-                                    <th className="p-3 text-center">Und Medida</th>
+                                    <th className="p-3 text-center">Unidade</th>
                                     <th className="p-3 text-right">Estoque Min.</th>
                                     <th className="p-3 text-right">Quant. Atual</th>
                                     <th className="p-3 rounded-tr-lg text-center">Status</th>
@@ -1279,16 +1132,16 @@ export const Reports: React.FC = () => {
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                                 {inventoryReport.lowStock.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="text-center text-gray-400 py-8 text-xs font-bold uppercase">Nenhum item em estoque baixo</td>
+                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Nenhum item em estoque baixo</td>
                                     </tr>
                                 )}
                                 {inventoryReport.lowStock.map((p, i) => (
                                     <tr key={i} className="hover:bg-wine-50/30 transition-colors">
                                         <td className="p-3 font-bold">{p.name}</td>
-                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-500">{p.category}</td>
-                                        <td className="p-3 text-center font-bold text-gray-500">{p.unit || 'UN'}</td>
-                                        <td className="p-3 text-right font-bold text-gray-500">{p.minStock}</td>
-                                        <td className="p-3 text-right font-black text-red-600">{p.quantity}</td>
+                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{p.category}</td>
+                                        <td className="p-3 text-center font-bold text-gray-500 dark:text-slate-300">{p.unit || 'un'}</td>
+                                        <td className="p-3 text-right font-bold text-gray-500 dark:text-slate-300">{p.minStock}</td>
+                                        <td className="p-3 text-right font-black text-red-600 dark:text-red-200">{p.quantity}</td>
                                         <td className="p-3">
                                             <div className="w-full max-w-[100px] mx-auto h-2 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden">
                                                 <div className="h-full bg-red-500" style={{ width: `${Math.min(((Number(p.quantity) || 0) / (Number(p.minStock) || 1)) * 100, 100)}%` }} />
@@ -1304,7 +1157,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-emerald-100 rounded-lg text-emerald-600"><TrendingUp size={20} /></div>
+                            <div className="p-2 bg-emerald-100 rounded-lg text-emerald-700 dark:text-emerald-300 dark:bg-slate-700"><TrendingUp size={20} /></div>
                             <h3 className="text-lg font-black uppercase tracking-tighter">Alto Giro (Últimos 60 dias)</h3>
                         </div>
                     </div>
@@ -1323,17 +1176,17 @@ export const Reports: React.FC = () => {
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                                 {inventoryReport.highTurnover.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="text-center text-gray-400 py-8 text-xs font-bold uppercase">Nenhuma venda nos últimos 60 dias</td>
+                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Nenhuma venda nos últimos 60 dias</td>
                                     </tr>
                                 )}
                                 {inventoryReport.highTurnover.map((item, i) => (
                                     <tr key={i} className="hover:bg-wine-50/30 transition-colors">
                                         <td className="p-3 font-bold">{item.product.name}</td>
-                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-500">{item.product.category}</td>
-                                        <td className="p-3 text-right font-black text-amber-600">{item.avgTurnoverDays >= 999 ? 'N/A' : `${Math.round(item.avgTurnoverDays)} dias`}</td>
-                                        <td className="p-3 text-right font-bold text-gray-500">R$ {formatCurrency(item.quantity > 0 ? item.revenue / item.quantity : 0)}</td>
-                                        <td className="p-3 text-right font-black text-emerald-600">{item.quantity} un.</td>
-                                        <td className="p-3 text-right font-black text-emerald-700">R$ {formatCurrency(item.revenue)}</td>
+                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{item.product.category}</td>
+                                        <td className="p-3 text-right font-black text-amber-700 dark:text-amber-300">{item.avgTurnoverDays >= 999 ? 'N/A' : `${Math.round(item.avgTurnoverDays)} dias`}</td>
+                                        <td className="p-3 text-right font-bold text-gray-500 dark:text-slate-300">R$ {formatCurrency(item.quantity > 0 ? item.revenue / item.quantity : 0)}</td>
+                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-300">{item.quantity} {item.product.unit || 'un'}.</td>
+                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-300">R$ {formatCurrency(item.revenue)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -1344,7 +1197,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-blue-100 rounded-lg text-blue-600"><ShoppingBag size={20} /></div>
+                            <div className="p-2 bg-blue-100 rounded-lg text-blue-600 dark:bg-slate-700 dark:text-blue-300"><ShoppingBag size={20} /></div>
                             <h3 className="text-lg font-black uppercase tracking-tighter">Previsão de Compras (45 dias)</h3>
                         </div>
                     </div>
@@ -1360,28 +1213,20 @@ export const Reports: React.FC = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
-                                {inventoryReport.highTurnover.length === 0 && (
+                                {inventoryReport.purchaseForecast.length === 0 && (
                                     <tr>
-                                        <td colSpan={5} className="text-center text-gray-400 py-8 text-xs font-bold uppercase">Sem dados suficientes para previsão</td>
+                                        <td colSpan={5} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Sem vendas nos últimos 60 dias para prever</td>
                                     </tr>
                                 )}
-                                {inventoryReport.highTurnover.map((item, i) => {
-                                    if (item.avgTurnoverDays >= 999 || item.avgTurnoverDays === 0) return null;
-                                    // Formula: (quantity sold / days taken) * 45 days
-                                    const suggestedQty = Math.ceil((item.quantity / item.avgTurnoverDays) * 45);
-                                    if (suggestedQty <= 0) return null;
-                                    const estimatedCost = suggestedQty * (Number(item.product.cost) || 0);
-                                    
-                                    return (
-                                        <tr key={`prev-${i}`} className="hover:bg-wine-50/30 transition-colors">
-                                            <td className="p-3 font-bold">{item.product.name}</td>
-                                            <td className="p-3 text-[10px] uppercase font-bold text-wine-500">{item.product.category}</td>
-                                            <td className="p-3 text-right font-bold text-gray-500">{item.quantity} un. em {Math.round(item.avgTurnoverDays)} dias</td>
-                                            <td className="p-3 text-right font-black text-blue-600">{suggestedQty} un.</td>
-                                            <td className="p-3 text-right font-black text-blue-700">R$ {formatCurrency(estimatedCost)}</td>
-                                        </tr>
-                                    );
-                                })}
+                                {inventoryReport.purchaseForecast.map((item, i) => (
+                                    <tr key={`prev-${i}`} className="hover:bg-wine-50/30 transition-colors">
+                                        <td className="p-3 font-bold">{item.product.name}</td>
+                                        <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{item.product.category}</td>
+                                        <td className="p-3 text-right font-bold text-gray-500 dark:text-slate-300">{item.quantity} {item.product.unit || 'un'}. em 60 dias</td>
+                                        <td className="p-3 text-right font-black text-blue-600 dark:text-blue-300">{item.suggestedQty} {item.product.unit || 'un'}.</td>
+                                        <td className="p-3 text-right font-black text-blue-700 dark:text-blue-300">R$ {formatCurrency(item.estimatedCost)}</td>
+                                    </tr>
+                                ))}
                             </tbody>
                         </table>
                     </div>
@@ -1390,8 +1235,8 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center gap-2">
-                            <div className="p-2 bg-amber-100 rounded-lg text-amber-600"><Activity size={20} /></div>
-                            <h3 className="text-lg font-black uppercase tracking-tighter">Baixo Giro (+90 dias no estoque)</h3>
+                            <div className="p-2 bg-amber-100 rounded-lg text-amber-700 dark:text-amber-300 dark:bg-slate-700"><Activity size={20} /></div>
+                            <h3 className="text-lg font-black uppercase tracking-tighter">Baixo Giro (sem venda há +90 dias)</h3>
                         </div>
                         <Button variant="ghost" size="sm" onClick={() => exportToExcel(inventoryReport.stagnant, 'Produtos_Baixo_Giro')}><Download size={16} className="mr-2" /> Exportar</Button>
                     </div>
@@ -1401,8 +1246,8 @@ export const Reports: React.FC = () => {
                                 <tr>
                                     <th className="p-3 rounded-tl-lg">Produto</th>
                                     <th className="p-3">Categoria</th>
-                                    <th className="p-3 text-center">Data Entrada</th>
-                                    <th className="p-3 text-center">Dias em Estoque</th>
+                                    <th className="p-3 text-center">Parado desde</th>
+                                    <th className="p-3 text-center">Dias parado</th>
                                     <th className="p-3 text-right">Quant. Atual</th>
                                     <th className="p-3 rounded-tr-lg text-right">Capital Preso</th>
                                 </tr>
@@ -1410,20 +1255,18 @@ export const Reports: React.FC = () => {
                             <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                                 {inventoryReport.stagnant.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="text-center text-gray-400 py-8 text-xs font-bold uppercase">Nenhum produto de baixo giro</td>
+                                        <td colSpan={6} className="text-center text-gray-600 dark:text-gray-300 py-8 text-xs font-bold uppercase">Nenhum produto de baixo giro</td>
                                     </tr>
                                 )}
                                 {inventoryReport.stagnant.map((p, i) => {
-                                    const entryDate = p.entryDate ? new Date(p.entryDate) : null;
-                                    const daysInStock = entryDate ? Math.floor((new Date().getTime() - entryDate.getTime()) / (1000 * 3600 * 24)) : 0;
                                     return (
                                         <tr key={i} className="hover:bg-wine-50/30 transition-colors">
                                             <td className="p-3 font-bold">{p.name}</td>
-                                            <td className="p-3 text-[10px] uppercase font-bold text-wine-500">{p.category}</td>
-                                            <td className="p-3 text-center font-bold text-gray-500">{entryDate ? entryDate.toLocaleDateString('pt-BR') : 'N/A'}</td>
-                                            <td className="p-3 text-center font-bold text-amber-600">{entryDate ? `${daysInStock} dias` : 'N/A'}</td>
-                                            <td className="p-3 text-right font-black">{p.quantity} un.</td>
-                                            <td className="p-3 text-right font-black text-amber-700">R$ {formatCurrency((Number(p.quantity) || 0) * (Number(p.cost) || 0))}</td>
+                                            <td className="p-3 text-[10px] uppercase font-bold text-wine-ink dark:text-wine-300">{p.category}</td>
+                                            <td className="p-3 text-center font-bold text-gray-500 dark:text-slate-300">{p.since ? `${formatDisplayDate(p.since)} (${p.sinceKind === 'venda' ? 'última venda' : 'entrada'})` : 'sem data'}</td>
+                                            <td className="p-3 text-center font-bold text-amber-700 dark:text-amber-300">{p.daysStopped !== null ? `${p.daysStopped} dias` : 'sem data'}</td>
+                                            <td className="p-3 text-right font-black">{p.quantity} {p.unit || 'un'}.</td>
+                                            <td className="p-3 text-right font-black text-amber-700 dark:text-amber-300">R$ {formatCurrency((Number(p.quantity) || 0) * (Number(p.cost) || 0))}</td>
                                         </tr>
                                     );
                                 })}
@@ -1434,6 +1277,18 @@ export const Reports: React.FC = () => {
             </div>
         </div>
     );
+
+    // Situação da conta em português; pendente com vencimento passado aparece como atrasada.
+    const expenseStatusLabel = (status: string, dueDate?: string) => {
+        if (status === 'PAID') return 'Pago';
+        if (status === 'LATE') return 'Atrasado';
+        if (status === 'PENDING') {
+            const todayKey = formatISO(new Date()).slice(0, 10);
+            return dueDate && dueDate.slice(0, 10) < todayKey ? 'Atrasado' : 'Pendente';
+        }
+        if (status === 'CANCELLED') return 'Cancelado';
+        return status;
+    };
 
     const renderExpenses = () => {
         let expenseTrans = transactions.filter(t => t.type === 'EXPENSE' && isInRange(t.dueDate));
@@ -1454,15 +1309,15 @@ export const Reports: React.FC = () => {
             <div className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <Card className="p-4 border-l-4 border-l-wine-600">
-                        <p className="text-[10px] font-black uppercase text-wine-500">Total Despesas</p>
+                        <p className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-300">Total Despesas</p>
                         <h4 className="text-xl font-black">R$ {formatCurrency(totals.total)}</h4>
                     </Card>
                     <Card className="p-4 border-l-4 border-l-emerald-500">
-                        <p className="text-[10px] font-black uppercase text-emerald-600">Pago</p>
+                        <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300">Pago</p>
                         <h4 className="text-xl font-black">R$ {formatCurrency(totals.paid)}</h4>
                     </Card>
                     <Card className="p-4 border-l-4 border-l-amber-500">
-                        <p className="text-[10px] font-black uppercase text-amber-600">Pendente/Atrasado</p>
+                        <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-300">Pendente/Atrasado</p>
                         <h4 className="text-xl font-black">R$ {formatCurrency(totals.pending)}</h4>
                     </Card>
                 </div>
@@ -1470,7 +1325,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6 mb-6">
                     <div className="flex justify-between items-center mb-6">
                         <h3 className="text-lg font-black text-wine-900 dark:text-white uppercase tracking-tighter">
-                            {drillDownGroup ? `Detalhes: ${categoryGroups.find(g => g.id === drillDownGroup)?.name || 'Sem Grupo'}` : 'Gastos por Grupo'}
+                            {drillDownGroup ? `Detalhes: ${categoryGroups.find(g => g.id === drillDownGroup)?.name || 'Sem Grupo'} (pagos)` : 'Gastos pagos por Grupo'}
                         </h3>
                         {drillDownGroup && (
                             <Button variant="ghost" size="sm" onClick={() => setDrillDownGroup(null)} className="text-[10px] uppercase font-bold">
@@ -1527,12 +1382,12 @@ export const Reports: React.FC = () => {
                                                 <span className="text-xs font-black uppercase text-wine-900 dark:text-white tracking-tight">{group}</span>
                                             </div>
                                             <div className="text-right">
-                                                <span className="text-sm font-mono font-bold text-wine-600 dark:text-wine-300">R$ {formatCurrency(data.value)}</span>
-                                                <p className="text-[10px] text-gray-400 font-bold uppercase">{((data.value / financialReport.expensesTotal) * 100).toFixed(1)}%</p>
+                                                <span className="text-sm font-mono font-bold text-wine-ink dark:text-wine-300">R$ {formatCurrency(data.value)}</span>
+                                                <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase">{((data.value / financialReport.expensesTotal) * 100).toFixed(1)}%</p>
                                             </div>
                                         </div>
                                     ))}
-                                    <p className="text-[9px] text-center text-wine-400 font-bold uppercase mt-6 pt-4 border-t border-wine-100/50">* Clique em um grupo ou fatia para visualizar detalhes</p>
+                                    <p className="text-[9px] text-center text-wine-ink dark:text-wine-300 font-bold uppercase mt-6 pt-4 border-t border-wine-100/50">* Clique em um grupo ou fatia para visualizar detalhes</p>
                                 </>
                             ) : (
                                 <>
@@ -1545,7 +1400,7 @@ export const Reports: React.FC = () => {
                                                     <span className="text-xs font-black uppercase text-wine-900 dark:text-white tracking-tight">{cat}</span>
                                                 </div>
                                                 <div className="text-right">
-                                                    <span className="text-sm font-mono font-bold text-wine-600 dark:text-wine-300">R$ {formatCurrency(value)}</span>
+                                                    <span className="text-sm font-mono font-bold text-wine-ink dark:text-wine-300">R$ {formatCurrency(value)}</span>
                                                 </div>
                                             </div>
                                         ))}
@@ -1607,18 +1462,18 @@ export const Reports: React.FC = () => {
                         <table className="w-full text-left text-sm">
                             <thead className="bg-wine-50 dark:bg-slate-700 text-wine-900 dark:text-white uppercase text-[10px] font-black">
                                 <tr>
-                                    <th className="p-3">Data</th>
+                                    <th className="p-3">Vencimento</th>
                                     <th className="p-3">Descrição</th>
                                     <th className="p-3">Status</th>
                                     <th className="p-3 text-right">Valor</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-wine-100 dark:divide-slate-700">
-                                {expenseTrans.sort((a, b) => parseISO(b.date).getTime() - parseISO(a.date).getTime()).map((t, i) => (
+                                {expenseTrans.sort((a, b) => parseISO(b.dueDate || b.date).getTime() - parseISO(a.dueDate || a.date).getTime()).map((t, i) => (
                                     <tr key={i} className="hover:bg-wine-50/50">
-                                        <td className="p-3">{formatDisplayDate(t.date)}</td>
+                                        <td className="p-3">{formatDisplayDate(t.dueDate || t.date)}</td>
                                         <td className="p-3 font-bold">{t.description}</td>
-                                        <td className="p-3 text-[10px] uppercase font-black">{t.status}</td>
+                                        <td className="p-3 text-[10px] uppercase font-black">{expenseStatusLabel(t.status, t.dueDate)}</td>
                                         <td className="p-3 text-right font-mono font-bold">R$ {formatCurrency(t.amount)}</td>
                                     </tr>
                                 ))}
@@ -1657,7 +1512,7 @@ export const Reports: React.FC = () => {
                 <Card className="p-6">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
-                            <thead className="bg-wine-50 text-wine-900 uppercase text-[10px] font-black">
+                            <thead className="bg-wine-50 text-wine-900 uppercase text-[10px] font-black dark:bg-slate-700 dark:text-wine-300">
                                 <tr>
                                     <th className="p-3">Cliente</th>
                                     <th className="p-3 text-right">Faturamento</th>
@@ -1667,7 +1522,7 @@ export const Reports: React.FC = () => {
                                 {customerReport.ranking.slice(0, 10).map((c, i) => (
                                     <tr key={i} className="border-b border-wine-50">
                                         <td className="p-3 font-bold">{c.name}</td>
-                                        <td className="p-3 text-right font-black text-emerald-600">R$ {formatCurrency(c.revenue)}</td>
+                                        <td className="p-3 text-right font-black text-emerald-700 dark:text-emerald-300">R$ {formatCurrency(c.revenue)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -1695,13 +1550,13 @@ export const Reports: React.FC = () => {
         const today = new Date();
         for (let i = 0; i < 6; i++) {
             const m = new Date(today.getFullYear(), today.getMonth() + i, 1);
-            const key = m.toISOString().slice(0, 7); // "YYYY-MM"
+            const key = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`; // "YYYY-MM"
             groupedByMonth[key] = [];
         }
 
         allItems.forEach(item => {
-            const d = new Date(item.dueDate);
-            const key = d.toISOString().slice(0, 7);
+            // Mês pela data local (sem o fuso empurrar o dia 1º para o mês anterior).
+            const key = (item.dueDate || '').slice(0, 7);
             if (!groupedByMonth[key]) groupedByMonth[key] = [];
             groupedByMonth[key].push(item);
         });
@@ -1715,13 +1570,13 @@ export const Reports: React.FC = () => {
                     <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
                         <div>
                             <h3 className="text-sm font-black text-wine-900 dark:text-white uppercase tracking-tighter flex items-center gap-2">
-                                <Zap size={16} className="text-amber-500" />
+                                <Zap size={16} className="text-amber-500 dark:text-amber-300" />
                                 Simulador de Boletos
                             </h3>
-                            <p className="text-[10px] text-gray-500 font-bold uppercase mt-1">Veja o impacto no caixa futuro antes de fechar o negócio</p>
+                            <p className="text-[10px] text-gray-500 font-bold uppercase mt-1 dark:text-slate-300">Veja o impacto no caixa futuro antes de fechar o negócio</p>
                         </div>
                         {simulations.length > 0 && (
-                            <Button variant="outline" size="sm" className="text-[10px] text-red-500 border-red-200" onClick={() => setShowClearSimulationsModal(true)}>
+                            <Button variant="outline" size="sm" className="text-[10px] text-red-600 dark:text-red-200 border-red-200" onClick={() => setShowClearSimulationsModal(true)}>
                                 Limpar Simulações
                             </Button>
                         )}
@@ -1776,14 +1631,14 @@ export const Reports: React.FC = () => {
                                 return (
                                     <div key={monthKey} className={`w-[280px] shrink-0 bg-white dark:bg-slate-800 rounded-2xl border ${isSimulatedTarget ? 'border-amber-300 dark:border-amber-700/50 shadow-md transform scale-[1.02] transition-transform' : 'border-wine-100 dark:border-slate-700'} overflow-hidden flex flex-col`}>
                                         <div className={`p-4 border-b ${isSimulatedTarget ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700/50' : 'bg-wine-50/50 dark:bg-slate-800 border-wine-100 dark:border-slate-700'}`}>
-                                            <h4 className="text-xs font-black uppercase text-gray-500 mb-1">{monthName}</h4>
-                                            <h3 className={`text-xl font-black ${isSimulatedTarget ? 'text-amber-700 dark:text-amber-400' : 'text-wine-900 dark:text-white'}`}>
+                                            <h4 className="text-xs font-black uppercase text-gray-500 mb-1 dark:text-slate-300">{monthName}</h4>
+                                            <h3 className={`text-xl font-black ${isSimulatedTarget ? 'text-amber-700 dark:text-amber-300' : 'text-wine-900 dark:text-white'}`}>
                                                 R$ {formatCurrency(total)}
                                             </h3>
                                         </div>
                                         <div className="p-4 flex-1 space-y-3 overflow-y-auto max-h-[500px] custom-scrollbar bg-gray-50/50 dark:bg-slate-900/20">
                                             {items.length === 0 && (
-                                                <p className="text-[10px] uppercase font-bold text-gray-400 text-center py-4">Nenhum boleto</p>
+                                                <p className="text-[10px] uppercase font-bold text-gray-600 dark:text-gray-300 text-center py-4">Nenhum boleto</p>
                                             )}
                                             {items.map((item, i) => (
                                                 <div key={i} className={`p-3 rounded-xl border ${item.isSimulation ? 'bg-amber-50 border-amber-200 border-dashed dark:bg-amber-900/20 dark:border-amber-700/50' : 'bg-white dark:bg-slate-800 border-wine-100 dark:border-slate-700'} shadow-sm`}>
@@ -1793,22 +1648,22 @@ export const Reports: React.FC = () => {
                                                             {item.isSimulation && (
                                                                 <button 
                                                                     onClick={() => deleteSimulationGroup(item.groupId)}
-                                                                    className="text-[9px] font-black uppercase text-red-500 hover:text-red-700 mt-1 flex items-center gap-1 transition-colors"
+                                                                    className="text-[9px] font-black uppercase text-red-600 dark:text-red-200 hover:text-red-700 mt-1 flex items-center gap-1 transition-colors"
                                                                     title="Excluir compra completa"
                                                                 >
                                                                     <Trash2 size={10} /> Excluir Compra
                                                                 </button>
                                                             )}
                                                         </div>
-                                                        <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${item.isSimulation ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-gray-300'}`}>
-                                                            {new Date(item.dueDate).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}
+                                                        <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${item.isSimulation ? 'bg-amber-100 text-amber-700 dark:bg-slate-700 dark:text-amber-300' : 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-gray-300'}`}>
+                                                            {parseISO(item.dueDate).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}
                                                         </span>
                                                     </div>
                                                     <div className="flex justify-between items-end mt-3">
-                                                        <span className={`text-sm font-black tracking-tight ${item.isSimulation ? 'text-amber-600 dark:text-amber-400' : 'text-wine-700 dark:text-wine-400'}`}>
+                                                        <span className={`text-sm font-black tracking-tight ${item.isSimulation ? 'text-amber-700 dark:text-amber-300' : 'text-wine-700 dark:text-wine-300'}`}>
                                                             R$ {formatCurrency(item.amount)}
                                                         </span>
-                                                        {item.isSimulation && <span className="text-[8px] font-black uppercase text-amber-500 flex items-center gap-1"><Zap size={8} /> Projeção</span>}
+                                                        {item.isSimulation && <span className="text-[8px] font-black uppercase text-amber-700 dark:text-amber-300 flex items-center gap-1"><Zap size={8} /> Projeção</span>}
                                                     </div>
                                                 </div>
                                             ))}
@@ -1826,8 +1681,8 @@ export const Reports: React.FC = () => {
         <div className="space-y-6 animate-fade-in pb-10">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-2xl font-black text-wine-900 dark:text-white tracking-tighter uppercase">Central de Inteligência</h2>
-                    <p className="text-wine-500 text-sm font-medium">Relatórios estratégicos e indicadores em tempo real</p>
+                    <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Relatórios</h2>
+                    <p className="text-wine-ink dark:text-wine-300 text-sm font-medium">Vendas, despesas, estoque e resultado da loja no período</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-800 p-2 rounded-2xl border border-wine-100 dark:border-slate-700 shadow-xl flex flex-col lg:flex-row items-stretch lg:items-center gap-3 w-full lg:w-auto">
@@ -1843,7 +1698,7 @@ export const Reports: React.FC = () => {
                             <button
                                 key={t.id}
                                 onClick={() => setActiveTab(t.id as ReportTab)}
-                                className={`px-3 py-2 rounded-lg text-[10px] sm:text-xs font-black uppercase transition-all flex justify-center items-center gap-2 shrink-0 ${activeTab === t.id ? 'bg-wine-900 text-white shadow-md' : 'text-wine-500 hover:bg-wine-100'}`}
+                                className={`px-3 py-2 rounded-lg text-[10px] sm:text-xs font-black uppercase transition-all flex justify-center items-center gap-2 shrink-0 ${activeTab === t.id ? 'bg-wine-900 text-white shadow-md' : 'text-wine-ink dark:text-wine-300 hover:bg-wine-100'}`}
                             >
                                 {t.icon} <span className="sm:inline">{t.label}</span>
                             </button>
@@ -1872,7 +1727,7 @@ export const Reports: React.FC = () => {
                                     onClick={() => setTimeRange(opt.id as TimeRange)}
                                     className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${timeRange === opt.id
                                         ? 'bg-wine-900 text-white shadow-lg'
-                                        : 'text-wine-500 hover:bg-wine-100 dark:hover:bg-slate-600'
+                                        : 'text-wine-ink dark:text-wine-300 hover:bg-wine-100 dark:hover:bg-slate-600'
                                         }`}
                                 >
                                     {opt.label}
@@ -1882,7 +1737,7 @@ export const Reports: React.FC = () => {
 
                         {timeRange === 'MONTH' && (
                             <select
-                                value={selectedMonth}
+                                aria-label="Mês" value={selectedMonth}
                                 onChange={(e) => setSelectedMonth(Number(e.target.value))}
                                 className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100 outline-none"
                             >
@@ -1894,7 +1749,7 @@ export const Reports: React.FC = () => {
 
                         {(timeRange === 'MONTH' || timeRange === 'YEAR') && (
                             <select
-                                value={selectedYear}
+                                aria-label="Ano" value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                                 className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100 outline-none"
                             >
@@ -1906,14 +1761,14 @@ export const Reports: React.FC = () => {
                             <div className="flex items-center gap-2">
                                 <input
                                     type="date"
-                                    value={customStart}
+                                    aria-label="Data inicial" value={customStart}
                                     onChange={(e) => setCustomStart(e.target.value)}
                                     className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100"
                                 />
-                                <span className="text-wine-300">-</span>
+                                <span className="text-wine-ink dark:text-wine-300">-</span>
                                 <input
                                     type="date"
-                                    value={customEnd}
+                                    aria-label="Data final" value={customEnd}
                                     onChange={(e) => setCustomEnd(e.target.value)}
                                     className="bg-white dark:bg-slate-800 border border-wine-100 dark:border-slate-600 rounded-lg px-3 py-2 text-xs font-bold dark:text-gray-100"
                                 />
@@ -1922,6 +1777,12 @@ export const Reports: React.FC = () => {
                     </div>
                 </div>
             </div>
+
+            {loadLimitWarning.length > 0 && (
+                <div data-testid="aviso-limite" role="status" className="p-3 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200">
+                    Atenção: a lista de {loadLimitWarning.join(', ')} chegou ao limite carregado. Períodos antigos podem aparecer incompletos nos relatórios.
+                </div>
+            )}
 
             <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
                 {activeTab === 'FINANCIAL' && renderFinancial()}
@@ -1951,7 +1812,7 @@ export const Reports: React.FC = () => {
                         <tbody className="divide-y divide-wine-50 dark:divide-slate-700/50">
                             {drillDownModal.transactions.length === 0 && (
                                 <tr>
-                                    <td colSpan={5} className="text-center py-8 text-gray-400 font-bold uppercase text-xs">Nenhum registro encontrado</td>
+                                    <td colSpan={5} className="text-center py-8 text-gray-600 dark:text-gray-300 font-bold uppercase text-xs">Nenhum registro encontrado</td>
                                 </tr>
                             )}
                             {drillDownModal.transactions.map((item, i) => {
@@ -1964,17 +1825,17 @@ export const Reports: React.FC = () => {
                                 
                                 return (
                                     <tr key={i} className="hover:bg-wine-50/30 transition-colors">
-                                        <td className="p-3 font-medium text-gray-500">{new Date(item.date).toLocaleDateString('pt-BR')}</td>
+                                        <td className="p-3 font-medium text-gray-500 dark:text-slate-300">{formatDisplayDate(item.dueDate || item.date)}</td>
                                         <td className="p-3 font-bold">{item.description || item.customerName || 'Sem descrição'}</td>
                                         <td className="p-3">
-                                            <span className="text-[10px] font-black bg-wine-100 text-wine-700 px-2 py-0.5 rounded-full uppercase">
+                                            <span className="text-[10px] font-black bg-wine-100 text-wine-700 px-2 py-0.5 rounded-full uppercase dark:bg-slate-700 dark:text-wine-300">
                                                 {item.category || 'Geral'}
                                             </span>
                                         </td>
-                                        <td className="p-3 text-[10px] font-bold text-wine-600 uppercase">
-                                            {item.paymentMethod || '-'}
+                                        <td className="p-3 text-[10px] font-bold text-wine-ink dark:text-wine-300 uppercase">
+                                            {item.paymentMethod ? paymentMethodLabel(item.paymentMethod) : '-'}
                                         </td>
-                                        <td className={`p-3 text-right font-black ${drillDownModal.type === 'SALE' ? 'text-emerald-600' : 'text-red-600'}`}>
+                                        <td className={`p-3 text-right font-black ${drillDownModal.type === 'SALE' ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-200'}`}>
                                             R$ {formatCurrency(value)}
                                         </td>
                                     </tr>

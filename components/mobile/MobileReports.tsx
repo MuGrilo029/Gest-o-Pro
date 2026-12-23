@@ -1,8 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { formatCurrency, formatDisplayDate, isInRange } from '../../lib/utils';
+import { stagnantProducts } from '../../lib/reportCalc';
 import { isDirectCost, matchCategory } from '../../lib/reportRules';
+import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../../lib/salesSeries';
+import { SalesPeriodChart } from '../reports/SalesPeriodChart';
+import { ScreenErrorBoundary } from '../ScreenStatus';
+import { lazyScreen } from '../../lib/lazyScreen';
+
+// A biblioteca de gráficos é pesada: no celular ela só baixa quando esta tela abre, sem segurar os números.
+const TrendChart = lazyScreen(() => import('../reports/TrendChart'), 'TrendChart');
 
 type Period = 'TODAY' | 'WEEK' | 'MONTH' | 'YEAR';
 type Tab = 'FINANCIAL' | 'SALES' | 'STOCK' | 'EXPENSES' | 'CUSTOMERS' | 'BOLETOS';
@@ -23,7 +31,6 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'BOLETOS', label: 'Boletos' },
 ];
 
-const DAY = 86400000;
 
 const Kpi: React.FC<{ label: string; value: string; wide?: boolean }> = ({ label, value, wide }) => (
   <div className={`rounded-2xl bg-[#111827]/80 border border-white/10 p-3.5 ${wide ? 'col-span-2' : ''}`}>
@@ -38,16 +45,25 @@ const Empty: React.FC<{ text: string }> = ({ text }) => (
 
 /**
  * Relatórios no celular, com as mesmas regras do desktop (pages/Reports.tsx):
- * - DRE: lançamentos PAID pela data de vencimento; custo direto (CMV) x despesa operacional (lib/reportRules).
+ * - Resultado de caixa (DRE): lançamentos PAID pela data de vencimento; custo direto x despesa operacional (lib/reportRules).
  * - Vendas e Clientes: vendas COMPLETED do período.
- * - Estoque: valor (qtd x custo), estoque baixo (qtd <= mínimo) e baixo giro (com saldo e entrada há mais de 90 dias).
- * - Despesas: despesas do período por grupo, sem custos diretos (como o desktop).
+ * - Estoque: valor (qtd x custo), estoque baixo (qtd <= mínimo) e baixo giro (com saldo e sem venda há mais de 90 dias).
+ * - Despesas: despesas pagas do período por grupo, sem custos diretos (como o desktop).
  * - Boletos: boletos a pagar pendentes ou atrasados. As simulações ficam no desktop.
  */
 export const MobileReports: React.FC = () => {
   const { sales, transactions, products, categories, categoryGroups } = useAppStore();
   const [period, setPeriod] = useState<Period>('MONTH');
   const [tab, setTab] = useState<Tab>('FINANCIAL');
+  const [salesGran, setSalesGran] = useState<SeriesGranularity>('DAY');
+
+  // Vendas do período (mesmo filtro dos KPIs): gráfico, tabela e total usam esta lista.
+  const salesSeries = useMemo(() => {
+    const today = new Date();
+    const opts = { selectedMonth: today.getMonth(), selectedYear: today.getFullYear() };
+    const periodSales = (sales || []).filter(s => isInRange(s.date, period, opts));
+    return { kpis: computeSalesKpis(periodSales), buckets: buildSalesSeries(periodSales, salesGran) };
+  }, [sales, period, salesGran]);
 
   const data = useMemo(() => {
     const today = new Date();
@@ -80,31 +96,38 @@ export const MobileReports: React.FC = () => {
     const salesRevenue = periodSales.reduce((a, s) => a + (Number(s.total) || 0), 0);
     const byCustomer = new Map<string, { name: string; revenue: number; count: number }>();
     for (const s of periodSales) {
-      const name = s.customerName || 'Cliente Final';
-      const cur = byCustomer.get(name) || { name, revenue: 0, count: 0 };
+      // Mesmo cliente = mesmo telefone; sem telefone, mesmo nome (sem acento, caixa ou espaços extras).
+      const name = (s.customerName || '').trim() || 'Cliente Final';
+      const phone = (s.customerPhone || '').replace(/\D/g, '');
+      const key = phone.length >= 8 ? `tel:${phone}` : `nome:${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLowerCase()}`;
+      const cur = byCustomer.get(key) || { name, revenue: 0, count: 0 };
       cur.revenue += Number(s.total) || 0;
       cur.count += 1;
-      byCustomer.set(name, cur);
+      byCustomer.set(key, cur);
     }
     const customers = [...byCustomer.values()].sort((a, b) => b.revenue - a.revenue);
+    const discountFactor = (s: { total?: number; items?: { unitPrice?: number; quantity?: number }[] }) => {
+      const gross = (s.items || []).reduce((a, i) => a + (Number(i.unitPrice) || 0) * (Number(i.quantity) || 0), 0);
+      return gross > 0 ? (Number(s.total) || 0) / gross : 1;
+    };
     const topProducts = (() => {
       const m = new Map<string, { name: string; qty: number; revenue: number }>();
       for (const s of periodSales) for (const it of s.items || []) {
         const key = it.productId || it.productName;
         const cur = m.get(key) || { name: it.productName, qty: 0, revenue: 0 };
         cur.qty += Number(it.quantity) || 0;
-        cur.revenue += (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0);
+        // Receita com o desconto da venda repartido entre os itens (como no computador).
+        cur.revenue += (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0) * discountFactor(s);
         m.set(key, cur);
       }
-      return [...m.values()].sort((a, b) => b.qty - a.qty).slice(0, 5);
+      return [...m.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5);
     })();
 
     // Estoque
     const prods = products || [];
     const stockValue = prods.reduce((a, p) => a + (Number(p.quantity) || 0) * (Number(p.cost) || 0), 0);
     const lowStock = prods.filter(p => (Number(p.minStock) || 0) > 0 && (Number(p.quantity) || 0) <= (Number(p.minStock) || 0));
-    const ninety = Date.now() - 90 * DAY;
-    const stagnant = prods.filter(p => (Number(p.quantity) || 0) > 0 && p.entryDate && new Date(p.entryDate).getTime() < ninety);
+    const stagnant = stagnantProducts(prods, sales || [], today);
 
     // Despesas por grupo (sem custos diretos, como no desktop)
     const expenseTrans = (transactions || []).filter(t => t.type === 'EXPENSE' && inPeriod(t.dueDate));
@@ -113,6 +136,7 @@ export const MobileReports: React.FC = () => {
     const expPending = expenseTrans.filter(t => t.status === 'PENDING' || t.status === 'LATE').reduce((a, t) => a + (Number(t.amount) || 0), 0);
     const byGroup = new Map<string, number>();
     for (const t of expenseTrans) {
+      if (t.status !== 'PAID') continue;
       const { cat, groupName } = costOf(t);
       if (isDirectCost(cat, t.category || '', groupName)) continue;
       const name = groupName || 'Sem grupo';
@@ -123,7 +147,7 @@ export const MobileReports: React.FC = () => {
     // Boletos pendentes ou atrasados (reais)
     const boletos = (transactions || [])
       .filter(t => t.type === 'EXPENSE' && t.hasBoleto === true && (t.status === 'PENDING' || t.status === 'LATE'))
-      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
     const boletosTotal = boletos.reduce((a, t) => a + (Number(t.amount) || 0), 0);
 
     return {
@@ -161,22 +185,36 @@ export const MobileReports: React.FC = () => {
       </div>
 
       {tab === 'FINANCIAL' && (
+        <div className="space-y-3">
+        <p className="text-xs text-slate-400">Resultado de caixa: tudo o que entrou menos tudo o que saiu pago, pela data de vencimento. O lucro das vendas está no gráfico abaixo.</p>
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="DRE">
-          <Kpi label="Receita recebida" value={formatCurrency(data.revenue)} wide />
-          <Kpi label="(-) Custos diretos" value={formatCurrency(data.directCosts)} />
-          <Kpi label="(=) Lucro bruto" value={formatCurrency(data.grossProfit)} />
+          <Kpi label="(+) Entradas pagas" value={formatCurrency(data.revenue)} wide />
+          <Kpi label="(-) Compras e custos diretos pagos" value={formatCurrency(data.directCosts)} />
+          <Kpi label="(=) Resultado após custos diretos" value={formatCurrency(data.grossProfit)} />
           <Kpi label="(-) Despesas operacionais" value={formatCurrency(data.opex)} />
-          <Kpi label="(=) Resultado líquido" value={formatCurrency(data.netProfit)} />
+          <Kpi label="(=) Resultado de caixa" value={formatCurrency(data.netProfit)} wide />
+        </div>
+        <ScreenErrorBoundary dark screenKey="trend">
+          <Suspense fallback={<Empty text="Carregando o gráfico..." />}>
+            <TrendChart variant="mobile" year={new Date().getFullYear()} />
+          </Suspense>
+        </ScreenErrorBoundary>
         </div>
       )}
 
       {tab === 'SALES' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <Kpi label="Faturamento" value={data.hasSales ? formatCurrency(data.salesRevenue) : 'Sem vendas'} wide />
-            <Kpi label="Vendas" value={String(data.salesCount)} />
-            <Kpi label="Ticket médio" value={data.hasSales ? formatCurrency(data.salesRevenue / data.salesCount) : '—'} />
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Resumo de vendas">
+            <Kpi label="Total vendido" value={salesSeries.kpis.count > 0 ? formatCurrency(salesSeries.kpis.total) : 'Sem vendas'} wide />
+            <Kpi label="Quantidade de vendas" value={String(salesSeries.kpis.count)} />
+            <Kpi label="Ticket médio" value={salesSeries.kpis.count > 0 ? formatCurrency(salesSeries.kpis.averageTicket) : '—'} />
           </div>
+          <SalesPeriodChart
+            variant="mobile"
+            buckets={salesSeries.buckets}
+            granularity={salesGran}
+            onGranularityChange={setSalesGran}
+          />
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mais vendidos</p>
           {data.topProducts.length === 0 ? <Empty text="Nenhuma venda no período." /> : (
             <ul className="rounded-2xl bg-[#111827]/80 border border-white/10 divide-y divide-white/5 overflow-hidden">
@@ -205,13 +243,13 @@ export const MobileReports: React.FC = () => {
               ))}
             </ul>
           )}
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Baixo giro (entrada há mais de 90 dias)</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Baixo giro (sem venda há mais de 90 dias)</p>
           {data.stagnant.length === 0 ? <Empty text="Nenhum item parado." /> : (
             <ul className="rounded-2xl bg-[#111827]/80 border border-white/10 divide-y divide-white/5 overflow-hidden">
               {data.stagnant.map((p, i) => (
                 <li key={`${p.id}-${i}`} className="px-4 py-3">
                   <p className="text-sm font-semibold text-white truncate">{p.name}</p>
-                  <p className="text-xs text-slate-400 tabular-nums">{p.quantity} un. · entrada {p.entryDate ? formatDisplayDate(p.entryDate) : '—'}</p>
+                  <p className="text-xs text-slate-400 tabular-nums">{p.quantity} {p.unit || 'un'}. · {p.since ? `${p.sinceKind === 'venda' ? 'última venda' : 'entrada'} ${formatDisplayDate(p.since)}` : 'sem data'}</p>
                 </li>
               ))}
             </ul>
@@ -226,7 +264,7 @@ export const MobileReports: React.FC = () => {
             <Kpi label="Pago" value={formatCurrency(data.expPaid)} />
             <Kpi label="Pendente" value={formatCurrency(data.expPending)} />
           </div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Por grupo (sem custos diretos)</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pagas por grupo (sem custos diretos)</p>
           {data.groupRows.length === 0 ? <Empty text="Nenhuma despesa no período." /> : (
             <ul className="rounded-2xl bg-[#111827]/80 border border-white/10 divide-y divide-white/5 overflow-hidden">
               {data.groupRows.map(([name, value]) => (

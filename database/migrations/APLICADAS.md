@@ -105,3 +105,10 @@ Método: o banco local (PGlite) foi montado com `MASTER_SCHEMA.sql.example` + as
 - **065 a 069 e 073 a 083**: aplicadas no `yfyckreoprwfwhjadfkl` pelo Tonny, sem erro.
 - **Correção de acentos**: o SQL dessas migrações foi enviado com acentos corrompidos (ex.: "nÃ£o") em 17 funções. O Tonny recriou as 17 com o texto correto, em transação; conferência: 0 funções com acento quebrado e nenhuma tabela com dado afetado.
 - **084_criacao_loja_personalizado**: aplicada no `yfyckreoprwfwhjadfkl` pelo Tonny, sem erro (067 e 074 confirmadas lá antes). `admin_create_client` e `admin_create_store_with_owner` aceitam `customizado`; anon sem EXECUTE.
+
+## Aplicação de 17/12/2026 (SeniorDev, com aprovação do dono via Tonny Stark)
+
+- **094_fim_planos_fixos.sql**: aplicada no `yfyckreoprwfwhjadfkl` (banco real), em uma transação, sem erro. Snapshot antes: `snapshot_20261217_094` (43 tabelas, 121 funções, 23 lojas, igual à origem).
+- Antes/depois: 1 loja nos planos fixos ("caio", Início, limite nulo, 10 liberações ativas, assinatura cancelada). Depois: plano `customizado`, limite 1, `manual_contract`, assinatura `customizado` com `price_cents` 0 e `price_pending` true. As 10 liberações ativas continuam iguais.
+- Planos `inicio`, `crescimento` e `avancado` ficaram com `active = false`. Gatilhos `*_bloqueia_plano_fixo` e `subscriptions_preco_a_definir` existem.
+- Teste de criação em transação desfeita (nada gravado; conferido: 0 contas e 0 lojas de teste, 23 lojas no total): paga no Personalizado criada com limite 1, cobrança manual e sem linha de assinatura; teste criado sem plano; plano Início recusado com "Loja paga entra no plano Personalizado."

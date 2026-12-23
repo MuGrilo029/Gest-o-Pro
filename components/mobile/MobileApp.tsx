@@ -1,21 +1,36 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, Suspense } from 'react';
 import { MobileTab, MobileCartItem, MOBILE_TAB_VIEW, MOBILE_TAB_ORDER } from './types';
 import { MobileLayout } from './MobileLayout';
 import { MobileDashboard } from './MobileDashboard';
-import { MobileSalesPDV } from './MobileSalesPDV';
-import { MobileSalesHistory } from './MobileSalesHistory';
-import { MobileInventory } from './MobileInventory';
-import { MobileMore } from './MobileMore';
+import { MORE_SCREENS, MobileMore } from './MobileMore';
+import { LazyScreen, lazyScreen, preloadWhenIdle } from '../../lib/lazyScreen';
+import { ScreenErrorBoundary, ScreenSkeleton } from '../ScreenStatus';
+import { MobilePrefs, loadMobilePrefs, saveMobilePrefs } from '../../lib/mobilePrefs';
+
 import { useAppStore } from '../../store';
 import { useAuth } from '../../contexts/AuthContext';
 import { useStore } from '../../contexts/StoreContext';
-import { ROLE_LABELS } from '../../lib/modules';
-import { MobileDelivererApp } from './MobileDelivererApp';
+import { MODULES, ROLE_LABELS } from '../../lib/modules';
 import { MobileErrorBoundary } from './MobileErrorBoundary';
 import { useRealtimeSales } from '../../hooks/useRealtimeSales';
-import { Product, Sale } from '../../types';
+import { AppView, Product, Sale } from '../../types';
 import { getUUID } from '../../lib/utils';
-import { CheckCircle2, AlertCircle, Info, X, TrendingUp } from 'lucide-react';
+import { addToast } from '../../lib/toasts';
+import { X, TrendingUp } from 'lucide-react';
+
+// O Início vem junto; as outras abas são arquivos próprios, baixados logo depois da entrada.
+const MobileSalesPDV = lazyScreen(() => import('./MobileSalesPDV'), 'MobileSalesPDV');
+const MobileSalesHistory = lazyScreen(() => import('./MobileSalesHistory'), 'MobileSalesHistory');
+const MobileInventory = lazyScreen(() => import('./MobileInventory'), 'MobileInventory');
+const MobileCustomers = lazyScreen(() => import('./MobileCustomers'), 'MobileCustomers');
+const MobileSettings = lazyScreen(() => import('./MobileSettings'), 'MobileSettings');
+const MobileDelivererApp = lazyScreen(() => import('./MobileDelivererApp'), 'MobileDelivererApp');
+
+const TAB_SCREENS: Partial<Record<AppView, LazyScreen>> = {
+  SALES: MobileSalesPDV,
+  SALES_HISTORY: MobileSalesHistory,
+  INVENTORY: MobileInventory,
+};
 
 interface MobileAppProps {
   initialTab?: MobileTab;
@@ -32,6 +47,17 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   const { role: storeRole, canAccessView } = useStore();
 
   const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
+
+  // Preferências por usuário (atalhos da barra e cards do Dashboard), guardadas neste navegador.
+  const userId = auth?.user?.id ?? null;
+  const [prefs, setPrefs] = useState<MobilePrefs>(() => loadMobilePrefs(userId));
+  useEffect(() => {
+    setPrefs(loadMobilePrefs(userId));
+  }, [userId]);
+  const changePrefs = (next: MobilePrefs) => {
+    setPrefs(next);
+    saveMobilePrefs(userId, next);
+  };
   // Orçamento convertido em venda: a venda salva é vinculada a ele (decisão do orçamento → venda).
   const [quoteLink, setQuoteLink] = useState<{ quoteId: string; customerName: string; customerPhone?: string } | null>(null);
 
@@ -60,19 +86,8 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   // Cart State for PDV
   const [cart, setCart] = useState<MobileCartItem[]>([]);
 
-  // Toast / Mobile Notification System
-  const [mobileToasts, setMobileToasts] = useState<{ id: string; message: string; type: 'success' | 'info' | 'error' }[]>([]);
-  
   // Real-time Sale Notification
   const [saleNotifications, setSaleNotifications] = useState<Array<{ id: string; sale: Sale; timestamp: Date }>>([]);
-
-  const addToast = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setMobileToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setMobileToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3000);
-  };
 
   const handleNewSale = useCallback((notification: { id: string; sale: Sale; timestamp: Date }) => {
     setSaleNotifications((prev) => [notification, ...prev]);
@@ -201,12 +216,28 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
     addToast(`Estoque atualizado para ${newQuantity} unidades`, 'success');
   };
 
+  // Dados prontos: baixa primeiro as abas da barra e depois as telas de "Mais" que a pessoa pode abrir.
+  const readyToPreload = !!store?.isInitialized && !!storeRole && storeRole !== 'ENTREGADOR';
+  useEffect(() => {
+    if (!readyToPreload) return;
+    const views = MODULES.flatMap(m => m.views).map(v => v.view).filter(canAccessView);
+    return preloadWhenIdle(
+      [...views.map(v => TAB_SCREENS[v]), ...views.map(v => MORE_SCREENS[v])].filter((s): s is LazyScreen => !!s),
+    );
+  }, [readyToPreload, canAccessView]);
+
   const cartItemsCount = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   const currentUserEmail = auth?.user?.email || 'usuario@loja.com';
   const currentUserName = currentUserEmail.split('@')[0].toUpperCase();
   if (storeRole === 'ENTREGADOR') {
-    return <MobileDelivererApp userName={currentUserName} darkMode={store?.darkMode ?? true} onLogout={auth?.signOut} />;
+    return (
+      <ScreenErrorBoundary dark screenKey="entregador">
+        <Suspense fallback={<div className="p-4"><ScreenSkeleton dark={store?.darkMode ?? true} /></div>}>
+          <MobileDelivererApp userName={currentUserName} darkMode={store?.darkMode ?? true} onLogout={auth?.signOut} />
+        </Suspense>
+      </ScreenErrorBoundary>
+    );
   }
 
   // Mesma checagem do desktop (canAccessView): aba sem permissão ou módulo desligado não aparece.
@@ -222,6 +253,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   return (
     <MobileLayout
       currentTab={visibleTab}
+      barTabs={prefs.barTabs}
       onTabChange={(tab) => {
         if (tab !== 'INVENTORY') setFilterCriticalInStock(false);
         setActiveTab(tab);
@@ -235,36 +267,6 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
       onToggleDarkMode={store?.toggleDarkMode}
       onSwitchToDesktop={onSwitchToDesktop}
     >
-      {/* Toast Notifications Stack */}
-      <div className="fixed top-16 left-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-md mx-auto">
-        {mobileToasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl shadow-xl border text-xs font-bold text-white animate-slide-up backdrop-blur-xl ${
-              toast.type === 'success'
-                ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
-                : toast.type === 'error'
-                ? 'bg-red-950/90 border-red-500/40 text-red-200'
-                : 'bg-wine-950/90 border-rose-600/40 text-rose-200'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {toast.type === 'success' && <CheckCircle2 size={16} className="text-emerald-400" />}
-              {toast.type === 'error' && <AlertCircle size={16} className="text-red-400" />}
-              {toast.type === 'info' && <Info size={16} className="text-rose-400" />}
-              <span>{toast.message}</span>
-            </div>
-            <button
-              onClick={() => setMobileToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-              aria-label="Fechar notificação"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white shrink-0"
-            >
-              <X size={15} />
-            </button>
-          </div>
-        ))}
-      </div>
-
       {/* Real-time Sale Notification Banner */}
       {saleNotifications.length > 0 && (
         <div className="fixed top-2 left-2 right-2 z-40 pointer-events-auto">
@@ -290,12 +292,14 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
       )}
 
       {/* Screen Switcher */}
+      <ScreenErrorBoundary dark screenKey={visibleTab}>
+      <Suspense fallback={<ScreenSkeleton dark={store?.darkMode ?? true} />}>
       {!store.isInitialized ? (
-        <div className="min-h-[60vh] flex items-center justify-center text-sm text-slate-400">
-          Carregando dados do banco...
-        </div>
+        <ScreenSkeleton dark={store?.darkMode ?? true} />
       ) : visibleTab === 'DASHBOARD' ? (
         <MobileDashboard
+          cards={prefs.dashCards}
+          onChangeCards={(dashCards) => changePrefs({ ...prefs, dashCards })}
           sales={store?.sales}
           products={store?.products}
           transactions={store?.transactions}
@@ -331,9 +335,19 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
           onUpdateProductStock={handleUpdateProductStock}
           initialFilterCritical={filterCriticalInStock}
         />
+      ) : visibleTab === 'CUSTOMERS' ? (
+        <MobileCustomers />
+      ) : visibleTab === 'SETTINGS' ? (
+        <MobileSettings />
       ) : visibleTab === 'MORE' ? (
-        <MobileMore onSwitchToDesktop={onSwitchToDesktop} />
+        <MobileMore
+          onSwitchToDesktop={onSwitchToDesktop}
+          prefs={prefs}
+          onChangePrefs={changePrefs}
+        />
       ) : null}
+      </Suspense>
+      </ScreenErrorBoundary>
     </MobileLayout>
   );
 };

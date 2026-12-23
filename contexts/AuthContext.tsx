@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { clearAppCaches, clearSessionData } from '../lib/cacheSecurity';
 import { signOutThisDevice } from '../lib/authSignOut';
@@ -50,7 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return () => subscription.unsubscribe();
     }, []);
 
-    const signOut = async () => {
+    const signOut = useCallback(async () => {
         try {
             await clearAppCaches();
         } catch (err) {
@@ -58,10 +58,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         clearSessionData();
         await signOutThisDevice(supabase);
-    };
+    }, []);
+
+    const value = useMemo(() => ({ session, user, loading, signOut }), [session, user, loading, signOut]);
 
     return (
-        <AuthContext.Provider value={{ session, user, loading, signOut }}>
+        <AuthContext.Provider value={value}>
             {children}
         </AuthContext.Provider>
     );

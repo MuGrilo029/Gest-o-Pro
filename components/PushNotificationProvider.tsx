@@ -1,7 +1,14 @@
 import React, { useEffect } from 'react';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
 import { Bell, AlertCircle, X } from 'lucide-react';
+import {
+  PUSH_PROMPT_META_KEY,
+  PushPromptChoice,
+  isPushPromptAnswered,
+  savePushPromptChoiceLocal,
+} from '../lib/pushPromptChoice';
 
 interface PushNotificationProviderProps {
   children: React.ReactNode;
@@ -30,17 +37,28 @@ export const PushNotificationProvider: React.FC<PushNotificationProviderProps> =
   const [showPrompt, setShowPrompt] = React.useState(false);
   const [showError, setShowError] = React.useState(false);
 
-  // Auto-registrar se habilitado
+  const userId = auth?.user?.id;
+  const metaChoice = auth?.user?.user_metadata?.[PUSH_PROMPT_META_KEY];
+
+  // Aviso aparece uma vez: se a pessoa já respondeu (navegador ou perfil), não mostra de novo.
   useEffect(() => {
-    if (autoEnable && auth?.user?.id && pushSupported && permission === 'default' && !pushSubscribed) {
-      setShowPrompt(true);
-    }
-  }, [autoEnable, auth?.user?.id, pushSupported, permission, pushSubscribed]);
+    if (!userId || !autoEnable || !pushSupported || permission !== 'default' || pushSubscribed) return;
+    if (isPushPromptAnswered(userId, metaChoice)) return;
+    setShowPrompt(true);
+  }, [autoEnable, userId, pushSupported, permission, pushSubscribed, metaChoice]);
+
+  /** Grava a escolha no navegador e no perfil (outros aparelhos). Falha no perfil não trava a tela. */
+  const recordChoice = (choice: PushPromptChoice) => {
+    if (!userId) return;
+    savePushPromptChoiceLocal(userId, choice);
+    setShowPrompt(false);
+    supabase.auth.updateUser({ data: { [PUSH_PROMPT_META_KEY]: choice } }).catch(() => {});
+  };
 
   const handleSubscribe = async () => {
     const success = await subscribeToPushNotifications();
     if (success) {
-      setShowPrompt(false);
+      recordChoice('ativado');
     } else {
       setShowError(true);
     }
@@ -59,24 +77,32 @@ export const PushNotificationProvider: React.FC<PushNotificationProviderProps> =
               <h4 className="font-bold text-white text-sm mb-1">Receber Notificações de Vendas?</h4>
               <p className="text-xs text-slate-300 mb-3">
                 Quando uma venda for lançada, você receberá uma notificação instantânea no seu dispositivo.
+                Se preferir, ative depois em Configurações.
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={handleSubscribe}
                   disabled={isLoading}
-                  className="flex-1 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all active:scale-95 disabled:opacity-50"
+                  className="flex-1 min-w-[8rem] px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all active:scale-95 disabled:opacity-50"
                 >
                   {isLoading ? 'Habilitando...' : 'Sim, Quero'}
                 </button>
                 <button
-                  onClick={() => setShowPrompt(false)}
+                  onClick={() => recordChoice('agora-nao')}
                   disabled={isLoading}
-                  className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-all"
+                  className="flex-1 min-w-[8rem] px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-all"
                 >
-                  Depois
+                  Agora não
                 </button>
               </div>
             </div>
+            <button
+              onClick={() => recordChoice('agora-nao')}
+              aria-label="Fechar aviso de notificações"
+              className="text-slate-400 hover:text-white flex-shrink-0"
+            >
+              <X size={16} />
+            </button>
             {error && (
               <button
                 onClick={() => setShowError(false)}
@@ -132,8 +158,8 @@ export const PushNotificationStatus: React.FC = () => {
 
   if (!pushSupported) {
     return (
-      <div className="bg-yellow-950/50 border border-yellow-600/40 rounded-2xl p-4">
-        <p className="text-sm text-yellow-300 font-bold">
+      <div className="bg-yellow-50 dark:bg-yellow-950/50 border border-yellow-600/40 rounded-2xl p-4">
+        <p className="text-sm text-yellow-800 dark:text-yellow-300 font-bold">
           ⚠️ Push Notifications não são suportadas neste navegador/dispositivo
         </p>
       </div>
@@ -141,10 +167,10 @@ export const PushNotificationStatus: React.FC = () => {
   }
 
   return (
-    <div className="bg-wine-950/50 border border-rose-600/40 rounded-2xl p-4 flex items-center justify-between gap-4">
+    <div className="bg-white dark:bg-wine-950/50 border border-wine-100 dark:border-rose-600/40 rounded-2xl p-4 flex items-center justify-between gap-4">
       <div>
-        <p className="text-sm font-bold text-white mb-1">Notificações Push</p>
-        <p className="text-xs text-slate-400">
+        <p className="text-sm font-bold text-slate-800 dark:text-white mb-1">Notificações Push</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400">
           Status: {pushSubscribed ? '✅ Habilitadas' : '❌ Desabilitadas'} | Permissão: {permission}
         </p>
       </div>
@@ -154,7 +180,7 @@ export const PushNotificationStatus: React.FC = () => {
         className={`px-4 py-2 rounded-xl font-bold text-xs transition-all active:scale-95 disabled:opacity-50 ${
           pushSubscribed
             ? 'bg-red-600 hover:bg-red-500 text-white'
-            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+            : 'bg-emerald-700 hover:bg-emerald-800 text-white'
         }`}
       >
         {isLoading ? 'Processando...' : pushSubscribed ? 'Desabilitar' : 'Habilitar'}

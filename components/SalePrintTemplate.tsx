@@ -1,5 +1,6 @@
 import React from 'react';
 import { CompanySettings, Sale, SaleItem, Transaction } from '../types';
+import { formatCurrency } from '../lib/utils';
 
 interface SalePrintTemplateProps {
   sale: Sale | null;
@@ -97,8 +98,8 @@ export const SalePrintTemplate: React.FC<SalePrintTemplateProps> = ({
                 <tr key={index} className="border-b border-gray-200">
                   <td className="py-1 w-8 align-top font-bold">{item.quantity}x</td>
                   <td className="py-1 align-top"><div className="font-bold">{item.productName}</div>{item.description && <div className="text-[9px] text-gray-600 italic leading-tight">{item.description}</div>}</td>
-                  <td className="py-1 text-right align-top">R$ {item.unitPrice.toFixed(2)}</td>
-                  <td className="py-1 text-right align-top font-bold">R$ {(item.quantity * item.unitPrice).toFixed(2)}</td>
+                  <td className="py-1 text-right align-top">R$ {formatCurrency(item.unitPrice)}</td>
+                  <td className="py-1 text-right align-top font-bold">R$ {formatCurrency(item.quantity * item.unitPrice)}</td>
                 </tr>
               ))}
             </tbody>
@@ -106,10 +107,10 @@ export const SalePrintTemplate: React.FC<SalePrintTemplateProps> = ({
         </div>
 
         <div className="border-t-2 border-black pt-2 mb-4">
-          <div className="flex justify-end gap-8 text-sm"><div className="text-right"><p className="text-xs">Subtotal: R$ {subtotal.toFixed(2)}</p><p className="text-xs">Desconto: - R$ {(sale.discount || 0).toFixed(2)}</p><p className="font-bold text-lg border-t border-black mt-1">TOTAL: R$ {sale.total.toFixed(2)}</p></div></div>
+          <div className="flex justify-end gap-8 text-sm"><div className="text-right"><p className="text-xs">Subtotal: R$ {formatCurrency(subtotal)}</p><p className="text-xs">Desconto: - R$ {formatCurrency(sale.discount || 0)}</p><p className="font-bold text-lg border-t border-black mt-1">TOTAL: R$ {formatCurrency(sale.total)}</p></div></div>
           <div className="mt-2 text-[10px] flex gap-4 bg-gray-100 p-2 rounded">
             <div><span className="font-bold">Forma de Pagamento:</span> {sale.paymentType === 'PARTIAL' ? 'Parcial / Entrada + Resto' : 'Integral / À Vista'}</div>
-            {sale.paymentType === 'PARTIAL' && <><div><span className="font-bold">Entrada:</span> R$ {sale.downPayment?.toFixed(2)} ({sale.downPaymentMethod})</div><div><span className="font-bold">Restante:</span> R$ {sale.remainingAmount?.toFixed(2)} ({sale.remainingPaymentMethod})</div></>}
+            {sale.paymentType === 'PARTIAL' && <><div><span className="font-bold">Entrada:</span> R$ {formatCurrency(sale.downPayment || 0)} ({sale.downPaymentMethod})</div><div><span className="font-bold">Restante:</span> R$ {formatCurrency(sale.remainingAmount || 0)} ({sale.remainingPaymentMethod})</div></>}
             {sale.paymentType === 'FULL' && <div>Meio: {sale.paymentMethod}</div>}
           </div>
 
@@ -120,7 +121,7 @@ export const SalePrintTemplate: React.FC<SalePrintTemplateProps> = ({
                 <div key={transaction.id} className="flex justify-between text-[10px] border-b border-gray-200 border-dotted pb-1"><span>{new Date(transaction.date).toLocaleDateString()} - <span className="font-bold text-gray-700">{transaction.category || (index === 0 && sale.paymentType === 'PARTIAL' ? 'Entrada' : 'Pagamento')}</span></span><span className="font-bold text-green-700">R$ {transaction.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span></div>
               ))}
               {paidTransactions.length === 0 && <p className="text-[10px] italic text-gray-500">Nenhum pagamento registrado.</p>}
-              <div className="flex justify-end mt-2"><p className="text-[10px]"><span className="font-bold text-red-600 uppercase">Saldo Devedor:</span>{' '}<span className="font-bold text-red-700 text-sm">R$ {(sale.total - paidTotal).toFixed(2)}</span></p></div>
+              <div className="flex justify-end mt-2"><p className="text-[10px]"><span className="font-bold text-red-600 uppercase">Saldo Devedor:</span>{' '}<span className="font-bold text-red-700 text-sm">R$ {formatCurrency(sale.total - paidTotal)}</span></p></div>
             </div>
           </div>
         </div>

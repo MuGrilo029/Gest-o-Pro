@@ -255,7 +255,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
         <div className="flex items-center gap-2 font-bold text-sm text-wine-900 dark:text-white">
           {icon} {title}
         </div>
-        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-slate-700">
+        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100">
           {categories.filter(c => c.type === type).length}
         </span>
       </div>
@@ -267,7 +267,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               <div className="flex flex-col">
                 <span className="text-sm text-wine-800 dark:text-slate-200">{cat.name}</span>
                 {groupName && (
-                  <span className="text-[10px] text-wine-400 dark:text-slate-500 font-medium -mt-0.5">
+                  <span className="text-[10px] text-wine-ink dark:text-slate-300 font-medium -mt-0.5">
                     {groupName}
                   </span>
                 )}
@@ -277,14 +277,14 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                   <span className="text-[8px] font-black bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full uppercase tracking-tighter">CMV</span>
                 )}
                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button onClick={() => openCatEdit(cat)} className="text-wine-500 hover:text-wine-800 dark:text-slate-400 dark:hover:text-white">
+                <button onClick={() => openCatEdit(cat)} className="text-wine-ink hover:text-wine-800 dark:text-slate-400 dark:hover:text-white">
                   <Edit size={14} />
                 </button>
                 <button onClick={async () => {
                   if (await confirmDialog('Tem certeza que deseja excluir esta categoria?')) {
                     deleteCategory(cat.id);
                   }
-                }} className="text-wine-300 hover:text-red-500">
+                }} className="text-wine-ink dark:text-wine-300 hover:text-red-500">
                   <Trash2 size={14} />
                 </button>
               </div>
@@ -293,7 +293,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
           );
         })}
         {categories.filter(c => c.type === type).length === 0 && (
-          <p className="text-center text-xs text-wine-300 dark:text-slate-500 py-4">Vazio</p>
+          <p className="text-center text-xs text-wine-ink dark:text-slate-300 py-4">Vazio</p>
         )}
       </div>
     </div>
@@ -325,7 +325,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
-        <SettingsIcon /> Configurações do Sistema
+        <SettingsIcon /> Configurações
       </h2>
 
       <PlanChoice />
@@ -338,7 +338,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
             onClick={() => setActiveTab(tab.id as any)}
             className={`flex items-center gap-2 px-6 py-3 rounded-t-lg font-medium transition-colors ${activeTab === tab.id
               ? 'bg-white dark:bg-slate-800 text-wine-900 dark:text-white border-x border-t border-wine-200 dark:border-slate-700 shadow-sm relative -mb-[1px]'
-              : 'text-wine-500 dark:text-slate-400 hover:text-wine-800 dark:hover:text-white hover:bg-wine-50 dark:hover:bg-slate-700'
+              : 'text-wine-ink dark:text-slate-400 hover:text-wine-800 dark:hover:text-white hover:bg-wine-50 dark:hover:bg-slate-700'
               }`}
           >
             {tab.icon}
@@ -379,7 +379,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
             />
             {isModuleEnabled('brand') && (
             <div className="pt-2">
-              <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">Cor da marca da loja</label>
+              <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Cor da marca da loja</label>
               <div className="flex flex-wrap items-center gap-3 mt-1">
                 <input
                   type="color"
@@ -396,7 +396,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                   try { await setBrandColor(null); setBrandDraft(DEFAULT_BRAND_COLOR); } catch (err: any) { alertDialog(err.message); }
                 }}>Voltar ao padrão</Button>
               </div>
-              <p className="text-xs text-wine-500 dark:text-slate-400 mt-1">Muda os botões, menus e destaques desta loja. Vale para todos que usam a loja.</p>
+              <p className="text-xs text-wine-ink dark:text-slate-400 mt-1">Muda os botões, menus e destaques desta loja. Vale para todos que usam a loja.</p>
             </div>
             )}
             <SellerDiscountLimitField />
@@ -409,7 +409,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               <h4 className="text-sm font-bold text-wine-900 dark:text-white mb-2 uppercase tracking-wide">
                 Notificações no Dispositivo (Web Push / PWA)
               </h4>
-              <p className="text-xs text-wine-500 dark:text-slate-400 mb-4">
+              <p className="text-xs text-wine-ink dark:text-slate-400 mb-4">
                 Ative para receber alertas sonoros e notificações push instantâneas quando novas vendas forem registradas no sistema.
               </p>
               <PushNotificationStatus />
@@ -473,7 +473,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                         type="checkbox" 
                         checked={newCatIsCmv} 
                         onChange={e => setNewCatIsCmv(e.target.checked)}
-                        className="w-4 h-4 rounded border-wine-300 text-wine-600 focus:ring-wine-500"
+                        className="w-4 h-4 rounded border-wine-300 text-wine-ink dark:text-wine-600 focus:ring-wine-500"
                       />
                       <span className="text-xs font-bold text-wine-900 dark:text-white uppercase">Relacionado ao CMV / Custo Direto</span>
                     </label>
@@ -502,14 +502,14 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                       <div key={g.id} className="flex justify-between items-center p-1.5 bg-white dark:bg-slate-800 rounded border border-wine-100 dark:border-slate-700 text-xs group">
                         <span className="text-wine-800 dark:text-slate-200 truncate">{g.name}</span>
                         <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button type="button" onClick={() => openGroupEdit(g)} className="text-wine-400 hover:text-wine-800">
+                          <button type="button" onClick={() => openGroupEdit(g)} className="text-wine-ink dark:text-wine-400 hover:text-wine-800">
                             <Edit size={12} />
                           </button>
                           <button type="button" onClick={async () => {
                             if (await confirmDialog('Tem certeza que deseja excluir este grupo? Todas as categorias vinculadas ficarão sem grupo.')) {
                               deleteCategoryGroup(g.id);
                             }
-                          }} className="text-wine-300 hover:text-red-500">
+                          }} className="text-wine-ink dark:text-wine-300 hover:text-red-500">
                             <Trash2 size={12} />
                           </button>
                         </div>
@@ -553,7 +553,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                         type="checkbox" 
                         checked={catEditForm.isCmv || false} 
                         onChange={e => setCatEditForm({ ...catEditForm, isCmv: e.target.checked })}
-                        className="w-4 h-4 rounded border-wine-300 text-wine-600 focus:ring-wine-500"
+                        className="w-4 h-4 rounded border-wine-300 text-wine-ink dark:text-wine-600 focus:ring-wine-500"
                       />
                       <span className="text-xs font-bold text-wine-900 dark:text-white uppercase">Relacionado ao CMV / Custo Direto</span>
                     </label>
@@ -574,7 +574,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                   onChange={e => setGroupEditForm({ ...groupEditForm, name: e.target.value })}
                 />
                 <div className="flex-1">
-                  <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider block mb-1">Descrição (Opcional)</label>
+                  <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider block mb-1">Descrição (Opcional)</label>
                   <textarea
                     className="w-full border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-3 py-2 focus:ring-2 focus:ring-wine-500 outline-none h-24 text-black dark:text-white resize-none"
                     value={groupEditForm.description || ''}
@@ -604,28 +604,28 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               {users.filter(u => u.email?.toLowerCase() !== 'techflowia@gmail.com').map(u => (
                 <tr key={u.id} className="hover:bg-wine-50 dark:hover:bg-slate-700/50">
                   <td className="py-3 px-4 text-wine-900 dark:text-white font-medium">{u.name}</td>
-                  <td className="py-3 px-4 text-wine-600 dark:text-slate-300">{u.email}</td>
+                  <td className="py-3 px-4 text-wine-ink dark:text-slate-300">{u.email}</td>
                   <td className="py-3 px-4">
                     <div className="flex flex-wrap gap-1">
                       {u.roles && u.roles.length > 0 ? (
                         u.roles.map(r => <span key={r}>{getRoleBadge(r)}</span>)
                       ) : (
-                        <span className="text-xs text-red-400 font-bold">SEM ACESSO</span>
+                        <span className="text-xs text-red-600 dark:text-red-400 font-bold">SEM ACESSO</span>
                       )}
                     </div>
                   </td>
-                  <td className="py-3 px-4 text-wine-500 dark:text-slate-400">{u.department || '-'}</td>
+                  <td className="py-3 px-4 text-wine-ink dark:text-slate-400">{u.department || '-'}</td>
                   <td className="py-3 px-4 flex gap-2">
                     <button
                       onClick={() => handleOpenUserModal(u)}
-                      className="p-1 text-wine-500 hover:text-wine-800 dark:text-slate-400 dark:hover:text-white"
+                      className="p-1 text-wine-ink hover:text-wine-800 dark:text-slate-400 dark:hover:text-white"
                       title="Editar"
                     >
                       <Edit size={18} />
                     </button>
                     <button
                       onClick={() => deleteUser(u.id)}
-                      className="p-1 text-red-400 hover:text-red-600"
+                      className="p-1 text-red-600 dark:text-red-400 hover:text-red-600"
                       title="Excluir"
                     >
                       <Trash2 size={18} />
@@ -660,7 +660,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                 </Select>
 
                 <div className="pt-2">
-                  <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider block mb-2">
+                  <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider block mb-2">
                     Permissões de Acesso (Páginas)
                   </label>
 
@@ -745,7 +745,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                                   ) : (
                                     <Square size={16} className="text-wine-300 dark:text-slate-500" />
                                   )}
-                                  <span className={`text-sm ${isSelected || isAdmin ? 'text-wine-900 dark:text-white font-medium' : 'text-wine-500 dark:text-slate-400'}`}>
+                                  <span className={`text-sm ${isSelected || isAdmin ? 'text-wine-900 dark:text-white font-medium' : 'text-wine-ink dark:text-slate-400'}`}>
                                     {item.label}
                                   </span>
                                 </div>
@@ -756,7 +756,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                       ))}
                     </div>
                   </div>
-                  <p className="text-xs text-wine-400 mt-2">* Marque as páginas que este usuário pode acessar.</p>
+                  <p className="text-xs text-wine-ink dark:text-wine-400 mt-2">* Marque as páginas que este usuário pode acessar.</p>
                 </div>
 
                 <div className="pt-4 flex justify-end gap-2">
@@ -796,24 +796,24 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                             </button>
                           </div>
                         ) : (
-                          <div className="w-32 h-32 rounded-lg border-2 border-wine-200 border-dashed bg-wine-50 dark:bg-slate-700 flex flex-col items-center justify-center text-wine-400">
+                          <div className="w-32 h-32 rounded-lg border-2 border-wine-200 border-dashed bg-wine-50 dark:bg-slate-700 flex flex-col items-center justify-center text-wine-ink dark:text-wine-400">
                             <ImageIcon size={32} />
                             <span className="text-xs mt-1">Sem Logo</span>
                           </div>
                         )}
 
                         <div className="flex-1">
-                          <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-wine-200 border-dashed rounded-lg cursor-pointer bg-wine-50 hover:bg-wine-100 dark:hover:bg-slate-600 transition-colors">
+                          <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-wine-200 dark:border-slate-600 border-dashed rounded-lg cursor-pointer bg-wine-50 dark:bg-slate-700 hover:bg-wine-100 dark:hover:bg-slate-600 transition-colors">
                             {isUploading ? (
-                              <div className="flex flex-col items-center text-wine-500">
+                              <div className="flex flex-col items-center text-wine-ink dark:text-wine-300">
                                 <Loader2 className="animate-spin mb-1" size={20} />
                                 <span className="text-xs">Enviando...</span>
                               </div>
                             ) : (
-                              <div className="flex flex-col items-center text-wine-500">
+                              <div className="flex flex-col items-center text-wine-ink dark:text-wine-300">
                                 <Upload size={24} className="mb-1" />
                                 <span className="text-sm font-medium">Carregar Logo</span>
-                                <span className="text-xs text-wine-400">PNG, JPG (Max 2MB)</span>
+                                <span className="text-xs text-wine-ink dark:text-wine-300">PNG, JPG (Max 2MB)</span>
                               </div>
                             )}
                             <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleLogoUpload} disabled={isUploading} />
@@ -835,9 +835,9 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                             value={generalForm.primaryColor || '#722F37'}
                             onChange={e => setGeneralForm({ ...generalForm, primaryColor: e.target.value })}
                           />
-                          <span className="text-sm font-mono text-wine-600 dark:text-slate-300">{generalForm.primaryColor}</span>
+                          <span className="text-sm font-mono text-wine-ink dark:text-slate-300">{generalForm.primaryColor}</span>
                         </div>
-                        <p className="text-xs text-wine-400 mt-1">Usada em títulos e bordas</p>
+                        <p className="text-xs text-wine-ink dark:text-wine-400 mt-1">Usada em títulos e bordas</p>
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-wine-700 dark:text-wine-200 uppercase tracking-wide mb-1">
@@ -850,9 +850,9 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                             value={generalForm.secondaryColor || '#E5E7EB'}
                             onChange={e => setGeneralForm({ ...generalForm, secondaryColor: e.target.value })}
                           />
-                          <span className="text-sm font-mono text-wine-600 dark:text-slate-300">{generalForm.secondaryColor}</span>
+                          <span className="text-sm font-mono text-wine-ink dark:text-slate-300">{generalForm.secondaryColor}</span>
                         </div>
-                        <p className="text-xs text-wine-400 mt-1">Usada em fundos e detalhes</p>
+                        <p className="text-xs text-wine-ink dark:text-wine-400 mt-1">Usada em fundos e detalhes</p>
                       </div>
                     </div>
                   </div>
@@ -864,7 +864,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                 <Card title="Conteúdo do Documento">
                   <div className="space-y-4">
                     <div className="flex flex-col gap-1 w-full">
-                      <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">Mensagem de Rodapé</label>
+                      <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Mensagem de Rodapé</label>
                       <textarea
                         className="border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-700 rounded-lg px-3 py-2 focus:ring-2 focus:ring-wine-500 outline-none h-24 text-black dark:text-white resize-none"
                         value={generalForm.receiptMessage}
@@ -874,7 +874,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                     </div>
 
                     <div className="flex flex-col gap-1 w-full pt-4 border-t border-wine-100 dark:border-slate-700">
-                      <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider mb-2">Modelo de Impressão de Pedido</label>
+                      <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider mb-2">Modelo de Impressão de Pedido</label>
                       <div className="grid grid-cols-3 gap-2">
                         {[
                           { id: 'SIMPLE', label: 'Simples', desc: 'Apenas itens' },
@@ -888,14 +888,14 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                             className={`p-3 rounded-lg border text-left transition-all ${generalForm.orderIssuanceConfig === opt.id ? 'border-wine-900 bg-wine-50 ring-1 ring-wine-900 dark:bg-slate-700' : 'border-wine-200 hover:border-wine-400'}`}
                           >
                             <p className="text-xs font-bold text-wine-900 dark:text-white">{opt.label}</p>
-                            <p className="text-[10px] text-wine-400">{opt.desc}</p>
+                            <p className="text-[10px] text-wine-ink dark:text-wine-400">{opt.desc}</p>
                           </button>
                         ))}
                       </div>
                     </div>
 
                     <div className="flex flex-col gap-1 w-full">
-                      <label className="text-xs font-semibold text-wine-600 dark:text-wine-300 uppercase tracking-wider">Termos e Condições (Opcional)</label>
+                      <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Termos e Condições (Opcional)</label>
                       <textarea
                         className="border border-wine-200 dark:border-slate-600 bg-wine-50 dark:bg-slate-700 rounded-lg px-3 py-2 focus:ring-2 focus:ring-wine-500 outline-none h-40 text-black dark:text-white"
                         value={generalForm.termsAndConditions || ''}
@@ -927,7 +927,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               {/* Export Card (importação removida por decisão do dono, item 22) */}
               <Card title="Exportar Dados">
                 <div className="space-y-4">
-                  <p className="text-sm text-wine-500 dark:text-wine-400">Selecione um módulo para baixar todos os registros cadastrados.</p>
+                  <p className="text-sm text-wine-ink dark:text-wine-400">Selecione um módulo para baixar todos os registros cadastrados.</p>
 
                   <div className="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-1">
                     {modules.map(m => (
@@ -1008,13 +1008,13 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                       <td className="py-3 px-4 font-medium text-wine-900 dark:text-white">
                         {fee.installments === 0 ? 'Débito' : fee.installments === 1 ? 'Crédito à Vista' : `Crédito ${fee.installments}x`}
                       </td>
-                      <td className="py-3 px-4 text-wine-600 dark:text-slate-300">
+                      <td className="py-3 px-4 text-wine-ink dark:text-slate-300">
                         {fee.percentage.toFixed(2)}%
                       </td>
                       <td className="py-3 px-4 flex gap-2">
                         <button
                           onClick={() => setFeeForm({ installments: fee.installments, percentage: fee.percentage })}
-                          className="p-1 text-wine-500 hover:text-wine-800 dark:text-slate-400 dark:hover:text-white"
+                          className="p-1 text-wine-ink hover:text-wine-800 dark:text-slate-400 dark:hover:text-white"
                           title="Editar"
                         >
                           <Edit size={18} />
@@ -1025,7 +1025,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                               deleteCardFee(fee.id);
                             }
                           }}
-                          className="p-1 text-red-400 hover:text-red-600"
+                          className="p-1 text-red-600 dark:text-red-400 hover:text-red-600"
                           title="Excluir"
                         >
                           <Trash2 size={18} />
@@ -1035,7 +1035,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                   ))}
                   {cardFees.length === 0 && (
                     <tr>
-                      <td colSpan={3} className="py-8 text-center text-wine-400 dark:text-slate-500 italic">
+                      <td colSpan={3} className="py-8 text-center text-wine-ink dark:text-slate-500 italic">
                         Nenhuma taxa configurada ainda.
                       </td>
                     </tr>

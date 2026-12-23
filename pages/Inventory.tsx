@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import { useAppStore } from '../store';
-import { Card, Button, Input, Table, Badge, Modal, Select, EmptyState, alertDialog } from '../components/UI';
-import { Plus, Trash2, AlertTriangle, DollarSign, Package, TrendingUp, TrendingDown, Upload, Image as ImageIcon, Loader2, Layers } from 'lucide-react';
+import { Card, Button, Input, Table, Badge, Modal, Select, EmptyState, Toggle, alertDialog } from '../components/UI';
+import { Plus, Search, Trash2, AlertTriangle, DollarSign, Package, TrendingUp, TrendingDown, Upload, Image as ImageIcon, Loader2, Layers } from 'lucide-react';
 import { Product, ProductVariant } from '../types';
-import { formatDisplayDate, formatISO, getUUID } from '../lib/utils';
+import { formatDisplayDate, formatISO, getUUID, formatCurrency } from '../lib/utils';
 import { ManagerOnly } from '../components/ManagerOnly';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
@@ -164,7 +164,7 @@ export const Inventory: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-black text-wine-900 dark:text-white tracking-tighter uppercase">Controle de Estoque</h2>
+        <h2 className="text-2xl font-bold text-wine-900 dark:text-white">Estoque</h2>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <Button variant="outline" onClick={() => navigateTo('STOCK_LOGS')} className="w-full sm:w-auto">Histórico de Entradas</Button>
           <Button onClick={() => handleOpenModal()} className="w-full sm:w-auto"><Plus size={18} /> Novo Produto</Button>
@@ -175,42 +175,27 @@ export const Inventory: React.FC = () => {
       <Card className="p-4 space-y-4 shadow-xl border-wine-100 dark:border-slate-700">
         <div className="flex flex-col md:flex-row gap-4 items-center max-w-6xl mx-auto">
           <div className="relative flex-1 w-full max-w-5xl">
-            <Plus className="absolute left-3 top-2.5 text-gray-400 rotate-45" size={20} />
+            <Search className="absolute left-3 top-2.5 text-gray-400" size={20} />
             <input
               className="w-full pl-10 p-2 border rounded-xl bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white outline-none focus:ring-2 focus:ring-wine-500"
               placeholder="Buscar por nome ou SKU..."
+              aria-label="Buscar produto por nome ou SKU"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
             />
           </div>
 
-          <div className="flex items-center justify-center gap-2 px-2">
-            <div
-              onClick={() => setOnlyInStock(!onlyInStock)}
-              className={`
-                relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none cursor-pointer flex-shrink-0
-                ${onlyInStock ? 'bg-wine-600' : 'bg-gray-200 dark:bg-slate-600'}
-              `}
-            >
-              <span
-                className={`
-                  inline-block h-4 w-4 transform rounded-full bg-white transition-transform
-                  ${onlyInStock ? 'translate-x-6' : 'translate-x-1'}
-                `}
-              />
-            </div>
-            <span className="text-xs font-black uppercase text-wine-500 dark:text-slate-400 select-none cursor-pointer">
-              Apenas em Estoque
-            </span>
+          <div className="flex items-center justify-center">
+            <Toggle checked={onlyInStock} onChange={setOnlyInStock} label="Apenas em estoque" />
           </div>
         </div>
 
-        <div className="flex justify-center gap-2 overflow-x-auto pb-2 custom-scrollbar">
+        <div className="flex justify-center gap-2 overflow-x-auto mt-4 pb-2 custom-scrollbar">
           {['Todos', ...new Set(productCategories.map(c => c.name))].map(cat => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${selectedCategory === cat ? 'bg-wine-900 text-white shadow-lg scale-105' : 'bg-wine-50 text-wine-500 hover:bg-wine-100 dark:bg-slate-700 dark:text-slate-400'}`}
+              className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${selectedCategory === cat ? 'bg-wine-900 text-white shadow-lg scale-105' : 'bg-wine-50 text-wine-ink hover:bg-wine-100 dark:bg-slate-700 dark:text-slate-400'}`}
             >
               {cat}
             </button>
@@ -223,9 +208,9 @@ export const Inventory: React.FC = () => {
         <Card className="border-l-4 border-l-blue-500">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-bold text-wine-500 dark:text-wine-300 uppercase">Qtd. Física Total</p>
+              <p className="text-xs font-bold text-wine-ink dark:text-wine-300 uppercase">Qtd. Física Total</p>
               <h3 className="text-2xl font-bold text-wine-900 dark:text-white mt-1">{totalItems}</h3>
-              <p className="text-xs text-wine-400 mt-1">Produtos em estoque</p>
+              <p className="text-xs text-wine-ink dark:text-wine-400 mt-1">Produtos em estoque</p>
             </div>
             <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-blue-600 dark:text-blue-400">
               <Package size={20} />
@@ -236,13 +221,13 @@ export const Inventory: React.FC = () => {
         <Card className="border-l-4 border-l-wine-400">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-bold text-wine-500 dark:text-wine-300 uppercase">Valor de Custo (Investido)</p>
+              <p className="text-xs font-bold text-wine-ink dark:text-wine-300 uppercase">Valor de Custo (Investido)</p>
               <h3 className="text-2xl font-bold text-wine-900 dark:text-white mt-1">
                 R$ {totalCost.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </h3>
-              <p className="text-xs text-wine-400 mt-1">Capital parado em estoque</p>
+              <p className="text-xs text-wine-ink dark:text-wine-400 mt-1">Capital parado em estoque</p>
             </div>
-            <div className="p-2 bg-wine-50 dark:bg-wine-900/20 rounded-lg text-wine-600 dark:text-wine-400">
+            <div className="p-2 bg-wine-50 dark:bg-wine-900/20 rounded-lg text-wine-ink dark:text-wine-400">
               <TrendingDown size={20} />
             </div>
           </div>
@@ -251,13 +236,13 @@ export const Inventory: React.FC = () => {
         <Card className="border-l-4 border-l-emerald-500">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-bold text-wine-500 dark:text-wine-300 uppercase">Valor de Venda (Potencial)</p>
+              <p className="text-xs font-bold text-wine-ink dark:text-wine-300 uppercase">Valor de Venda (Potencial)</p>
               <h3 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">
                 R$ {totalSalesValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </h3>
-              <p className="text-xs text-wine-400 mt-1">Faturamento previsto</p>
+              <p className="text-xs text-wine-ink dark:text-wine-400 mt-1">Faturamento previsto</p>
             </div>
-            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg text-emerald-600 dark:text-emerald-400">
+            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg text-emerald-700 dark:text-emerald-400">
               <TrendingUp size={20} />
             </div>
           </div>
@@ -266,13 +251,13 @@ export const Inventory: React.FC = () => {
         <Card className="border-l-4 border-l-amber-500">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-bold text-wine-500 dark:text-wine-300 uppercase">Lucro Projetado</p>
+              <p className="text-xs font-bold text-wine-ink dark:text-wine-300 uppercase">Lucro Projetado</p>
               <h3 className="text-2xl font-bold text-amber-700 dark:text-amber-400 mt-1">
                 R$ {potentialProfit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </h3>
-              <p className="text-xs text-wine-400 mt-1">Margem média: {margin.toFixed(1)}%</p>
+              <p className="text-xs text-wine-ink dark:text-wine-400 mt-1">Margem média: {margin.toFixed(1)}%</p>
             </div>
-            <div className="p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg text-amber-600 dark:text-amber-400">
+            <div className="p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg text-amber-700 dark:text-amber-400">
               <DollarSign size={20} />
             </div>
           </div>
@@ -308,7 +293,7 @@ export const Inventory: React.FC = () => {
                   setStockEntryVariantId(formData.hasVariations && formData.variants?.length ? formData.variants[0].id : '');
                   setShowStockEntry(true);
                 }}
-                className="w-full mt-2 border-wine-200 text-wine-600 hover:bg-wine-50"
+                className="w-full mt-2 border-wine-200 text-wine-ink dark:text-wine-600 hover:bg-wine-50"
               >
                 <Plus size={14} /> Adicionar Entrada
               </Button>
@@ -360,12 +345,12 @@ export const Inventory: React.FC = () => {
               <div className="flex-1">
                 <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-wine-200 border-dashed rounded-lg cursor-pointer bg-wine-50 hover:bg-wine-100 transition-colors">
                   {isUploading ? (
-                    <div className="flex flex-col items-center text-wine-500">
+                    <div className="flex flex-col items-center text-wine-ink dark:text-wine-500">
                       <Loader2 className="animate-spin mb-1" size={20} />
                       <span className="text-xs">Enviando...</span>
                     </div>
                   ) : (
-                    <div className="flex flex-col items-center text-wine-500">
+                    <div className="flex flex-col items-center text-wine-ink dark:text-wine-500">
                       <Upload size={24} className="mb-1" />
                       <span className="text-sm font-medium">Clique para enviar foto</span>
                     </div>
@@ -376,7 +361,7 @@ export const Inventory: React.FC = () => {
             </div>
             {/* Fallback URL Input */}
             <input
-              className="w-full text-xs text-wine-400 bg-transparent border-b border-wine-100 focus:outline-none focus:border-wine-300 mt-2"
+              className="w-full text-xs text-wine-ink dark:text-wine-400 bg-transparent border-b border-wine-100 focus:outline-none focus:border-wine-300 mt-2"
               placeholder="Ou cole uma URL externa aqui..."
               value={formData.image || ''}
               onChange={e => setFormData({ ...formData, image: e.target.value })}
@@ -435,7 +420,7 @@ export const Inventory: React.FC = () => {
                 {/* Add variant row */}
                 <div className="flex flex-wrap gap-2 items-end">
                   <div className="flex-1 min-w-[140px]">
-                    <label className="block text-xs font-semibold text-wine-600 dark:text-wine-300 mb-1">Nome da Variação</label>
+                    <label className="block text-xs font-semibold text-wine-ink dark:text-wine-300 mb-1">Nome da Variação</label>
                     <input
                       className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-wine-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-wine-500 text-sm dark:text-white"
                       placeholder="Ex: Azul, P, 110V..."
@@ -445,7 +430,7 @@ export const Inventory: React.FC = () => {
                     />
                   </div>
                   <div className="w-20">
-                    <label className="block text-xs font-semibold text-wine-600 dark:text-wine-300 mb-1">Qtd</label>
+                    <label className="block text-xs font-semibold text-wine-ink dark:text-wine-300 mb-1">Qtd</label>
                     <input
                       type="number"
                       className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-wine-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-wine-500 text-sm dark:text-white"
@@ -455,7 +440,7 @@ export const Inventory: React.FC = () => {
                     />
                   </div>
                   <div className="w-24">
-                    <label className="block text-xs font-semibold text-wine-600 dark:text-wine-300 mb-1">SKU (opc.)</label>
+                    <label className="block text-xs font-semibold text-wine-ink dark:text-wine-300 mb-1">SKU (opc.)</label>
                     <input
                       className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-wine-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-wine-500 text-sm dark:text-white"
                       placeholder="SKU"
@@ -476,11 +461,11 @@ export const Inventory: React.FC = () => {
                     </p>
                     {formData.variants!.map((v, idx) => (
                       <div key={v.id} className="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-2 rounded-lg border border-wine-100 dark:border-slate-600">
-                        <span className="w-5 text-xs text-wine-400 font-mono">{idx + 1}.</span>
+                        <span className="w-5 text-xs text-wine-ink dark:text-wine-400 font-mono">{idx + 1}.</span>
                         <span className="flex-1 font-medium text-sm text-wine-900 dark:text-white">{v.name}</span>
-                        {v.sku && <span className="text-xs text-wine-400 font-mono">{v.sku}</span>}
+                        {v.sku && <span className="text-xs text-wine-ink dark:text-wine-400 font-mono">{v.sku}</span>}
                         <div className="flex items-center gap-1">
-                          <span className="text-xs text-wine-500 dark:text-wine-300">Qtd:</span>
+                          <span className="text-xs text-wine-ink dark:text-wine-300">Qtd:</span>
                           <input
                             type="number"
                             className="w-16 px-2 py-1 text-sm text-center rounded bg-wine-50 dark:bg-slate-700 border border-wine-200 dark:border-slate-500 focus:outline-none focus:ring-1 focus:ring-wine-400 dark:text-white"
@@ -499,7 +484,7 @@ export const Inventory: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleRemoveVariant(v.id)}
-                          className="p-1 rounded-full hover:bg-red-100 dark:hover:bg-red-900/30 text-red-500 transition-colors"
+                          className="p-1 rounded-full hover:bg-red-100 dark:hover:bg-red-900/30 text-red-600 dark:text-red-500 transition-colors"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -573,7 +558,7 @@ export const Inventory: React.FC = () => {
       >
         <div className="space-y-4">
           <div className="flex items-start gap-4 bg-red-50 dark:bg-red-900/20 p-4 rounded-lg border border-red-100 dark:border-red-900/30">
-            <div className="p-2 bg-red-100 dark:bg-red-900/40 rounded-full text-red-600 dark:text-red-400">
+            <div className="p-2 bg-red-100 dark:bg-red-900/40 rounded-full text-red-700 dark:text-red-400">
               <AlertTriangle size={24} />
             </div>
             <div>
@@ -585,13 +570,13 @@ export const Inventory: React.FC = () => {
           </div>
 
           <div className="bg-wine-50 dark:bg-slate-700 p-4 rounded-lg border border-wine-100 dark:border-slate-600">
-            <p className="text-xs font-semibold text-wine-500 dark:text-slate-400 uppercase tracking-wider mb-2">Detalhes do Produto</p>
+            <p className="text-xs font-semibold text-wine-ink dark:text-slate-400 uppercase tracking-wider mb-2">Detalhes do Produto</p>
             <h3 className="text-lg font-bold text-wine-900 dark:text-white mb-2">{formData.name}</h3>
             <div className="grid grid-cols-2 gap-y-2 text-sm">
-              <p><span className="text-wine-600 dark:text-slate-400">SKU:</span> <span className="font-mono font-medium text-wine-900 dark:text-white">{formData.sku}</span></p>
-              <p><span className="text-wine-600 dark:text-slate-400">Categoria:</span> <span className="font-medium text-wine-900 dark:text-white">{formData.category}</span></p>
-              <p><span className="text-wine-600 dark:text-slate-400">Qtd. em Estoque:</span> <span className="font-bold text-wine-900 dark:text-white">{formData.quantity}</span></p>
-              <p><span className="text-wine-600 dark:text-slate-400">Valor de Venda:</span> <span className="font-medium text-wine-900 dark:text-white">R$ {formData.price?.toFixed(2)}</span></p>
+              <p><span className="text-wine-ink dark:text-slate-400">SKU:</span> <span className="font-mono font-medium text-wine-900 dark:text-white">{formData.sku}</span></p>
+              <p><span className="text-wine-ink dark:text-slate-400">Categoria:</span> <span className="font-medium text-wine-900 dark:text-white">{formData.category}</span></p>
+              <p><span className="text-wine-ink dark:text-slate-400">Qtd. em Estoque:</span> <span className="font-bold text-wine-900 dark:text-white">{formData.quantity}</span></p>
+              <p><span className="text-wine-ink dark:text-slate-400">Valor de Venda:</span> <span className="font-medium text-wine-900 dark:text-white">R$ {formatCurrency(formData.price ?? 0)}</span></p>
             </div>
           </div>
 
@@ -617,12 +602,12 @@ export const Inventory: React.FC = () => {
             <h4 className="text-sm font-black uppercase text-wine-900 dark:text-white mb-2">{formData.name}</h4>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-[10px] font-bold text-wine-500 uppercase">Estoque Atual</p>
+                <p className="text-[10px] font-bold text-wine-ink dark:text-wine-500 uppercase">Estoque Atual</p>
                 <p className="text-lg font-black text-wine-900 dark:text-white">{formData.quantity}</p>
               </div>
               <div>
-                <p className="text-[10px] font-bold text-wine-500 uppercase">Custo Atual</p>
-                <p className="text-lg font-black text-wine-900 dark:text-white">R$ {formData.cost?.toFixed(2)}</p>
+                <p className="text-[10px] font-bold text-wine-ink dark:text-wine-500 uppercase">Custo Atual</p>
+                <p className="text-lg font-black text-wine-900 dark:text-white">R$ {formatCurrency(formData.cost ?? 0)}</p>
               </div>
             </div>
           </div>
@@ -717,7 +702,7 @@ export const Inventory: React.FC = () => {
               className="hover:bg-wine-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer"
               onClick={() => handleOpenModal(p)}
             >
-              <td className="py-3 px-4 text-xs font-mono text-wine-500 dark:text-slate-400">{p.sku}</td>
+              <td className="py-3 px-4 text-xs font-mono text-wine-ink dark:text-slate-400">{p.sku}</td>
               <td className="py-3 px-4">
                 <div className="flex items-center gap-3">
                   {p.image && <img src={p.image} className="w-8 h-8 rounded-lg object-cover border border-wine-100" alt="" />}
@@ -725,7 +710,7 @@ export const Inventory: React.FC = () => {
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-wine-900 dark:text-wine-100">{p.name}</span>
                       {p.hasVariations && p.variants && p.variants.length > 0 && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-wine-100 dark:bg-wine-800/40 text-wine-600 dark:text-wine-300 text-[10px] font-bold rounded-full">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-wine-100 dark:bg-wine-800/40 text-wine-ink dark:text-wine-300 text-[10px] font-bold rounded-full">
                           <Layers size={10} /> {p.variants.length}
                         </span>
                       )}
@@ -738,16 +723,16 @@ export const Inventory: React.FC = () => {
                   </div>
                 </div>
               </td>
-              <td className="py-3 px-4 text-xs font-bold text-wine-400 dark:text-slate-400">{p.category || '-'}</td>
-              <td className="py-3 px-4 text-wine-900 dark:text-wine-100">R$ {p.cost.toFixed(2)}</td>
-              <td className="py-3 px-4 font-black text-wine-900 dark:text-wine-100">R$ {p.price.toFixed(2)}</td>
+              <td className="py-3 px-4 text-xs font-bold text-wine-ink dark:text-slate-400">{p.category || '-'}</td>
+              <td className="py-3 px-4 text-wine-900 dark:text-wine-100">R$ {formatCurrency(p.cost)}</td>
+              <td className="py-3 px-4 font-black text-wine-900 dark:text-wine-100">R$ {formatCurrency(p.price)}</td>
               <td className="py-3 px-4 text-wine-900 dark:text-wine-100">
                 <div className="flex flex-col">
                   <span>{p.quantity}</span>
                   {p.hasVariations && p.variants && p.variants.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-0.5">
                       {p.variants.map(v => (
-                        <span key={v.id} className="text-[9px] px-1 py-0.5 bg-wine-50 dark:bg-slate-700 rounded text-wine-500 dark:text-wine-300 whitespace-nowrap">
+                        <span key={v.id} className="text-[9px] px-1 py-0.5 bg-wine-50 dark:bg-slate-700 rounded text-wine-ink dark:text-wine-300 whitespace-nowrap">
                           {v.name}: {v.quantity}
                         </span>
                       ))}
@@ -755,10 +740,10 @@ export const Inventory: React.FC = () => {
                   )}
                 </div>
               </td>
-              <td className="py-3 px-4 text-xs text-wine-500 dark:text-slate-400 font-mono">
+              <td className="py-3 px-4 text-xs text-wine-ink dark:text-slate-400 font-mono">
                 {p.entryDate ? formatDisplayDate(p.entryDate) : '-'}
               </td>
-              <td className="py-3 px-4 text-emerald-600 dark:text-emerald-400 font-bold">R$ {(p.price * p.quantity).toFixed(2)}</td>
+              <td className="py-3 px-4 text-emerald-700 dark:text-emerald-400 font-bold">R$ {formatCurrency(p.price * p.quantity)}</td>
               <td className="py-3 px-4">
                 {p.minStock > 0 && p.quantity <= p.minStock ? (
                   <Badge color="red">Mínimo atingido</Badge>

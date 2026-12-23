@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
-import { Card, Button, Badge, Modal, Input, confirmDialog, alertDialog } from '../components/UI';
+import { Card, Button, Badge, Modal, Input, confirmDialog, alertDialog, EmptyState } from '../components/UI';
 import {
     Package,
     Clock,
@@ -196,23 +196,23 @@ export const Orders: React.FC = () => {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h2 className="text-2xl font-bold text-wine-900 dark:text-white flex items-center gap-2">
-                        <Package className="text-wine-600" />
-                        Gestão de Encomendas
+                        <Package className="text-wine-ink dark:text-wine-600" />
+                        Encomendas
                     </h2>
-                    <p className="text-sm text-wine-500 dark:text-slate-400">Controle de itens vendidos sem estoque disponível</p>
+                    <p className="text-sm text-wine-ink dark:text-slate-400">Controle de itens vendidos sem estoque disponível</p>
                 </div>
 
                 <div className="flex items-center gap-2">
                     <div className="flex bg-white dark:bg-slate-800 p-1 rounded-lg border border-wine-100 dark:border-slate-700 shadow-sm">
                         <button
                             onClick={() => setFilterStatus('ALL')}
-                            className={`px-3 py-1.5 rounded text-xs font-bold transition-all ${filterStatus === 'ALL' ? 'bg-wine-900 text-white shadow-md' : 'text-wine-600 dark:text-slate-400 hover:bg-wine-50'}`}
+                            className={`px-3 py-1.5 rounded text-xs font-bold transition-all ${filterStatus === 'ALL' ? 'bg-wine-900 text-white shadow-md' : 'text-wine-ink dark:text-slate-400 hover:bg-wine-50'}`}
                         >
                             Todos ({groupedOrders.length})
                         </button>
                         <button
                             onClick={() => setFilterStatus('PENDING')}
-                            className={`px-3 py-1.5 rounded text-xs font-bold transition-all ${filterStatus === 'PENDING' ? 'bg-amber-500 text-white shadow-md' : 'text-amber-600 dark:text-slate-400 hover:bg-amber-50'}`}
+                            className={`px-3 py-1.5 rounded text-xs font-bold transition-all ${filterStatus === 'PENDING' ? 'bg-amber-500 text-white shadow-md' : 'text-amber-700 dark:text-slate-400 hover:bg-amber-50'}`}
                         >
                             Pendentes ({stats.pending})
                         </button>
@@ -235,17 +235,17 @@ export const Orders: React.FC = () => {
                 <Card className="border-l-4 border-l-amber-500 bg-amber-50/30">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-[10px] font-black uppercase text-amber-600 tracking-widest">Aguardando Pedido</p>
-                            <h3 className="text-3xl font-black text-amber-700">{stats.pending}</h3>
+                            <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-300 tracking-widest">Aguardando Pedido</p>
+                            <h3 className="text-3xl font-black text-amber-700 dark:text-amber-300">{stats.pending}</h3>
                         </div>
-                        <div className="p-2 bg-amber-100 rounded-xl text-amber-600"><Clock size={20} /></div>
+                        <div className="p-2 bg-amber-100 rounded-xl text-amber-700 dark:text-amber-600"><Clock size={20} /></div>
                     </div>
                 </Card>
                 <Card className="border-l-4 border-l-blue-500 bg-blue-50/30">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-[10px] font-black uppercase text-blue-600 tracking-widest">Pedidos à Caminho</p>
-                            <h3 className="text-3xl font-black text-blue-700">{stats.ordered}</h3>
+                            <p className="text-[10px] font-black uppercase text-blue-600 dark:text-blue-300 tracking-widest">Pedidos à Caminho</p>
+                            <h3 className="text-3xl font-black text-blue-700 dark:text-blue-300">{stats.ordered}</h3>
                         </div>
                         <div className="p-2 bg-blue-100 rounded-xl text-blue-600"><Truck size={20} /></div>
                     </div>
@@ -253,10 +253,10 @@ export const Orders: React.FC = () => {
                 <Card className="border-l-4 border-l-emerald-500 bg-emerald-50/30">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-[10px] font-black uppercase text-emerald-600 tracking-widest">Recebidos (Mês)</p>
-                            <h3 className="text-3xl font-black text-emerald-700">{stats.received}</h3>
+                            <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 tracking-widest">Recebidos (Mês)</p>
+                            <h3 className="text-3xl font-black text-emerald-700 dark:text-emerald-300">{stats.received}</h3>
                         </div>
-                        <div className="p-2 bg-emerald-100 rounded-xl text-emerald-600"><CheckCircle size={20} /></div>
+                        <div className="p-2 bg-emerald-100 rounded-xl text-emerald-700 dark:text-emerald-600"><CheckCircle size={20} /></div>
                     </div>
                 </Card>
             </div>
@@ -281,12 +281,24 @@ export const Orders: React.FC = () => {
             {/* ORDERS LIST */}
             <div className="space-y-4">
                 {filteredGroups.length === 0 ? (
-                    <div className="bg-white dark:bg-slate-800 rounded-2xl p-10 text-center border border-dashed border-wine-200 dark:border-slate-700">
-                        <div className="w-16 h-16 bg-wine-50 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <Package size={32} className="text-wine-200" />
-                        </div>
-                        <h4 className="text-lg font-bold text-wine-900 dark:text-white">Nenhuma encomenda encontrada</h4>
-                        <p className="text-sm text-wine-400">Quando vender itens sem estoque, eles aparecerão aqui agrupados por venda.</p>
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-wine-200 dark:border-slate-700">
+                        {searchTerm || filterStatus !== 'ALL' ? (
+                            <EmptyState
+                                icon={<Package size={36} />}
+                                title="Nenhuma encomenda com esse filtro"
+                                description="Veja todas as encomendas ou confira a busca."
+                                actionLabel="Ver todas"
+                                onAction={() => { setSearchTerm(''); setFilterStatus('ALL'); }}
+                            />
+                        ) : (
+                            <EmptyState
+                                icon={<Package size={36} />}
+                                title="Nenhuma encomenda"
+                                description="Itens vendidos sem estoque aparecem aqui sozinhos, agrupados por venda. Também dá para criar uma encomenda à mão."
+                                actionLabel="Criar encomenda"
+                                onAction={() => setShowManualModal(true)}
+                            />
+                        )}
                     </div>
                 ) : (
                     filteredGroups.map(group => (
@@ -300,12 +312,12 @@ export const Orders: React.FC = () => {
                         >
                             <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                                 <div className="flex gap-4 items-center">
-                                    <div className={`p-3 rounded-xl ${group.status === 'RECEIVED' ? 'bg-emerald-100 text-emerald-600' : 'bg-wine-50 dark:bg-slate-700 text-wine-600 dark:text-wine-400'}`}>
+                                    <div className={`p-3 rounded-xl ${group.status === 'RECEIVED' ? 'bg-emerald-100 text-emerald-700 dark:text-emerald-600' : 'bg-wine-50 dark:bg-slate-700 text-wine-ink dark:text-wine-400'}`}>
                                         <Package size={24} />
                                     </div>
                                     <div>
                                         <h4 className="font-bold text-wine-900 dark:text-white line-clamp-1">{group.productNames}</h4>
-                                        <div className="flex flex-wrap items-center gap-x-4 text-xs text-wine-500 dark:text-slate-400 mt-1">
+                                        <div className="flex flex-wrap items-center gap-x-4 text-xs text-wine-ink dark:text-slate-400 mt-1">
                                             <span className="flex items-center gap-1"><User size={12} /> {group.customerName}</span>
                                             <span className="flex items-center gap-1"><Calendar size={12} /> {new Date(group.date).toLocaleDateString('pt-BR')}</span>
                                             <span className="font-bold text-wine-800 dark:text-wine-200">Qtd Total: {group.totalQuantity} ({group.items.length} descrições)</span>
@@ -315,7 +327,7 @@ export const Orders: React.FC = () => {
 
                                 <div className="flex items-center justify-between md:justify-end gap-4 border-t md:border-t-0 pt-3 md:pt-0">
                                     <div className="text-left md:text-right hidden sm:block">
-                                        <p className="text-[10px] font-bold text-wine-400 uppercase">Venda Relacionada</p>
+                                        <p className="text-[10px] font-bold text-wine-ink dark:text-wine-400 uppercase">Venda Relacionada</p>
                                         <p className="text-xs font-mono font-bold text-wine-900 dark:text-wine-100 flex items-center gap-1 group">
                                             {group.saleId?.startsWith('MANUAL-') ? 'Avulso / Manual' : `#${group.saleId.slice(0, 8)}`}
                                             {!group.saleId?.startsWith('MANUAL-') && <ExternalLink size={10} className="group-hover:text-wine-600" />}
@@ -325,7 +337,7 @@ export const Orders: React.FC = () => {
                                         <div className="flex flex-col items-end gap-1">
                                             {getStatusBadge(group.status)}
                                             <div className="flex gap-1 mt-1">
-                                                <span className="text-[10px] text-wine-400 italic">Clique para ver itens separados</span>
+                                                <span className="text-[10px] text-wine-ink dark:text-wine-400 italic">Clique para ver itens separados</span>
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
@@ -335,7 +347,7 @@ export const Orders: React.FC = () => {
                                                     e.stopPropagation();
                                                     handleDeleteGroup(group);
                                                 }}
-                                                className="p-1.5 text-red-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                                className="p-1.5 text-red-600 dark:text-red-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                                                 title="Excluir Encomendas da Venda"
                                             >
                                                 <Trash2 size={16} />
@@ -361,7 +373,7 @@ export const Orders: React.FC = () => {
                     <div className="space-y-6">
                         <div className="bg-wine-50 dark:bg-slate-700/50 p-4 rounded-xl space-y-2">
                             <h5 className="font-bold text-wine-900 dark:text-white">{activeGroup.productNames}</h5>
-                            <p className="text-sm text-wine-600 dark:text-slate-400">Cliente: {activeGroup.customerName}</p>
+                            <p className="text-sm text-wine-ink dark:text-slate-400">Cliente: {activeGroup.customerName}</p>
                             <div className="flex justify-between items-center text-xs mt-2 border-t border-wine-100 dark:border-slate-600 pt-2">
                                 <span>Data da Venda: {new Date(activeGroup.date).toLocaleDateString('pt-BR')}</span>
                                 <span className="font-bold">Quantidade Total: {activeGroup.totalQuantity}</span>
@@ -369,7 +381,7 @@ export const Orders: React.FC = () => {
                         </div>
 
                         <div className="space-y-4">
-                            <p className="text-xs font-bold text-wine-400 uppercase tracking-widest">Itens da Encomenda</p>
+                            <p className="text-xs font-bold text-wine-ink dark:text-wine-400 uppercase tracking-widest">Itens da Encomenda</p>
                             {activeGroup.items.map((item: Order) => (
                                 <div key={item.id} className="bg-white dark:bg-slate-800 p-3 rounded-lg border border-wine-100 dark:border-slate-700 shadow-sm transition-all hover:shadow-md">
                                     <div className="flex justify-between items-start mb-3">
@@ -380,21 +392,21 @@ export const Orders: React.FC = () => {
                                     <div className="grid grid-cols-4 gap-2 mt-2 pt-2 border-t border-wine-50 dark:border-slate-700">
                                         <button
                                             onClick={() => updateOrder({ ...item, status: 'PENDING' })}
-                                            className={`p-2 rounded border flex flex-col items-center justify-center gap-1 transition-all ${item.status === 'PENDING' ? 'bg-amber-50 border-amber-500 text-amber-700' : 'hover:bg-gray-50 dark:hover:bg-slate-700 border-wine-100 text-wine-600'}`}
+                                            className={`p-2 rounded border flex flex-col items-center justify-center gap-1 transition-all ${item.status === 'PENDING' ? 'bg-amber-50 border-amber-500 text-amber-700' : 'hover:bg-gray-50 dark:hover:bg-slate-700 border-wine-100 text-wine-ink dark:text-wine-600'}`}
                                         >
                                             <Clock size={16} />
                                             <span className="text-[10px] font-bold text-center">A Pedir</span>
                                         </button>
                                         <button
                                             onClick={() => updateOrder({ ...item, status: 'ORDERED' })}
-                                            className={`p-2 rounded border flex flex-col items-center justify-center gap-1 transition-all ${item.status === 'ORDERED' ? 'bg-blue-50 border-blue-500 text-blue-700' : 'hover:bg-gray-50 dark:hover:bg-slate-700 border-wine-100 text-wine-600'}`}
+                                            className={`p-2 rounded border flex flex-col items-center justify-center gap-1 transition-all ${item.status === 'ORDERED' ? 'bg-blue-50 border-blue-500 text-blue-700' : 'hover:bg-gray-50 dark:hover:bg-slate-700 border-wine-100 text-wine-ink dark:text-wine-600'}`}
                                         >
                                             <Truck size={16} />
                                             <span className="text-[10px] font-bold text-center">Pedido</span>
                                         </button>
                                         <button
                                             onClick={() => updateOrder({ ...item, status: 'RECEIVED' })}
-                                            className={`p-2 rounded border flex flex-col items-center justify-center gap-1 transition-all ${item.status === 'RECEIVED' ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'hover:bg-gray-50 dark:hover:bg-slate-700 border-wine-100 text-wine-600'}`}
+                                            className={`p-2 rounded border flex flex-col items-center justify-center gap-1 transition-all ${item.status === 'RECEIVED' ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'hover:bg-gray-50 dark:hover:bg-slate-700 border-wine-100 text-wine-ink dark:text-wine-600'}`}
                                         >
                                             <CheckCircle size={16} />
                                             <span className="text-[10px] font-bold text-center">Chegou</span>
@@ -407,7 +419,7 @@ export const Orders: React.FC = () => {
                                                     if (activeGroup.items.length === 1) setShowStatusModal(false);
                                                 }
                                             }}
-                                            className="p-2 rounded border hover:bg-red-50 dark:hover:bg-red-900/20 border-wine-100 text-red-500 transition-all flex flex-col items-center justify-center gap-1"
+                                            className="p-2 rounded border hover:bg-red-50 dark:hover:bg-red-900/20 border-wine-100 text-red-600 dark:text-red-500 transition-all flex flex-col items-center justify-center gap-1"
                                         >
                                             <XCircle size={16} />
                                             <span className="text-[10px] font-bold text-center">Excluir</span>
@@ -422,7 +434,7 @@ export const Orders: React.FC = () => {
                             <ManagerOnly>
                             <button
                                 onClick={() => handleDeleteGroup(activeGroup)}
-                                className="text-red-500 text-xs font-bold hover:underline"
+                                className="text-red-600 dark:text-red-500 text-xs font-bold hover:underline"
                             >
                                 Remover Toda a Encomenda
                             </button>

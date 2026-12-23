@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sale, Transaction } from '../types';
+import { formatCurrency } from '../lib/utils';
 import { Modal, Badge, Button } from './UI';
 import { DollarSign, Receipt, Edit, Phone, MapPin, Calendar, Truck, Store } from 'lucide-react';
 
@@ -39,7 +40,7 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
         {/* Dados do Cliente e Pedido */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-100 dark:border-slate-700">
           <div className="space-y-1">
-            <p className="text-[10px] font-black uppercase text-slate-400">Cliente</p>
+            <p className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">Cliente</p>
             <p className="font-bold text-slate-800 dark:text-white text-base">{sale.customerName}</p>
             {sale.customerPhone && (
               <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
@@ -64,7 +65,7 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
                 {sale.deliveryType === 'DELIVERY' ? 'Entrega em Domicílio' : 'Retirada'}
               </Badge>
             </div>
-            <p className="text-[10px] font-black uppercase text-slate-400 mt-2">Data da Venda</p>
+            <p className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400 mt-2">Data da Venda</p>
             <p className="font-bold text-slate-800 dark:text-white text-xs">
               {new Date(sale.date).toLocaleString()}
             </p>
@@ -103,10 +104,10 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
                       )}
                     </td>
                     <td className="p-3 text-right text-slate-600 dark:text-slate-300">
-                      R$ {item.unitPrice.toFixed(2)}
+                      R$ {formatCurrency(item.unitPrice)}
                     </td>
                     <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
-                      R$ {(item.quantity * item.unitPrice).toFixed(2)}
+                      R$ {formatCurrency(item.quantity * item.unitPrice)}
                     </td>
                   </tr>
                 ))}
@@ -143,8 +144,8 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
                       <div
                         className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                           t.status === 'PAID'
-                            ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400'
-                            : 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'
                         }`}
                       >
                         <DollarSign size={14} />
@@ -162,7 +163,7 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
                     {t.status === 'PAID' && onPrintReceipt && (
                       <button
                         onClick={() => onPrintReceipt(sale, t)}
-                        className="p-1.5 hover:bg-wine-50 dark:hover:bg-slate-700 rounded text-wine-600 transition-colors"
+                        className="p-1.5 hover:bg-wine-50 dark:hover:bg-slate-700 rounded text-wine-ink dark:text-wine-600 transition-colors"
                         title="Imprimir Comprovante"
                       >
                         <Receipt size={14} />
@@ -177,20 +178,20 @@ export const SaleSummaryModal: React.FC<SaleSummaryModalProps> = ({
             {sale.discount > 0 && (
               <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
                 <span>Desconto aplicado:</span>
-                <span className="font-bold text-red-500">- R$ {sale.discount.toFixed(2)}</span>
+                <span className="font-bold text-red-600 dark:text-red-500">- R$ {formatCurrency(sale.discount)}</span>
               </div>
             )}
             <div className="flex justify-between items-end pt-1">
               <div>
-                <p className="text-[10px] font-black uppercase text-wine-400">Total da Venda</p>
+                <p className="text-[10px] font-black uppercase text-wine-ink dark:text-wine-400">Total da Venda</p>
                 <p className="text-xl font-black text-wine-900 dark:text-white">
-                  R$ {sale.total.toFixed(2)}
+                  R$ {formatCurrency(sale.total)}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] font-black uppercase text-amber-500">Saldo Devedor</p>
-                <p className="text-xl font-black text-amber-600">
-                  R$ {remainingTotal.toFixed(2)}
+                <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-500">Saldo Devedor</p>
+                <p className="text-xl font-black text-amber-700 dark:text-amber-600">
+                  R$ {formatCurrency(remainingTotal)}
                 </p>
               </div>
             </div>

@@ -77,7 +77,7 @@ export const Customers: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Gestão de Clientes"
+        title="Clientes"
         subtitle="Cadastro usado nas vendas, orçamentos e entregas."
         actions={<Button onClick={() => handleOpenModal()}><Plus size={18} /> Novo Cliente</Button>}
       />
@@ -87,7 +87,8 @@ export const Customers: React.FC = () => {
         <input
           type="text"
           placeholder="Buscar cliente por nome, CPF ou telefone..."
-          className="w-full pl-10 pr-4 py-2 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 placeholder-wine-400 dark:placeholder-slate-400 text-black dark:text-white bg-wine-50 dark:bg-slate-700"
+          aria-label="Buscar cliente por nome, CPF ou telefone"
+          className="w-full pl-10 pr-4 py-2 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 placeholder-wine-400 dark:placeholder-slate-300 text-black dark:text-white bg-wine-50 dark:bg-slate-700"
           value={searchTerm}
           onChange={e => setSearchTerm(e.target.value)}
         />
@@ -187,7 +188,7 @@ export const Customers: React.FC = () => {
               onKeyDown={e => { if (e.key === 'Enter') handleOpenModal(c); }}
             >
               <td className="py-3 px-4 font-medium">{c.name}</td>
-              <td className="py-3 px-4 text-wine-500 dark:text-slate-400">{c.cpfCnpj || '-'}</td>
+              <td className="py-3 px-4 text-wine-ink dark:text-slate-400">{c.cpfCnpj || '-'}</td>
               <td className="py-3 px-4">
                 <div className="flex flex-col text-sm">
                   {c.phone && (
@@ -197,7 +198,7 @@ export const Customers: React.FC = () => {
                         href={`https://wa.me/55${c.phone.replace(/\D/g, '')}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-emerald-500 hover:text-emerald-600 p-1"
+                        className="text-emerald-700 dark:text-emerald-500 hover:text-emerald-600 p-1"
                         onClick={(e) => e.stopPropagation()}
                         title="Abrir WhatsApp"
                       >
@@ -205,14 +206,14 @@ export const Customers: React.FC = () => {
                       </a>
                     </div>
                   )}
-                  {c.email && <span className="flex items-center gap-1 text-wine-400"><Mail size={12} /> {c.email}</span>}
+                  {c.email && <span className="flex items-center gap-1 text-wine-ink dark:text-wine-400"><Mail size={12} /> {c.email}</span>}
                 </div>
               </td>
-              <td className="py-3 px-4 text-sm text-wine-500 dark:text-slate-400 truncate max-w-[200px]">
+              <td className="py-3 px-4 text-sm text-wine-ink dark:text-slate-400 truncate max-w-[200px]">
                 {c.address && <span className="flex items-center gap-1"><MapPin size={12} /> {c.address}</span>}
               </td>
               <td className="py-3 px-4">
-                <button className="text-wine-500 hover:text-wine-700 dark:text-slate-300 dark:hover:text-white p-1" aria-label={`Editar ${c.name}`}>Editar</button>
+                <button className="text-wine-ink hover:text-wine-700 dark:text-slate-300 dark:hover:text-white p-1" aria-label={`Editar ${c.name}`}>Editar</button>
               </td>
             </tr>
           ))}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CORE_MODULES, PLANS } from '../lib/plans';
+import { CORE_MODULES, LEGACY_PLANS as PLANS } from '../lib/plans';
 import { MODULES } from '../lib/modules';
 import { CUSTOM_MODULE_OPTIONS, optionalModuleKeys } from '../lib/customPlan';
 

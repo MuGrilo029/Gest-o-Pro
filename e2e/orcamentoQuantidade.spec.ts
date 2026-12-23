@@ -18,7 +18,10 @@ async function abrirNovoOrcamento(page: Page, db: any) {
     { ...base, id: '11111111-1111-4111-8111-111111111113', name: SOB_ENCOMENDA, sku: 'E2E-POL', price: 300, cost: 100, quantity: 0, category: 'Poltronas' },
   );
   await login(page, 'owner');
-  // Em 390px a barra lateral abre sobre a tela: o botão Orçamentos fica disponível do mesmo jeito.
+  // Em 390px o menu começa fechado: abre pelo botão do topo.
+  const menu = page.getByRole('button', { name: 'Alternar Menu' });
+  await menu.waitFor();
+  if (page.viewportSize()!.width < 768) await menu.click();
   await page.getByRole('button', { name: /^orçamentos$/i }).first().click();
   // O PDV de orçamento novo já abre com a lista de produtos.
   await expect(page.getByText(SOFA).first()).toBeVisible();
@@ -50,7 +53,7 @@ for (const [nome, opts] of [
       const item = linha(page, CADEIRAS);
       await clicarMais(page, CADEIRAS, 11);
       await expect(item.getByTestId('orc-qtd-valor')).toHaveText('12');
-      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 6720.00');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 6.720,00');
       await expect(item.getByTestId('orc-aviso-estoque')).toContainText('12');
       await page.getByTestId('orc-carrinho').screenshot({ path: testInfo.outputPath(`orcamento-12-${nome}.png`) });
 
@@ -65,7 +68,7 @@ for (const [nome, opts] of [
       const item = linha(page, SOB_ENCOMENDA);
       await clicarMais(page, SOB_ENCOMENDA, 7);
       await expect(item.getByTestId('orc-qtd-valor')).toHaveText('8');
-      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 2400.00');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 2.400,00');
       await expect(item.getByTestId('orc-aviso-estoque')).toHaveCount(0);
     });
 
@@ -75,7 +78,7 @@ for (const [nome, opts] of [
       const item = linha(page, MESA);
       await clicarMais(page, MESA, 3); // pede 4, estoque 2
       await expect(item.getByTestId('orc-qtd-valor')).toHaveText('2');
-      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 1600.00');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 1.600,00');
       await expect(item.getByTestId('orc-aviso-estoque')).toContainText('2');
       // Adicionar de novo pela lista também respeita o estoque
       await page.getByText(MESA, { exact: true }).first().click();
@@ -90,7 +93,7 @@ for (const [nome, opts] of [
       await expect(item.getByTestId('orc-qtd-valor')).toHaveText('3');
       await page.getByText(SOFA, { exact: true }).first().click();
       await expect(item.getByTestId('orc-qtd-valor')).toHaveText('4');
-      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 6000.00');
+      await expect(item.getByTestId('orc-item-total')).toHaveText('R$ 6.000,00');
     });
   });
 }

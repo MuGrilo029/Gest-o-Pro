@@ -113,7 +113,7 @@ export const MobileBoletos: React.FC = () => {
         <div className="min-w-0">
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <FileText size={20} className="text-rose-400 shrink-0" />
-            <span className="truncate">Controle de Boletos</span>
+            <span className="truncate">Boletos</span>
           </h2>
           <p className="text-xs text-slate-400">Anexo de PDF disponível no desktop.</p>
         </div>

@@ -74,9 +74,11 @@ test.describe('mobile 390px — correções da revisão visual', () => {
     await nav.getByRole('button', { name: 'Mais' }).click();
     await page.getByRole('button', { name: /^entregas$/i }).click();
     await page.getByPlaceholder(/buscar/i).first().fill('a');
-    const boundary = page.getByTestId('mobile-error-boundary');
+    // Só o conteúdo da tela é trocado pelo aviso: o menu de baixo e o "Voltar" continuam funcionando.
+    const boundary = page.getByRole('alert').filter({ hasText: 'Esta tela não abriu.' });
     await expect(boundary).toBeVisible();
-    await expect(boundary).toContainText(/algo deu errado nesta tela/i);
+    await expect(nav).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Voltar para Mais' })).toBeVisible();
     await expect(boundary.getByRole('button', { name: 'Tentar de novo' })).toBeVisible();
     await assertNoHorizontalOverflow(page, 'limite de erro mobile');
   });

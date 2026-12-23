@@ -9,7 +9,7 @@ test.describe('mobile 390px — Dashboard', () => {
     await login(page, 'owner');
 
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-    await expect(page.getByText('Lucro Líquido')).toBeVisible();
+    await expect(page.getByText('Resultado de caixa')).toBeVisible();
     await expect(page.getByText('Faturamento')).toBeVisible();
     await expect(page.getByText('Estoque Total')).toBeVisible();
     await expect(page.getByText('Itens Críticos')).toBeVisible();

@@ -42,7 +42,7 @@ test.describe('criar loja', () => {
     await submit(dialog);
     await expect(dialog.getByTestId('create-store-done')).toContainText('já tinha conta');
     await expect(dialog.getByText('12345678')).toHaveCount(0);
-    expect(creations(mock)[0].args).toMatchObject({ mode: 'paid', days: 30, plan: 'inicio' });
+    expect(creations(mock)[0].args).toMatchObject({ mode: 'paid', days: 30, plan: 'customizado' });
     expect(mock.stores.find(s => s.name === 'Loja Paga E2E')!.status).toBe('active');
   });
 

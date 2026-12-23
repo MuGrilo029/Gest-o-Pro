@@ -12,6 +12,9 @@ import { SubscriptionBanner } from './components/SubscriptionBanner';
 import { Login } from './pages/Login';
 import { NovoLogin } from './pages/NovoLogin';
 import { SupportButton } from './components/SupportButton';
+import { LazyScreen, lazyScreen, preloadWhenIdle } from './lib/lazyScreen';
+import { ScreenErrorBoundary, ScreenSkeleton } from './components/ScreenStatus';
+import { ToastContainer } from './components/ToastContainer';
 import { MODULES, MODULE_CATEGORIES, ModuleCategory, ROLE_LABELS } from './lib/modules';
 import {
   LayoutDashboard,
@@ -33,10 +36,6 @@ import {
   Moon,
   Sun,
   TrendingUp,
-  X,
-  CheckCircle,
-  AlertCircle,
-  Info,
   History,
   RefreshCcw,
   Smartphone,
@@ -47,26 +46,47 @@ import {
 } from 'lucide-react';
 
 // Telas carregadas sob demanda (code-splitting): cada uma vira um arquivo próprio.
-const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
-  React.lazy(() => loader().then(m => ({ default: m[name] as React.ComponentType<any> })));
-const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
-const AdminPanel = lazyPage(() => import('./components/admin/AdminPanel'), 'AdminPanel');
-const FinanceDashboard = lazyPage(() => import('./components/admin/FinanceDashboard'), 'FinanceDashboard');
-const Financial = lazyPage(() => import('./pages/Financial'), 'Financial');
-const Inventory = lazyPage(() => import('./pages/Inventory'), 'Inventory');
-const Sales = lazyPage(() => import('./pages/Sales'), 'Sales');
-const Customers = lazyPage(() => import('./pages/Customers'), 'Customers');
-const Production = lazyPage(() => import('./pages/Production'), 'Production');
-const Deliveries = lazyPage(() => import('./pages/Deliveries'), 'Deliveries');
-const Suppliers = lazyPage(() => import('./pages/Suppliers'), 'Suppliers');
-const Reports = lazyPage(() => import('./pages/Reports'), 'Reports');
-const SalesHistory = lazyPage(() => import('./pages/SalesHistory'), 'SalesHistory');
-const Orders = lazyPage(() => import('./pages/Orders'), 'Orders');
-const StockEntries = lazyPage(() => import('./pages/StockEntries'), 'StockEntries');
-const Quotes = lazyPage(() => import('./pages/Quotes'), 'Quotes');
-const Team = lazyPage(() => import('./pages/Team'), 'Team');
-const SettingsPage = lazyPage(() => import('./pages/Settings'), 'Settings');
-const MobileApp = lazyPage(() => import('./components/mobile/MobileApp'), 'MobileApp');
+// Depois da entrada elas são baixadas aos poucos, para abrir na hora do clique (lib/lazyScreen.tsx).
+const Dashboard = lazyScreen(() => import('./pages/Dashboard'), 'Dashboard');
+const AdminPanel = lazyScreen(() => import('./components/admin/AdminPanel'), 'AdminPanel');
+const FinanceDashboard = lazyScreen(() => import('./components/admin/FinanceDashboard'), 'FinanceDashboard');
+const Financial = lazyScreen(() => import('./pages/Financial'), 'Financial');
+const Inventory = lazyScreen(() => import('./pages/Inventory'), 'Inventory');
+const Sales = lazyScreen(() => import('./pages/Sales'), 'Sales');
+const Customers = lazyScreen(() => import('./pages/Customers'), 'Customers');
+const Production = lazyScreen(() => import('./pages/Production'), 'Production');
+const Deliveries = lazyScreen(() => import('./pages/Deliveries'), 'Deliveries');
+const Suppliers = lazyScreen(() => import('./pages/Suppliers'), 'Suppliers');
+const Reports = lazyScreen(() => import('./pages/Reports'), 'Reports');
+const SalesHistory = lazyScreen(() => import('./pages/SalesHistory'), 'SalesHistory');
+const Orders = lazyScreen(() => import('./pages/Orders'), 'Orders');
+const StockEntries = lazyScreen(() => import('./pages/StockEntries'), 'StockEntries');
+const Quotes = lazyScreen(() => import('./pages/Quotes'), 'Quotes');
+const Team = lazyScreen(() => import('./pages/Team'), 'Team');
+const SettingsPage = lazyScreen(() => import('./pages/Settings'), 'Settings');
+const MobileApp = lazyScreen(() => import('./components/mobile/MobileApp'), 'MobileApp');
+
+const VIEW_SCREENS: Partial<Record<AppView, LazyScreen>> = {
+  DASHBOARD: Dashboard,
+  SALES: Sales,
+  SALES_HISTORY: SalesHistory,
+  INVENTORY: Inventory,
+  CUSTOMERS: Customers,
+  PAYABLES: Financial,
+  RECEIVABLES: Financial,
+  BOLETOS: Financial,
+  QUOTES: Quotes,
+  ORDERS: Orders,
+  DELIVERIES: Deliveries,
+  PRODUCTION: Production,
+  SUPPLIERS: Suppliers,
+  REPORTS: Reports,
+  STOCK_LOGS: StockEntries,
+  TEAM: Team,
+  SETTINGS: SettingsPage,
+  STORE_ADMIN: AdminPanel,
+  ADMIN_FINANCE: FinanceDashboard,
+};
 
 const VIEW_ICONS: Partial<Record<AppView, React.ReactNode>> = {
   DASHBOARD: <LayoutDashboard size={20} />,
@@ -89,34 +109,6 @@ const VIEW_ICONS: Partial<Record<AppView, React.ReactNode>> = {
   TEAM: <Users size={20} />,
 };
 
-const NotificationContainer = () => {
-  const { notifications, removeNotification } = useAppStore();
-
-  if (notifications.length === 0) return null;
-
-  return (
-    <div className="fixed top-4 sm:top-4 left-4 right-4 sm:left-auto sm:right-4 z-50 space-y-2 flex flex-col items-start sm:items-end pointer-events-none print:hidden max-w-xs sm:max-w-sm">
-      {notifications.map(n => (
-        <div
-          key={n.id}
-          className={`
-            pointer-events-auto flex items-center gap-3 px-3 sm:px-4 py-2 sm:py-3 rounded-lg shadow-lg text-white transform transition-all duration-300 animate-slide-in-right text-sm sm:text-base
-            ${n.type === 'success' ? 'bg-emerald-600' : n.type === 'error' ? 'bg-red-600' : 'bg-blue-600'}
-          `}
-        >
-          {n.type === 'success' && <CheckCircle size={18} />}
-          {n.type === 'error' && <AlertCircle size={18} />}
-          {n.type === 'info' && <Info size={18} />}
-          <span className="text-sm font-medium">{n.message}</span>
-          <button onClick={() => removeNotification(n.id)} className="ml-2 hover:bg-white/20 p-1 rounded">
-            <X size={14} />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-};
-
 const LoadingScreen = ({ message }: { message: string }) => (
   <div className="h-screen w-full flex items-center justify-center bg-wine-50 dark:bg-slate-900">
     <div className="flex flex-col items-center gap-4">
@@ -124,6 +116,61 @@ const LoadingScreen = ({ message }: { message: string }) => (
       <p className="text-wine-800 dark:text-wine-100 font-medium animate-pulse">{message}</p>
     </div>
   </div>
+);
+
+interface NavItemProps {
+  icon: React.ReactNode;
+  label: string;
+  active: boolean;
+  /** Barra lateral aberta (com texto) ou recolhida (só ícones). */
+  expanded: boolean;
+  admin: boolean;
+  onClick: () => void;
+  /** Mouse ou foco no item: a tela já começa a baixar. */
+  onIntent: () => void;
+}
+
+// Fora do AppContent: dentro dele, cada redesenho recriava todos os botões do menu (e perdia o foco do teclado).
+const NavItem: React.FC<NavItemProps> = ({ icon, label, active, expanded, admin, onClick, onIntent }) => (
+  <button
+    onClick={onClick}
+    onMouseEnter={onIntent}
+    onFocus={onIntent}
+    aria-current={active ? 'page' : undefined}
+    className={`w-full flex items-center ${expanded ? 'gap-2 sm:gap-3 px-3 sm:px-4' : 'justify-center px-0'} py-2 sm:py-3 rounded-lg transition-colors text-sm sm:text-base ${
+      admin
+        ? active
+          ? 'bg-[#6366F1]/15 text-white border-l-2 border-[#6366F1] shadow-[0_0_20px_rgba(99,102,241,0.18)]'
+          : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+        : active
+          ? 'bg-wine-800 text-white shadow-lg'
+          : 'text-wine-100 hover:bg-wine-800/50'
+    }`}
+    title={!expanded ? label : undefined}
+  >
+    <div className="shrink-0 w-5 h-5 sm:w-6 sm:h-6">{icon}</div>
+    {expanded && <span className="font-medium truncate">{label}</span>}
+  </button>
+);
+
+const NavCategoryBtn: React.FC<{ title: string; isOpen: boolean; expanded: boolean; admin: boolean; onClick: () => void }> = ({ title, isOpen, expanded, admin, onClick }) => (
+  <button
+    onClick={onClick}
+    aria-expanded={isOpen}
+    className={`w-full flex items-center ${expanded ? 'justify-between px-3 sm:px-4' : 'justify-center'} py-2 text-xs font-semibold uppercase tracking-wider transition-colors focus:outline-none mb-1 mt-3 sm:mt-4 first:mt-2 ${
+      admin ? 'text-[#64748B] hover:text-slate-200' : 'text-wine-300 hover:text-white'
+    }`}
+    title={!expanded ? title : undefined}
+  >
+    {expanded ? (
+      <>
+        <span>{title}</span>
+        {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      </>
+    ) : (
+      <div className={`w-3 h-px rounded-full ${admin ? 'bg-white/15' : 'bg-wine-700'}`} />
+    )}
+  </button>
 );
 
 const AppContent: React.FC = () => {
@@ -141,7 +188,8 @@ const AppContent: React.FC = () => {
     switchStore,
     subscription,
   } = useStore();
-  const [isSidebarOpen, setSidebarOpen] = useState(true);
+  // Em tela estreita o menu cobre a tela inteira: começa fechado e abre pelo botão do topo.
+  const [isSidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
   // Dono do SaaS fora de uma loja: só o painel de assinaturas.
   const isSuperAdminMode = isPlatformAdmin && !impersonatedStore;
 
@@ -188,6 +236,26 @@ const AppContent: React.FC = () => {
     localStorage.setItem('COM_STILLO_VIEW_MODE', val ? 'mobile' : 'desktop');
   };
 
+  // Enquanto a pessoa digita a senha (ou os dados da loja chegam), a primeira tela já vai baixando.
+  useEffect(() => {
+    if (loading) return;
+    const first = isMobileMode ? MobileApp : (VIEW_SCREENS[currentView] ?? Dashboard);
+    if (user) void first.preload();
+    else return preloadWhenIdle([first]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, user?.id, isMobileMode]);
+
+  // Loja aberta no computador: as outras telas que este usuário pode abrir baixam com o navegador ocioso.
+  const desktopReady = isInitialized && storeStatus === 'ready' && !isMobileMode && role !== 'ENTREGADOR';
+  useEffect(() => {
+    if (!desktopReady) return;
+    return preloadWhenIdle(
+      isSuperAdminMode
+        ? [AdminPanel, FinanceDashboard]
+        : MODULES.flatMap(m => m.views).filter(v => canAccessView(v.view)).map(v => VIEW_SCREENS[v.view]).filter((s): s is LazyScreen => !!s),
+    );
+  }, [desktopReady, isSuperAdminMode, canAccessView]);
+
   if (loading) return <LoadingScreen message="Carregando sistema..." />;
   if (!user) return window.location.hash === '#novo-login' ? <NovoLogin /> : <Login />;
   if (storeStatus === 'loading') return <LoadingScreen message="Carregando sua loja..." />;
@@ -223,9 +291,12 @@ const AppContent: React.FC = () => {
       <>
         <SubscriptionBanner floating />
         <DialogHost />
-        <Suspense fallback={<LoadingScreen message="Carregando versão mobile..." />}>
-          <MobileApp onSwitchToDesktop={() => handleToggleMobileMode(false)} />
-        </Suspense>
+        <ToastContainer mobile />
+        <ScreenErrorBoundary dark screenKey="mobile">
+          <Suspense fallback={<LoadingScreen message="Carregando versão mobile..." />}>
+            <MobileApp onSwitchToDesktop={() => handleToggleMobileMode(false)} />
+          </Suspense>
+        </ScreenErrorBoundary>
       </>
     );
   }
@@ -261,7 +332,7 @@ const AppContent: React.FC = () => {
   const renderView = () => {
     if (!canAccessView(currentView)) {
       // Permissões da loja ainda carregando (sem papel): espera em vez de mostrar erro.
-      if (!activeStore) return <LoadingScreen message="Abrindo sua loja..." />;
+      if (!activeStore) return <ScreenSkeleton />;
       return (
         <div className="flex flex-col items-center justify-center h-full text-wine-800 dark:text-slate-300">
           <div className="bg-red-100 dark:bg-red-900/20 p-6 rounded-full mb-4">
@@ -309,44 +380,6 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const NavItem: React.FC<{ view: AppView, icon: React.ReactNode, label: string }> = ({ view, icon, label }) => (
-    <button
-      onClick={() => handleNavigate(view)}
-      className={`w-full flex items-center ${isSidebarOpen ? 'gap-2 sm:gap-3 px-3 sm:px-4' : 'justify-center px-0'} py-2 sm:py-3 rounded-lg transition-colors text-sm sm:text-base ${
-        isSuperAdminMode
-          ? currentView === view
-            ? 'bg-[#6366F1]/15 text-white border-l-2 border-[#6366F1] shadow-[0_0_20px_rgba(99,102,241,0.18)]'
-            : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
-          : currentView === view
-            ? 'bg-wine-800 text-white shadow-lg'
-            : 'text-wine-100 hover:bg-wine-800/50'
-      }`}
-      title={!isSidebarOpen ? label : undefined}
-    >
-      <div className="shrink-0 w-5 h-5 sm:w-6 sm:h-6">{icon}</div>
-      {isSidebarOpen && <span className="font-medium truncate">{label}</span>}
-    </button>
-  );
-
-  const NavCategoryBtn = ({ title, isOpen, onClick }: { title: string, isOpen: boolean, onClick: () => void }) => (
-    <button
-      onClick={onClick}
-      className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3 sm:px-4' : 'justify-center'} py-2 text-xs font-semibold uppercase tracking-wider transition-colors focus:outline-none mb-1 mt-3 sm:mt-4 first:mt-2 ${
-        isSuperAdminMode ? 'text-[#64748B] hover:text-slate-200' : 'text-wine-300 hover:text-white'
-      }`}
-      title={!isSidebarOpen ? title : undefined}
-    >
-      {isSidebarOpen ? (
-        <>
-          <span>{title}</span>
-          {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        </>
-      ) : (
-        <div className={`w-3 h-px rounded-full ${isSuperAdminMode ? 'bg-white/15' : 'bg-wine-700'}`} />
-      )}
-    </button>
-  );
-
   // Menu montado a partir do registro de módulos: só aparecem telas de
   // módulos ligados que o papel do usuário pode abrir.
   const normalizedQuery = menuQuery.trim().toLowerCase();
@@ -373,11 +406,11 @@ const AppContent: React.FC = () => {
 
   return (
     <div className={`flex h-screen bg-wine-50 dark:bg-slate-900 overflow-hidden font-sans transition-colors duration-300 ${darkMode ? 'dark' : ''} print:h-auto print:overflow-visible`}>
-      <NotificationContainer />
+      <ToastContainer />
       <DialogHost />
       {/* Sidebar */}
       <aside
-        className={`${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full md:translate-x-0 w-64 md:w-20'} fixed md:relative z-30 h-full ${isSuperAdminMode ? 'bg-[#0D111C] border-r border-white/[0.06] text-slate-100' : 'bg-wine-900 text-white'} transition-all duration-300 ease-in-out flex flex-col shadow-xl print:hidden overflow-hidden`}
+        className={`${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full invisible md:visible md:translate-x-0 w-64 md:w-20'} fixed md:relative z-30 h-full ${isSuperAdminMode ? 'bg-[#0D111C] border-r border-white/[0.06] text-slate-100' : 'bg-wine-900 text-white'} transition-all duration-300 ease-in-out flex flex-col shadow-xl print:hidden overflow-hidden`}
       >
         <button
           onClick={() => navigateTo('DASHBOARD')}
@@ -422,7 +455,7 @@ const AppContent: React.FC = () => {
                 className={`w-full pl-8 pr-2 py-1.5 rounded-lg text-sm outline-none ${
                   isSuperAdminMode
                     ? 'bg-[#131826] border border-white/[0.08] text-slate-200 placeholder-slate-500 focus:ring-2 focus:ring-[#6366F1]/50'
-                    : 'bg-wine-800/60 text-white placeholder-wine-300 focus:ring-2 focus:ring-wine-400'
+                    : 'bg-wine-800/60 text-white placeholder-wine-200 focus:ring-2 focus:ring-wine-400'
                 }`}
               />
             </div>
@@ -435,12 +468,23 @@ const AppContent: React.FC = () => {
               <NavCategoryBtn
                 title={section.label}
                 isOpen={!closedSections.includes(section.key) || !!normalizedQuery}
+                expanded={isSidebarOpen}
+                admin={isSuperAdminMode}
                 onClick={() => toggleSection(section.key)}
               />
               {(!closedSections.includes(section.key) || !!normalizedQuery || !isSidebarOpen) && (
                 <div className="space-y-0.5 sm:space-y-1 animate-fade-in-down">
                   {section.items.map(item => (
-                    <NavItem key={item.view} view={item.view} icon={VIEW_ICONS[item.view]} label={item.label} />
+                    <NavItem
+                      key={item.view}
+                      icon={VIEW_ICONS[item.view]}
+                      label={item.label}
+                      active={currentView === item.view}
+                      expanded={isSidebarOpen}
+                      admin={isSuperAdminMode}
+                      onClick={() => handleNavigate(item.view)}
+                      onIntent={() => void (isSuperAdminMode && item.view === 'DASHBOARD' ? AdminPanel : VIEW_SCREENS[item.view])?.preload()}
+                    />
                   ))}
                 </div>
               )}
@@ -451,7 +495,7 @@ const AppContent: React.FC = () => {
         <div className={`p-3 sm:p-4 border-t ${isSuperAdminMode ? 'border-white/[0.06]' : 'border-wine-800'}`}>
           {isSidebarOpen && (
             <div className={`px-3 sm:px-4 py-2 mb-2 text-xs ${isSuperAdminMode ? 'text-[#64748B]' : 'text-wine-300'}`}>
-              <span className="opacity-75">Acesso: </span>
+              <span>Acesso: </span>
               <span className="font-bold text-white uppercase">{role ? ROLE_LABELS[role] : 'Sem acesso'}</span>
             </div>
           )}
@@ -499,9 +543,10 @@ const AppContent: React.FC = () => {
           <button
             onClick={() => setSidebarOpen(!isSidebarOpen)}
             className={`transition-colors focus:outline-none p-2 -ml-2 sm:-ml-4 ${
-              isSuperAdminMode ? 'text-slate-300 hover:text-white' : 'text-wine-600 dark:text-wine-100 hover:text-wine-900'
+              isSuperAdminMode ? 'text-slate-300 hover:text-white' : 'text-wine-ink dark:text-wine-100 hover:text-wine-900'
             }`}
             title="Alternar Menu"
+            aria-expanded={isSidebarOpen}
           >
             <Menu size={20} className="sm:w-6 sm:h-6" />
           </button>
@@ -524,6 +569,20 @@ const AppContent: React.FC = () => {
           )}
 
           <div className="flex items-center gap-2 sm:gap-4 ml-auto">
+            {/* Venda é a tarefa mais comum: um clique, de qualquer tela */}
+            {!isSuperAdminMode && canAccessView('SALES') && currentView !== 'SALES' && (
+              <button
+                type="button"
+                onClick={() => handleNavigate('SALES')}
+                onMouseEnter={() => void Sales.preload()}
+                title="Abrir o PDV para uma nova venda"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors"
+              >
+                <ShoppingCart size={15} aria-hidden />
+                <span className="hidden sm:inline">Nova venda</span>
+                <span className="sr-only sm:hidden">Nova venda</span>
+              </button>
+            )}
             {!isSuperAdminMode && <SupportButton />}
             <button
               onClick={() => handleToggleMobileMode(true)}
@@ -539,7 +598,7 @@ const AppContent: React.FC = () => {
                 refreshData();
                 addNotification('Sincronizando dados...', 'info');
               }}
-              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-600 dark:text-wine-100 transition-all hover:rotate-180 duration-500"
+              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-ink dark:text-wine-100 transition-all hover:rotate-180 duration-500"
               title="Sincronizar Dados"
             >
               <RefreshCcw size={18} className="sm:w-5 sm:h-5" />
@@ -547,7 +606,7 @@ const AppContent: React.FC = () => {
 
             <button
               onClick={toggleDarkMode}
-              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-600 dark:text-yellow-400 transition-colors"
+              className="p-2 rounded-full hover:bg-wine-50 dark:hover:bg-slate-700 text-wine-ink dark:text-yellow-400 transition-colors"
               title="Alternar Tema"
             >
               {darkMode ? <Sun size={18} className="sm:w-5 sm:h-5" /> : <Moon size={18} className="sm:w-5 sm:h-5" />}
@@ -555,7 +614,7 @@ const AppContent: React.FC = () => {
 
             <div className="text-right hidden sm:block">
               <p className="text-sm font-bold text-wine-900 dark:text-white">{user.email}</p>
-              <p className="text-xs text-wine-500 dark:text-slate-400">
+              <p className="text-xs text-wine-ink dark:text-slate-400">
                 {role ? ROLE_LABELS[role] : 'Usuário'}{activeStore && stores.length <= 1 ? ` · ${activeStore.name}` : ''}
               </p>
             </div>
@@ -566,11 +625,13 @@ const AppContent: React.FC = () => {
         </header>
 
         {/* View Area */}
-        <main className={`flex-1 overflow-y-auto transition-colors duration-200 print:overflow-visible print:h-auto print:p-0 ${isSuperAdminMode ? 'bg-[#0B0E17] p-0' : 'p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900'}`}>
+        <main className={`flex-1 overflow-y-auto transition-colors duration-200 print:overflow-visible print:h-auto print:p-0 ${isSuperAdminMode ? 'bg-[#0B0E17] p-0' : 'desktop-claro p-3 sm:p-4 md:p-6 bg-wine-50 dark:bg-slate-900'}`}>
           <div className={isSuperAdminMode ? 'w-full min-h-full animate-fade-in' : 'w-full max-w-screen-2xl mx-auto animate-fade-in'}>
-            <Suspense fallback={<LoadingScreen message="Carregando tela..." />}>
-              {renderView()}
-            </Suspense>
+            <ScreenErrorBoundary screenKey={currentView}>
+              <Suspense fallback={<div className={isSuperAdminMode ? 'p-6' : ''}><ScreenSkeleton dark={isSuperAdminMode} /></div>}>
+                {renderView()}
+              </Suspense>
+            </ScreenErrorBoundary>
           </div>
         </main>
       </div>

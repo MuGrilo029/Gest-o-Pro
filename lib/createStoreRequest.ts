@@ -7,7 +7,7 @@ export interface CreateStoreData {
   storeName: string;
   ownerName: string;
   email: string;
-  plan: string;
+  plan: string | null;
   mode: 'trial' | 'paid';
   days?: number;
 }

@@ -8,28 +8,30 @@ import { useAppStore } from '../../store';
 import { useStore } from '../../contexts/StoreContext';
 import { MODULES, MODULE_CATEGORIES } from '../../lib/modules';
 import { ResponsiveTables } from '../ResponsiveTables';
+import { MobilePrefs } from '../../lib/mobilePrefs';
+import { LazyScreen, lazyScreen } from '../../lib/lazyScreen';
+import { ScreenErrorBoundary, ScreenSkeleton } from '../ScreenStatus';
+import { MobileCustomizePanel } from './MobileCustomizePanel';
 
 // Telas do desktop reaproveitadas no celular (carregadas só quando abertas).
-const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
-  React.lazy(() => loader().then(m => ({ default: m[name] as React.ComponentType<any> })));
 
-const MobileCustomers = lazyPage(() => import('./MobileCustomers'), 'MobileCustomers');
-const MobileFinancial = lazyPage(() => import('./MobileFinancial'), 'MobileFinancial');
-const MobileBoletos = lazyPage(() => import('./MobileBoletos'), 'MobileBoletos');
-const MobileDeliveries = lazyPage(() => import('./MobileDeliveries'), 'MobileDeliveries');
-const MobileOrders = lazyPage(() => import('./MobileOrders'), 'MobileOrders');
-const MobileSuppliers = lazyPage(() => import('./MobileSuppliers'), 'MobileSuppliers');
-const MobileProduction = lazyPage(() => import('./MobileProduction'), 'MobileProduction');
-const MobileQuotes = lazyPage(() => import('./MobileQuotes'), 'MobileQuotes');
-const Deliveries = lazyPage(() => import('../../pages/Deliveries'), 'Deliveries');
-const Financial = lazyPage(() => import('../../pages/Financial'), 'Financial');
-const MobileSettings = lazyPage(() => import('./MobileSettings'), 'MobileSettings');
-const Suppliers = lazyPage(() => import('../../pages/Suppliers'), 'Suppliers');
-const Orders = lazyPage(() => import('../../pages/Orders'), 'Orders');
-const Production = lazyPage(() => import('../../pages/Production'), 'Production');
-const MobileReports = lazyPage(() => import('./MobileReports'), 'MobileReports');
-const Team = lazyPage(() => import('../../pages/Team'), 'Team');
-const StockEntries = lazyPage(() => import('../../pages/StockEntries'), 'StockEntries');
+const MobileCustomers = lazyScreen(() => import('./MobileCustomers'), 'MobileCustomers');
+const MobileFinancial = lazyScreen(() => import('./MobileFinancial'), 'MobileFinancial');
+const MobileBoletos = lazyScreen(() => import('./MobileBoletos'), 'MobileBoletos');
+const MobileDeliveries = lazyScreen(() => import('./MobileDeliveries'), 'MobileDeliveries');
+const MobileOrders = lazyScreen(() => import('./MobileOrders'), 'MobileOrders');
+const MobileSuppliers = lazyScreen(() => import('./MobileSuppliers'), 'MobileSuppliers');
+const MobileProduction = lazyScreen(() => import('./MobileProduction'), 'MobileProduction');
+const MobileQuotes = lazyScreen(() => import('./MobileQuotes'), 'MobileQuotes');
+const Deliveries = lazyScreen(() => import('../../pages/Deliveries'), 'Deliveries');
+const Financial = lazyScreen(() => import('../../pages/Financial'), 'Financial');
+const MobileSettings = lazyScreen(() => import('./MobileSettings'), 'MobileSettings');
+const Suppliers = lazyScreen(() => import('../../pages/Suppliers'), 'Suppliers');
+const Orders = lazyScreen(() => import('../../pages/Orders'), 'Orders');
+const Production = lazyScreen(() => import('../../pages/Production'), 'Production');
+const MobileReports = lazyScreen(() => import('./MobileReports'), 'MobileReports');
+const Team = lazyScreen(() => import('../../pages/Team'), 'Team');
+const StockEntries = lazyScreen(() => import('../../pages/StockEntries'), 'StockEntries');
 
 const ICONS: Partial<Record<AppView, React.ReactNode>> = {
   CUSTOMERS: <UserCheck size={20} />,
@@ -46,6 +48,23 @@ const ICONS: Partial<Record<AppView, React.ReactNode>> = {
   TEAM: <Users size={20} />,
   STORE_ADMIN: <StoreIcon size={20} />,
   STOCK_LOGS: <ClipboardList size={20} />,
+};
+
+/** Telas da aba "Mais", para baixar antes do toque. */
+export const MORE_SCREENS: Partial<Record<AppView, LazyScreen>> = {
+  CUSTOMERS: MobileCustomers,
+  QUOTES: MobileQuotes,
+  DELIVERIES: MobileDeliveries,
+  PAYABLES: MobileFinancial,
+  RECEIVABLES: MobileFinancial,
+  BOLETOS: MobileBoletos,
+  SETTINGS: MobileSettings,
+  SUPPLIERS: MobileSuppliers,
+  ORDERS: MobileOrders,
+  PRODUCTION: MobileProduction,
+  REPORTS: MobileReports,
+  TEAM: Team,
+  STOCK_LOGS: StockEntries,
 };
 
 /** Telas que já existem como aba própria no celular. */
@@ -72,10 +91,12 @@ const renderPage = (view: AppView) => {
 
 interface MobileMoreProps {
   onSwitchToDesktop?: () => void;
+  prefs?: MobilePrefs;
+  onChangePrefs?: (next: MobilePrefs) => void;
 }
 
-/** Aba "Mais": todas as outras telas do sistema, troca de loja e volta ao desktop. */
-export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => {
+/** Aba "Mais": todas as outras telas do sistema, personalização, troca de loja e volta ao desktop. */
+export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop, prefs, onChangePrefs }) => {
   const { navigateTo, darkMode } = useAppStore();
   const { canAccessView, stores, activeStore, switchStore } = useStore();
   const [openView, setOpenView] = useState<AppView | null>(null);
@@ -117,9 +138,11 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
         <div className="dark">
           <div className="mobile-touch-44 rounded-2xl p-3 bg-[#0F1420] border border-white/10 text-slate-100 overflow-x-auto">
             <ResponsiveTables always>
-              <Suspense fallback={<p className="text-sm text-slate-400 p-4">Carregando...</p>}>
-                {renderPage(openView)}
-              </Suspense>
+              <ScreenErrorBoundary dark screenKey={openView}>
+                <Suspense fallback={<ScreenSkeleton dark={darkMode} />}>
+                  {renderPage(openView)}
+                </Suspense>
+              </ScreenErrorBoundary>
             </ResponsiveTables>
           </div>
         </div>
@@ -130,6 +153,8 @@ export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop }) => 
   return (
     <div className="space-y-5">
       <h2 className="text-lg font-bold text-white">Mais</h2>
+
+      {prefs && onChangePrefs && <MobileCustomizePanel prefs={prefs} onChange={onChangePrefs} />}
 
       {stores.length > 1 && activeStore && (
         <label className="block p-3.5 rounded-2xl bg-[#111827]/80 border border-white/10">

@@ -4,7 +4,7 @@ import { Product, Customer, Quote, QuoteItem, FurnitureSpecs, Sale, QuoteStatus,
 import { nextCartQuantity, isAtStockLimit, cartStockLimit } from '../lib/cartQuantity';
 import { formatBrazilDateTime, formatCurrency, formatDisplayDate, getUUID } from '../lib/utils';
 import { docProblem, findDocOwner } from '../lib/documents';
-import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, confirmDialog, alertDialog } from '../components/UI';
+import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, confirmDialog, alertDialog, onEnterOrSpace } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
 import { Search, ShoppingCart, Trash, Plus, Minus, ArrowRight, ArrowLeft, Printer, FileText, Check, DollarSign, UserCheck, Calendar, Clock, History, Edit, CheckCircle, Trash2, Info, Upload, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-react';
@@ -13,6 +13,13 @@ import { ServiceConfigForm } from '../components/ServiceConfigForm';
 import { ManagerOnly } from '../components/ManagerOnly';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
+// Inter: só na impressão do orçamento.
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-ext-400.css';
+import '@fontsource/inter/latin-700.css';
+import '@fontsource/inter/latin-ext-700.css';
+import '@fontsource/inter/latin-900.css';
+import '@fontsource/inter/latin-ext-900.css';
 
 interface CartItem extends Product {
     quantity: number;
@@ -535,6 +542,7 @@ export const Quotes: React.FC = () => {
                             <input
                                 className="w-full pl-10 p-2 border rounded bg-white dark:bg-slate-700 dark:border-slate-600 dark:text-white outline-none focus:ring-2 focus:ring-wine-500"
                                 placeholder="Buscar produtos..."
+                                aria-label="Buscar produtos"
                                 value={searchTerm}
                                 onChange={e => setSearchTerm(e.target.value)}
                             />
@@ -588,29 +596,33 @@ export const Quotes: React.FC = () => {
                 <div className="flex-1 overflow-y-auto pr-2 flex flex-col gap-3 custom-scrollbar">
                     {/* ITEM AVULSO CARD */}
                     <div
+                        role="button" tabIndex={0} aria-label="Adicionar item avulso"
+                        onKeyDown={onEnterOrSpace(() => setShowCustomItemModal(true))}
                         onClick={() => setShowCustomItemModal(true)}
-                        className="bg-white dark:bg-slate-800 p-3 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700/50 cursor-pointer flex items-center gap-4 group transition-all"
+                        className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-3 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700/50 cursor-pointer flex items-center gap-4 group transition-all"
                     >
-                        <div className="w-16 h-16 bg-wine-100 dark:bg-wine-900/30 rounded-lg flex items-center justify-center text-wine-600 group-hover:scale-110 transition-transform">
+                        <div className="w-16 h-16 bg-wine-100 dark:bg-wine-900/30 rounded-lg flex items-center justify-center text-wine-ink dark:text-wine-600 group-hover:scale-110 transition-transform">
                             <Plus size={32} />
                         </div>
                         <div className="flex-1">
                             <h3 className="font-bold text-wine-700 dark:text-wine-300">Item Avulso</h3>
-                            <p className="text-xs text-gray-400">Adicionar produto sem estoque</p>
+                            <p className="text-xs text-gray-600 dark:text-gray-400">Adicionar produto sem estoque</p>
                         </div>
                         <div className="text-right">
-                            <span className="font-black text-wine-900/40">R$ 0,00</span>
+                            <span className="font-black text-wine-ink dark:text-wine-300">R$ 0,00</span>
                         </div>
                     </div>
 
                     {filteredProducts.map(p => (
                         <div
                             key={p.id}
+                            role="button" tabIndex={0} aria-label={`Adicionar ${p.name} ao orçamento, R$ ${formatCurrency(p.price)}`}
+                            onKeyDown={onEnterOrSpace(() => addToCart(p))}
                             onClick={() => addToCart(p)}
-                            className="bg-white dark:bg-slate-800 p-3 rounded-xl border hover:shadow-md hover:border-wine-300 dark:hover:border-wine-800 cursor-pointer flex items-center gap-4 group transition-all"
+                            className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-3 rounded-xl border hover:shadow-md hover:border-wine-300 dark:hover:border-wine-800 cursor-pointer flex items-center gap-4 group transition-all"
                         >
                             {/* Product Image/Thumbnail */}
-                            <div className="w-16 h-16 flex-shrink-0 bg-wine-50 dark:bg-slate-700 rounded-lg overflow-hidden flex items-center justify-center text-wine-200 dark:text-slate-500 border border-wine-100 dark:border-slate-600">
+                            <div className="w-16 h-16 flex-shrink-0 bg-wine-50 dark:bg-slate-700 rounded-lg overflow-hidden flex items-center justify-center text-wine-ink dark:text-slate-500 border border-wine-100 dark:border-slate-600">
                                 {p.image ? (
                                     <img src={p.image} alt={p.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300" />
                                 ) : (
@@ -621,23 +633,23 @@ export const Quotes: React.FC = () => {
                             {/* Product Info */}
                             <div className="flex-1 min-w-0">
                                 <h3 className="font-bold text-gray-800 dark:text-gray-100 truncate">{p.name}</h3>
-                                <div className="flex items-center gap-3 text-xs text-gray-500 mt-0.5">
-                                    <span className="font-mono bg-gray-100 dark:bg-slate-700 px-1.5 py-0.5 rounded">{p.sku}</span>
+                                <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-300 mt-0.5">
+                                    <span className="font-mono text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-slate-700 px-1.5 py-0.5 rounded">{p.sku}</span>
                                     <span className="truncate">{p.category}</span>
                                 </div>
                             </div>
 
                             {/* Price and Action */}
                             <div className="text-right flex flex-col items-end gap-1">
-                                <span className="font-black text-wine-700 dark:text-wine-400">R$ {p.price.toFixed(2)}</span>
-                                <div className="bg-wine-100 dark:bg-wine-900/50 p-1.5 rounded-full text-wine-700 dark:text-wine-300 group-hover:bg-wine-600 group-hover:text-white transition-colors">
+                                <span className="font-black text-wine-700 dark:text-wine-400">R$ {formatCurrency(p.price)}</span>
+                                <div className="bg-wine-100 dark:bg-wine-900/50 p-1.5 rounded-full text-wine-700 dark:text-wine-300 group-hover:bg-wine-solid group-hover:text-white transition-colors">
                                     <Plus size={16} />
                                 </div>
                             </div>
                         </div>
                     ))}
                     {filteredProducts.length === 0 && (
-                        <div className="flex flex-col items-center justify-center text-gray-400 py-10">
+                        <div className="flex flex-col items-center justify-center text-gray-600 dark:text-gray-400 py-10">
                             <Search size={48} className="mb-2 opacity-20" />
                             <p>Nenhum produto encontrado.</p>
                         </div>
@@ -656,7 +668,7 @@ export const Quotes: React.FC = () => {
 
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
                     {cart.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-full text-gray-400 space-y-4">
+                        <div className="flex flex-col items-center justify-center h-full text-gray-600 dark:text-gray-400 space-y-4">
                             <div className="w-16 h-16 bg-gray-100 dark:bg-slate-700 rounded-full flex items-center justify-center">
                                 <ShoppingCart size={24} className="opacity-50" />
                             </div>
@@ -678,13 +690,13 @@ export const Quotes: React.FC = () => {
                                             />
                                         </div>
                                     </div>
-                                    <button onClick={() => removeFromCart(item.cartId)} className="text-red-400 hover:text-red-600 p-1">
+                                    <button onClick={() => removeFromCart(item.cartId)} className="text-red-600 dark:text-red-400 hover:text-red-600 p-1">
                                         <Trash size={16} />
                                     </button>
                                 </div>
                                 <div className="flex items-center justify-between pt-2 border-t dark:border-slate-700">
                                     <div data-testid="orc-item-total" className="font-bold text-wine-700 dark:text-wine-300 text-sm">
-                                        R$ {(item.price * item.quantity).toFixed(2)}
+                                        R$ {formatCurrency(item.price * item.quantity)}
                                     </div>
                                     <div className="flex items-center gap-2 bg-white dark:bg-slate-700 rounded border dark:border-slate-600">
                                         <button onClick={() => updateQuantity(item.cartId, -1)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-600 rounded-l"><Minus size={14} /></button>
@@ -705,7 +717,7 @@ export const Quotes: React.FC = () => {
                 <div className="p-4 border-t dark:border-slate-700 bg-gray-50 dark:bg-slate-800 space-y-4">
                     <div className="flex justify-between font-bold text-xl text-gray-800 dark:text-white">
                         <span>Total</span>
-                        <span>R$ {total.toFixed(2)}</span>
+                        <span>R$ {formatCurrency(total)}</span>
                     </div>
                     <Button
                         className="w-full h-12 text-lg font-bold shadow-lg shadow-wine-200 dark:shadow-none"
@@ -721,7 +733,7 @@ export const Quotes: React.FC = () => {
 
     const renderCheckout = () => (
         <div className="max-w-5xl mx-auto pb-20 animate-fade-in">
-            <button onClick={() => setStep('POS')} className="flex items-center gap-2 text-wine-600 dark:text-wine-300 mb-6 font-medium hover:underline">
+            <button onClick={() => setStep('POS')} className="flex items-center gap-2 text-wine-ink dark:text-wine-300 mb-6 font-medium hover:underline">
                 <ArrowLeft size={20} /> Voltar para Produtos
             </button>
 
@@ -837,15 +849,15 @@ export const Quotes: React.FC = () => {
                                     <div className="col-span-2 p-3 bg-white dark:bg-slate-800 rounded border border-gray-200 dark:border-slate-600">
                                         <div className="flex justify-between items-center mb-2">
                                             <span className="text-xs font-bold uppercase text-gray-500">Restante a Pagar</span>
-                                            <span className="font-bold text-lg">R$ {remainingAmount.toFixed(2)}</span>
+                                            <span className="font-bold text-lg">R$ {formatCurrency(remainingAmount)}</span>
                                         </div>
                                         <div className="flex gap-4">
                                             <label className="flex items-center gap-2 cursor-pointer">
-                                                <input type="radio" checked={isRemainingPaidNow} onChange={() => setIsRemainingPaidNow(true)} className="text-wine-600" />
+                                                <input type="radio" checked={isRemainingPaidNow} onChange={() => setIsRemainingPaidNow(true)} className="text-wine-ink dark:text-wine-600" />
                                                 <span className="text-sm">Pago Agora (Divisão)</span>
                                             </label>
                                             <label className="flex items-center gap-2 cursor-pointer">
-                                                <input type="radio" checked={!isRemainingPaidNow} onChange={() => setIsRemainingPaidNow(false)} className="text-wine-600" />
+                                                <input type="radio" checked={!isRemainingPaidNow} onChange={() => setIsRemainingPaidNow(false)} className="text-wine-ink dark:text-wine-600" />
                                                 <span className="text-sm">Futuro / Entrega</span>
                                             </label>
                                         </div>
@@ -903,12 +915,12 @@ export const Quotes: React.FC = () => {
                                             <span className="font-medium">{item.quantity}x {item.name}{item.variantName ? ` — ${item.variantName}` : ''}</span>
                                             <span className="text-xs text-gray-500">{item.sku}</span>
                                             {item.category === 'Serviços' && item.serviceType && (
-                                                <span className="text-[10px] text-wine-600 font-bold bg-wine-50 px-1 rounded w-fit">
+                                                <span className="text-[10px] text-wine-ink dark:text-wine-600 font-bold bg-wine-50 px-1 rounded w-fit">
                                                     {item.serviceType === 'INTERNAL' ? 'OS INTERNA' : 'TERCEIRIZADO'}
                                                 </span>
                                             )}
                                         </div>
-                                        <span className="font-bold">R$ {(item.price * item.quantity).toFixed(2)}</span>
+                                        <span className="font-bold">R$ {formatCurrency(item.price * item.quantity)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -916,21 +928,21 @@ export const Quotes: React.FC = () => {
                             <div className="pt-4 border-t border-gray-200 dark:border-slate-700 space-y-2">
                                 <div className="flex justify-between text-gray-500">
                                     <span>Subtotal</span>
-                                    <span>R$ {subtotal.toFixed(2)}</span>
+                                    <span>R$ {formatCurrency(subtotal)}</span>
                                 </div>
                                 {effectiveDiscount > 0 && (
-                                    <div className="flex justify-between text-red-500">
+                                    <div className="flex justify-between text-red-600 dark:text-red-500">
                                         <span>Desconto</span>
-                                        <span>- R$ {effectiveDiscount.toFixed(2)}</span>
+                                        <span>- R$ {formatCurrency(effectiveDiscount)}</span>
                                     </div>
                                 )}
                                 <div className="flex justify-between text-2xl font-black text-wine-800 dark:text-white pt-2 border-t">
                                     <span>Total</span>
-                                    <span>R$ {total.toFixed(2)}</span>
+                                    <span>R$ {formatCurrency(total)}</span>
                                 </div>
                             </div>
 
-                            <Button onClick={handleSaveQuote} className="w-full h-14 text-lg bg-wine-600 hover:bg-wine-700 shadow-lg">
+                            <Button onClick={handleSaveQuote} className="w-full h-14 text-lg bg-wine-solid hover:bg-wine-800 shadow-lg">
                                 <b className="uppercase mr-2">Salvar Orçamento</b>
                             </Button>
                         </div>
@@ -947,7 +959,7 @@ export const Quotes: React.FC = () => {
                     <CheckCircle size={40} />
                 </div>
                 <h2 className="text-3xl font-black text-emerald-800 dark:text-emerald-400 mb-2">Orçamento Salvo!</h2>
-                <p className="text-emerald-600 dark:text-emerald-300">Todas as informações foram registradas no histórico.</p>
+                <p className="text-emerald-700 dark:text-emerald-300">Todas as informações foram registradas no histórico.</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-lg mx-auto">
@@ -959,7 +971,7 @@ export const Quotes: React.FC = () => {
                 </Button>
             </div>
 
-            <button onClick={handleNewQuote} className="text-wine-600 hover:underline font-bold">
+            <button onClick={handleNewQuote} className="text-wine-ink dark:text-wine-600 hover:underline font-bold">
                 Criar Novo Orçamento
             </button>
         </div>
@@ -991,7 +1003,7 @@ export const Quotes: React.FC = () => {
                         role="tab"
                         aria-selected={statusFilter === tab.value}
                         onClick={() => setStatusFilter(tab.value)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${statusFilter === tab.value ? 'bg-wine-700 text-white border-wine-700' : 'bg-white text-gray-600 border-gray-200 hover:border-wine-300 dark:bg-slate-800 dark:text-gray-300 dark:border-slate-700'}`}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${statusFilter === tab.value ? 'bg-wine-solid text-white border-wine-700' : 'bg-white text-gray-600 border-gray-200 hover:border-wine-300 dark:bg-slate-800 dark:text-gray-300 dark:border-slate-700'}`}
                     >
                         {tab.label} <span className="opacity-70">({quotes.filter(q => tab.value === 'TODOS' || getDisplayStatusKey(q) === tab.value).length})</span>
                     </button>
@@ -1019,8 +1031,8 @@ export const Quotes: React.FC = () => {
                                 </div>
                             </div>
                             <div className="text-right">
-                                <span className="block font-black text-xl text-wine-700 dark:text-wine-400">R$ {quote.total.toFixed(2)}</span>
-                                <span className="text-xs text-gray-400">{quote.items.length} itens</span>
+                                <span className="block font-black text-xl text-wine-700 dark:text-wine-400">R$ {formatCurrency(quote.total)}</span>
+                                <span className="text-xs text-gray-600 dark:text-gray-400">{quote.items.length} itens</span>
                             </div>
                         </div>
 
@@ -1053,8 +1065,8 @@ export const Quotes: React.FC = () => {
                             )}
                             {quote.status === 'enviado' && !isExpired(quote) && (
                                 <>
-                                    <Button size="sm" onClick={() => handleSetStatus(quote, 'aprovado')} className="gap-2 bg-emerald-600 hover:bg-emerald-700 border-none text-white">Aprovar</Button>
-                                    <Button size="sm" variant="ghost" onClick={() => handleSetStatus(quote, 'recusado')} className="text-red-500 hover:bg-red-50">Recusar</Button>
+                                    <Button size="sm" onClick={() => handleSetStatus(quote, 'aprovado')} className="gap-2 bg-emerald-700 hover:bg-emerald-800 border-none text-white">Aprovar</Button>
+                                    <Button size="sm" variant="ghost" onClick={() => handleSetStatus(quote, 'recusado')} className="text-red-600 dark:text-red-500 hover:bg-red-50">Recusar</Button>
                                 </>
                             )}
                             {quote.status === 'aprovado' && (
@@ -1064,7 +1076,7 @@ export const Quotes: React.FC = () => {
                                     onClick={() => handleConvertToSale(quote)}
                                     disabled={!!quote.convertedSaleId}
                                     title={quote.convertedSaleId ? 'Já convertido' : 'Converter em venda'}
-                                    className="gap-2 col-span-2 bg-emerald-600 hover:bg-emerald-700 border-none text-white disabled:opacity-40"
+                                    className="gap-2 col-span-2 bg-emerald-700 hover:bg-emerald-800 border-none text-white disabled:opacity-40"
                                 >
                                     <DollarSign size={14} /> Converter em venda
                                 </Button>
@@ -1079,7 +1091,7 @@ export const Quotes: React.FC = () => {
                                 <Printer size={14} /> Imprimir / PDF
                             </Button>
                             <ManagerOnly>
-                            <Button variant="ghost" size="sm" onClick={() => deleteQuote(quote.id)} className="text-red-400 hover:text-red-600 hover:bg-red-50 col-span-2">
+                            <Button variant="ghost" size="sm" onClick={() => deleteQuote(quote.id)} className="text-red-600 dark:text-red-400 hover:text-red-600 hover:bg-red-50 col-span-2">
                                 <Trash2 size={14} /> Excluir
                             </Button>
                             </ManagerOnly>
@@ -1099,7 +1111,7 @@ export const Quotes: React.FC = () => {
                         <Select label="Variação" value={selectedVariantId} onChange={e => setSelectedVariantId(e.target.value)}>
                             {variantProduct.variants?.map(v => <option key={v.id} value={v.id} disabled={v.quantity <= 0}>{v.name} — {v.quantity} disponível(is)</option>)}
                         </Select>
-                        <p className="text-sm text-wine-600 dark:text-wine-300">Estoque disponível: {variantProduct.variants?.find(v => v.id === selectedVariantId)?.quantity || 0} unidade(s)</p>
+                        <p className="text-sm text-wine-ink dark:text-wine-300">Estoque disponível: {variantProduct.variants?.find(v => v.id === selectedVariantId)?.quantity || 0} unidade(s)</p>
                         <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setVariantProduct(null)}>Cancelar</Button><Button disabled={!variantProduct.variants?.find(v => v.id === selectedVariantId && v.quantity > 0)} onClick={() => { addProductToCart(variantProduct, selectedVariantId); setVariantProduct(null); }}>Adicionar</Button></div>
                     </div>
                 )}
@@ -1170,26 +1182,26 @@ export const Quotes: React.FC = () => {
                         <p className="text-xl font-black text-slate-800 tracking-tighter">
                             {editingId ? quotes.find(q => q.id === editingId)?.quoteNumber : `#${Date.now().toString().slice(-6)}`}
                         </p>
-                        <p className="text-[10px] font-bold text-slate-400 mt-1 uppercase">Emissão: {new Date().toLocaleDateString()}</p>
+                        <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 mt-1 uppercase">Emissão: {new Date().toLocaleDateString()}</p>
                     </div>
                 </div>
 
                 {/* Client Block */}
                 <div className="client-block">
                     <div>
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1">Destinatário</span>
+                        <span className="text-[9px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-widest block mb-1">Destinatário</span>
                         <p className="text-lg font-black text-slate-800">{clientName || 'Consumidor'}</p>
                         {clientPhone && <p className="text-sm font-bold text-slate-500">{clientPhone}</p>}
                     </div>
                     <div className="text-right">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1">Garantia / Validade</span>
+                        <span className="text-[9px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-widest block mb-1">Garantia / Validade</span>
                         <p className="text-sm font-black text-slate-800">{validityDays} dias corridos</p>
                     </div>
                 </div>
 
                 {/* List of Items */}
                 <div className="mb-4">
-                    <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <h3 className="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
                         <span className="w-4 h-[2px] bg-[#722F37]"></span> Descrição dos Itens e Serviços
                     </h3>
 
@@ -1198,7 +1210,7 @@ export const Quotes: React.FC = () => {
                             {item.image ? (
                                 <img src={item.image} alt={item.name} className="item-thumb" />
                             ) : (
-                                <div className="item-thumb flex items-center justify-center text-slate-300">
+                                <div className="item-thumb flex items-center justify-center text-slate-600 dark:text-slate-300">
                                     <ShoppingCart size={32} />
                                 </div>
                             )}
@@ -1213,24 +1225,24 @@ export const Quotes: React.FC = () => {
                                     {item.description && (
                                         <p className="text-[10px] text-slate-500 italic mt-1 leading-tight">{item.description}</p>
                                     )}
-                                    {item.variantName && <p className="text-[10px] text-wine-600 font-bold mt-1">Variação: {item.variantName}</p>}
+                                    {item.variantName && <p className="text-[10px] text-wine-ink dark:text-wine-600 font-bold mt-1">Variação: {item.variantName}</p>}
                                     {item.serviceSpecs && (
-                                        <p className="text-[9px] text-wine-600 font-bold mt-1 uppercase tracking-tight">Obs: {item.serviceSpecs}</p>
+                                        <p className="text-[9px] text-wine-ink dark:text-wine-600 font-bold mt-1 uppercase tracking-tight">Obs: {item.serviceSpecs}</p>
                                     )}
                                 </div>
 
                                 <div className="item-price-block">
-                                    <div className="flex justify-between text-[10px] font-bold text-slate-400 mb-1">
+                                    <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                                         <span>QTD:</span>
                                         <span className="text-slate-800">{item.quantity} un</span>
                                     </div>
-                                    <div className="flex justify-between text-[10px] font-bold text-slate-400 mb-2">
+                                    <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-2">
                                         <span>UNITÁRIO:</span>
-                                        <span className="text-slate-800">R$ {item.price.toFixed(2)}</span>
+                                        <span className="text-slate-800">R$ {formatCurrency(item.price)}</span>
                                     </div>
                                     <div className="border-t border-slate-50 pt-2 text-[#722F37]">
                                         <p className="text-[9px] font-black uppercase tracking-widest mb-1">Total Item</p>
-                                        <p className="text-lg font-black">R$ {(item.price * item.quantity).toFixed(2)}</p>
+                                        <p className="text-lg font-black">R$ {formatCurrency(item.price * item.quantity)}</p>
                                     </div>
                                 </div>
                             </div>
@@ -1241,17 +1253,17 @@ export const Quotes: React.FC = () => {
                 {/* Totals */}
                 <div className="totals-box">
                     <div className="total-line">
-                        <span className="text-slate-400 font-bold uppercase text-[10px] tracking-widest">Subtotal Bruto</span>
-                        <span className="font-bold">R$ {subtotal.toFixed(2)}</span>
+                        <span className="text-slate-600 dark:text-slate-400 font-bold uppercase text-[10px] tracking-widest">Subtotal Bruto</span>
+                        <span className="font-bold">R$ {formatCurrency(subtotal)}</span>
                     </div>
                     {effectiveDiscount > 0 && (
-                        <div className="total-line text-emerald-600">
+                        <div className="total-line text-emerald-700 dark:text-emerald-600">
                             <span className="font-bold uppercase text-[10px] tracking-widest">Desconto</span>
-                            <span className="font-bold">- R$ {effectiveDiscount.toFixed(2)}</span>
+                            <span className="font-bold">- R$ {formatCurrency(effectiveDiscount)}</span>
                         </div>
                     )}
                     <div className="total-final">
-                        <div className="text-[9px] uppercase tracking-widest mb-1 text-slate-400 leading-none">Investimento Total</div>
+                        <div className="text-[9px] uppercase tracking-widest mb-1 text-slate-600 dark:text-slate-400 leading-none">Investimento Total</div>
                         <div className="flex justify-between items-end">
                             <span className="text-sm font-black mr-2">R$</span>
                             <span>{total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
@@ -1272,7 +1284,7 @@ export const Quotes: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="mt-10 text-center text-[9px] text-slate-300 font-black uppercase tracking-[3px]">
+                <div className="mt-10 text-center text-[9px] text-slate-600 dark:text-slate-300 font-black uppercase tracking-[3px]">
                     {companySettings.name} - Estilo e Conforto para o seu ambiente
                 </div>
             </div>
@@ -1369,12 +1381,12 @@ export const Quotes: React.FC = () => {
                             <div className="flex-1">
                                 <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-wine-200 border-dashed rounded-lg cursor-pointer bg-wine-50 hover:bg-wine-100 transition-colors">
                                     {isUploading ? (
-                                        <div className="flex flex-col items-center text-wine-500">
+                                        <div className="flex flex-col items-center text-wine-ink dark:text-wine-500">
                                             <Loader2 className="animate-spin mb-1" size={20} />
                                             <span className="text-xs">Enviando...</span>
                                         </div>
                                     ) : (
-                                        <div className="flex flex-col items-center text-wine-500">
+                                        <div className="flex flex-col items-center text-wine-ink dark:text-wine-500">
                                             <Upload size={24} className="mb-1" />
                                             <span className="text-sm font-medium text-center">Clique para enviar <br />Foto/Referência</span>
                                         </div>

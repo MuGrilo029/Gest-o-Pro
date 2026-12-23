@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, Plus, Check, KeyRound } from 'lucide-react';
+import { Trash2, Plus, Check, KeyRound, Pencil } from 'lucide-react';
 import { Card, Button, Input, Select, Badge, confirmDialog } from './UI';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
@@ -13,7 +13,7 @@ import {
   removeStoreMember, setStoreMemberPassword, updateStoreMember,
 } from '../lib/teamApi';
 import { CUSTOM_PLAN_CODE, CUSTOM_PLAN_NAME, planForLimits, planSellersLabel, storeSellerLimit } from '../lib/plans';
-import { supabase } from '../lib/supabase';
+import { fetchStoreCustomValues } from '../lib/storeCustomPlan';
 import { displayEmail, memberLabel } from '../lib/privacy';
 
 const ROLE_HELP: Record<StoreRole, string> = {
@@ -38,13 +38,13 @@ const PermissionPicker: React.FC<{
       <legend className="text-xs font-semibold text-wine-700 dark:text-slate-300 uppercase mb-2">
         Telas liberadas para o vendedor
       </legend>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {SELLER_ASSIGNABLE_VIEWS.map(v => {
           const available = isViewAvailable(v.view);
           return (
             <label
               key={v.view}
-              className={`flex items-center gap-2 text-sm rounded-lg px-3 py-2 border border-wine-100 dark:border-slate-700 ${available ? 'cursor-pointer text-wine-900 dark:text-slate-200' : 'opacity-50 cursor-not-allowed text-wine-500'}`}
+              className={`flex items-start gap-2 text-sm rounded-lg px-3 py-2 border border-wine-100 dark:border-slate-700 min-w-0 ${available ? 'cursor-pointer text-wine-900 dark:text-slate-200' : 'opacity-50 cursor-not-allowed text-wine-ink dark:text-wine-500'}`}
               title={available ? undefined : 'Módulo desligado nesta loja'}
             >
               <input
@@ -52,9 +52,9 @@ const PermissionPicker: React.FC<{
                 checked={value.includes(v.view)}
                 disabled={!available}
                 onChange={() => toggle(v.view)}
-                className="accent-wine-700"
+                className="accent-wine-700 mt-0.5 shrink-0"
               />
-              {v.label}
+              <span className="min-w-0 break-words leading-snug">{v.label}</span>
             </label>
           );
         })}
@@ -86,19 +86,19 @@ export const TeamPanel: React.FC<{
   const planCode = store ? store.plan : subscription?.plan ?? null;
   const isCustomPlan = planCode === CUSTOM_PLAN_CODE;
   const limitPlan = isCustomPlan ? null : planForLimits(planCode);
-  // Personalizado: o limite está na própria loja (stores.custom_seller_limit). Membros leem a linha (stores_read).
+  // Personalizado: o limite vem da mesma leitura da aba Plano (stores.custom_seller_limit), para os dois números baterem.
   const [customSellerLimit, setCustomSellerLimit] = useState<number | null>(null);
   useEffect(() => {
     if (!isCustomPlan || !storeId) { setCustomSellerLimit(null); return; }
     let cancelled = false;
-    supabase.from('stores').select('custom_seller_limit').eq('id', storeId).maybeSingle().then(({ data, error }) => {
-      if (!cancelled) setCustomSellerLimit(error ? null : ((data as any)?.custom_seller_limit ?? null));
-    });
+    fetchStoreCustomValues(storeId)
+      .then(v => { if (!cancelled) setCustomSellerLimit(v.sellerLimit); })
+      .catch(() => { if (!cancelled) setCustomSellerLimit(null); });
     return () => { cancelled = true; };
   }, [isCustomPlan, storeId]);
   const sellerLimit = storeSellerLimit(planCode, customSellerLimit);
   const planLabel = isCustomPlan ? CUSTOM_PLAN_NAME : (limitPlan?.name ?? '');
-  const planRule = isCustomPlan ? 'limite definido para esta loja' : (limitPlan ? planSellersLabel(limitPlan).toLowerCase() : '');
+  const planRule = isCustomPlan ? 'limite definido na aba Plano' : (limitPlan ? planSellersLabel(limitPlan).toLowerCase() : '');
   // No painel admin os módulos da outra loja não estão carregados: todas as telas ficam disponíveis.
   const moduleStates = store ? null : ctxModules;
 
@@ -233,22 +233,22 @@ export const TeamPanel: React.FC<{
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-      <Card title={`Pessoas em ${storeName}`} className="xl:col-span-2">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
+      <Card title={`Pessoas em ${storeName}`}>
         {sellerLimit !== null && planLabel && !loading && (
           <p
             role="status"
             data-testid="seller-count"
-            className={`text-sm mb-3 ${sellerLimitReached ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-wine-600 dark:text-slate-400'}`}
+            className={`text-sm mb-3 ${sellerLimitReached ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-wine-ink dark:text-slate-400'}`}
           >
             Vendedores: {sellers} de {sellerLimit} (plano {planLabel}: {planRule}).
             {sellerLimitReached && ' Limite atingido: novos vendedores ficam bloqueados.'}
           </p>
         )}
         {loading ? (
-          <p className="text-sm text-wine-500">Carregando...</p>
+          <p className="text-sm text-wine-ink dark:text-wine-500">Carregando...</p>
         ) : members.length === 0 ? (
-          <p className="text-sm text-wine-500">{legacyMode ? 'Disponível após a migração multi-loja.' : 'Ninguém na equipe ainda.'}</p>
+          <p className="text-sm text-wine-ink dark:text-wine-500">{legacyMode ? 'Disponível após a migração multi-loja.' : 'Ninguém na equipe ainda.'}</p>
         ) : (
           <ul className="divide-y divide-wine-50 dark:divide-slate-700">
             {members.map(m => (
@@ -258,11 +258,11 @@ export const TeamPanel: React.FC<{
                     <p className="font-semibold text-wine-950 dark:text-white truncate">
                       {m.name}{m.userId === user?.id && ' (você)'}
                     </p>
-                    <p className="text-sm text-wine-600 dark:text-slate-400 truncate">{shownEmail(m.email)}</p>
+                    <p className="text-sm text-wine-ink dark:text-slate-400 truncate">{shownEmail(m.email)}</p>
                     <div className="mt-1 flex flex-wrap gap-1 items-center">
                       <Badge color={m.role === 'OWNER' ? 'red' : m.role === 'MANAGER' ? 'blue' : 'green'}>{ROLE_LABELS[m.role]}</Badge>
                       {m.role === 'SELLER' && (
-                        <span className="text-xs text-wine-500 dark:text-slate-400">
+                        <span className="text-xs text-wine-ink dark:text-slate-400">
                           {(m.permissions.length ? m.permissions : SELLER_DEFAULT_VIEWS)
                             .map(v => SELLER_ASSIGNABLE_VIEWS.find(x => x.view === v)?.label)
                             .filter(Boolean)
@@ -272,15 +272,15 @@ export const TeamPanel: React.FC<{
                     </div>
                   </div>
                   {canManage(m) && (
-                    <div className="flex gap-2 shrink-0 flex-wrap justify-end">
-                      <Button variant="outline" onClick={() => { setPasswordFor(null); setEditing({ ...m, permissions: m.permissions.length ? m.permissions : SELLER_DEFAULT_VIEWS }); }}>
-                        Editar
+                    <div className="flex w-full sm:w-auto gap-2 flex-wrap justify-start sm:justify-end sm:shrink-0">
+                      <Button variant="outline" className="px-3 py-1.5 text-sm" onClick={() => { setPasswordFor(null); setEditing({ ...m, permissions: m.permissions.length ? m.permissions : SELLER_DEFAULT_VIEWS }); }} aria-label={`Editar ${who(m)}`}>
+                        <Pencil size={14} /> Editar
                       </Button>
-                      <Button variant="outline" onClick={() => { setEditing(null); setPasswordFor({ userId: m.userId, value: '' }); }} aria-label={`Trocar senha de ${who(m)}`}>
-                        <KeyRound size={16} />
+                      <Button variant="outline" className="px-3 py-1.5 text-sm" onClick={() => { setEditing(null); setPasswordFor({ userId: m.userId, value: '' }); }} aria-label={`Trocar senha de ${who(m)}`}>
+                        <KeyRound size={14} /> Trocar senha
                       </Button>
-                      <Button variant="danger" onClick={() => handleRemove(m)} aria-label={`Remover ${who(m)}`}>
-                        <Trash2 size={16} />
+                      <Button variant="danger" className="px-3 py-1.5 text-sm" onClick={() => handleRemove(m)} aria-label={`Remover ${who(m)}`}>
+                        <Trash2 size={14} /> Remover
                       </Button>
                     </div>
                   )}
@@ -293,7 +293,7 @@ export const TeamPanel: React.FC<{
                         <Select label="Papel" value={editing.role} onChange={e => setEditing({ ...editing, role: e.target.value as StoreRole })}>
                           {assignableRoles.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                         </Select>
-                        <p className="text-xs text-wine-600 dark:text-slate-400">{ROLE_HELP[editing.role]}</p>
+                        <p className="text-xs text-wine-ink dark:text-slate-400">{ROLE_HELP[editing.role]}</p>
                       </>
                     )}
                     {editing.role === 'SELLER' && (
@@ -355,7 +355,7 @@ export const TeamPanel: React.FC<{
             onChange={e => setForm({ ...form, password: e.target.value })}
             disabled={legacyMode}
           />
-          <p className="text-xs text-wine-500 dark:text-slate-400 -mt-2">
+          <p className="text-xs text-wine-ink dark:text-slate-400 -mt-2">
             A pessoa entra com esse e-mail e essa senha e troca depois. Se o e-mail já tiver conta, ela só é adicionada à loja e a senha não muda.
           </p>
           {assignableRoles.length > 1 && (
@@ -363,7 +363,7 @@ export const TeamPanel: React.FC<{
               {assignableRoles.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
             </Select>
           )}
-          <p className="text-xs text-wine-600 dark:text-slate-400">{ROLE_HELP[form.role]}</p>
+          <p className="text-xs text-wine-ink dark:text-slate-400">{ROLE_HELP[form.role]}</p>
           {form.role === 'SELLER' && (
             <PermissionPicker value={formPermissions} onChange={setFormPermissions} isViewAvailable={isViewAvailable} />
           )}

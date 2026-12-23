@@ -1,11 +1,13 @@
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale, SaleItem, Delivery, User, Customer, AppView, CompanySettings, Category, CategoryGroup, ProductionOrder, FurnitureSpecs, Notification, Quote, Order, StockMovement, CardFee, PendingSale } from './types';
+import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale, SaleItem, Delivery, User, Customer, AppView, CompanySettings, Category, CategoryGroup, ProductionOrder, FurnitureSpecs, Quote, Order, StockMovement, CardFee, PendingSale } from './types';
 import { supabase } from './lib/supabase';
 import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
+import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
 import { orphanedAttachment, removeBoletoFiles } from './lib/boletoStorage';
+import { LOAD_LIMITS } from './lib/loadLimits';
 
 interface AppState {
   currentView: AppView;
@@ -93,9 +95,7 @@ interface AppState {
   importData: (module: string, data: any[]) => void;
 
   // Notifications
-  notifications: Notification[];
   addNotification: (message: string, type: 'success' | 'error' | 'info') => void;
-  removeNotification: (id: string) => void;
 
   isLoading: boolean;
   editingSaleId: string | null;
@@ -278,13 +278,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         safeQuery(supabase.from('category_groups').select('*'), 'category_groups'),
         safeQuery(supabase.from('profiles').select('*'), 'profiles'),
         supabase.from('company_settings').select('*').single().then(res => res.data),
-        safeQuery(supabase.from('transactions').select('*').order('date', { ascending: false }).limit(2000), 'transactions'),
-        safeQuery(supabase.from('sales').select('*, sale_items(*)').order('date', { ascending: false }).limit(1000), 'sales'),
+        safeQuery(supabase.from('transactions').select('*').order('date', { ascending: false }).limit(LOAD_LIMITS.transactions), 'transactions'),
+        safeQuery(supabase.from('sales').select('*, sale_items(*)').order('date', { ascending: false }).limit(LOAD_LIMITS.sales), 'sales'),
         safeQuery(supabase.from('production_orders').select('*').order('date', { ascending: false }), 'production_orders'),
         safeQuery(supabase.from('deliveries').select('*').order('date', { ascending: false }), 'deliveries'),
         safeQuery(supabase.from('quotes').select('*, quote_items(*)').order('date', { ascending: false }).limit(500), 'quotes'),
         safeQuery(supabase.from('orders').select('*').order('date', { ascending: false }), 'orders'),
-        safeQuery(supabase.from('stock_movements').select('*').order('date', { ascending: false }).limit(1000), 'stock_movements'),
+        safeQuery(supabase.from('stock_movements').select('*').order('date', { ascending: false }).limit(LOAD_LIMITS.stockMovements), 'stock_movements'),
         safeQuery(supabase.from('card_fees').select('*').order('installments'), 'card_fees'),
         safeQuery(supabase.from('simulations').select('*'), 'simulations')
       ]);
@@ -305,7 +305,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         image: p.image || '',
         description: p.description || '',
         observations: p.observations || '',
-        entryDate: p.entry_date || todayStr.split('T')[0],
+        // Sem data de entrada fica sem data (antes virava "hoje" e escondia o produto parado).
+        entryDate: p.entry_date || undefined,
+        // A tabela products ainda não tem a coluna unit; quando tiver, a unidade aparece nos Relatórios.
+        unit: p.unit || undefined,
         hasVariations: !!p.has_variations || (Array.isArray(p.variants) && p.variants.length > 0),
         variants: Array.isArray(p.variants) ? p.variants : []
       }));
@@ -345,7 +348,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       }
 
-      const todayDateOnly = new Date().toISOString().split('T')[0];
+      // "Hoje" no fuso de Brasília: à noite o UTC já virou o dia e marcava conta como atrasada antes da hora.
+      const todayDateOnly = todayStr;
       const formattedTransactions = (transData || []).map((t: any) => {
         // Status gravado fora do app pode vir em minúsculo ('paid'); normaliza para os valores do app
         let status = String(t.status || 'PENDING').toUpperCase();
@@ -371,7 +375,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           accountType: t.account_type || 'VARIABLE', 
           installmentsTotal: t.installments_total || 1, 
           currentInstallment: t.current_installment || 1, 
-          saleId: t.sale_id
+          saleId: t.sale_id,
+          paymentMethod: t.payment_method || undefined
         };
       });
 
@@ -621,21 +626,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return storedTheme === 'dark';
   });
 
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-
-  const addNotification = (message: string, type: 'success' | 'error' | 'info') => {
-    const id = getUUID();
-    setNotifications(prev => [...prev, { id, message, type }]);
-
-    // Auto remove after 3 seconds
-    setTimeout(() => {
-      removeNotification(id);
-    }, 3000);
-  };
-
-  const removeNotification = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
+  // Avisos rápidos ficam em lib/toasts.ts: mostrar um aviso não redesenha a tela aberta.
+  const addNotification = addToast;
 
   useEffect(() => {
     if (darkMode) {
@@ -2225,9 +2217,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addStockMovement,
       registerStockEntry,
       importData,
-      notifications,
       addNotification,
-      removeNotification,
       isLoading,
       isInitialized,
       loadFailures,
