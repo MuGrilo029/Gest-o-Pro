@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { creditIndicators, isInCalendarMonth, salesRevenue, productTurnover } from '../lib/salesIndicators';
+import { creditIndicators, isInCalendarMonth, paymentMethodLabel, salesRevenue, productTurnover } from '../lib/salesIndicators';
 import { computeSalesKpis } from '../lib/salesSeries';
 
 const local = (y: number, m: number, d: number, h = 0, min = 0, s = 0) => new Date(y, m, d, h, min, s).toISOString();
@@ -24,18 +24,39 @@ describe('a) receita de alertas e comparativos', () => {
 });
 
 describe('b) dependência de crédito', () => {
-  it('usa a base de concluídas: 300 de 400 = 75%', () => {
-    expect(creditIndicators(massa)).toEqual({ total: 400, installment: 300, dependency: 75 });
+  it('usa a base de concluídas: 300 de 400 = 75%; crédito sem parcelas não conta como parcelado', () => {
+    expect(creditIndicators(massa)).toEqual({ total: 400, credit: 300, installment: 0, dependency: 75 });
   });
   it('considera cartão ou parcelado também no pagamento do restante', () => {
     const r = creditIndicators([
-      { date: '2026-01-10', total: 200, status: 'COMPLETED', paymentMethod: 'Pix', remainingPaymentMethod: 'Parcelado' },
+      { date: '2026-01-10', total: 200, status: 'COMPLETED', paymentMethod: 'Pix', paymentType: 'PARTIAL', downPayment: 0, remainingAmount: 200, remainingPaymentMethod: 'Cartão Crédito', cardInstallments: 3 },
       { date: '2026-01-10', total: 200, status: 'COMPLETED', paymentMethod: 'Pix' },
     ]);
     expect(r.dependency).toBe(50);
+    expect(r.installment).toBe(200);
+  });
+  it('parcelada é de 2x em diante; débito não é crédito', () => {
+    const r = creditIndicators([
+      { date: '2026-01-10', total: 100, status: 'COMPLETED', paymentMethod: 'Cartão Crédito', cardInstallments: 1 },
+      { date: '2026-01-10', total: 100, status: 'COMPLETED', paymentMethod: 'CREDIT_CARD', cardInstallments: 2 },
+      { date: '2026-01-10', total: 100, status: 'COMPLETED', paymentMethod: 'Cartão Débito' },
+      { date: '2026-01-10', total: 100, status: 'COMPLETED', paymentMethod: 'DEBIT_CARD' },
+    ]);
+    expect(r).toEqual({ total: 400, credit: 200, installment: 100, dependency: 50 });
   });
   it('só canceladas: zero, sem divisão por zero', () => {
-    expect(creditIndicators([massa[2]])).toEqual({ total: 0, installment: 0, dependency: 0 });
+    expect(creditIndicators([massa[2]])).toEqual({ total: 0, credit: 0, installment: 0, dependency: 0 });
+  });
+});
+
+describe('nome da forma de pagamento', () => {
+  it('junta os códigos do celular e os nomes do computador', () => {
+    expect(paymentMethodLabel('CREDIT_CARD')).toBe('Cartão Crédito');
+    expect(paymentMethodLabel('Cartão Crédito')).toBe('Cartão Crédito');
+    expect(paymentMethodLabel('DEBIT_CARD')).toBe('Cartão Débito');
+    expect(paymentMethodLabel('CASH')).toBe('Dinheiro');
+    expect(paymentMethodLabel('PIX')).toBe('PIX');
+    expect(paymentMethodLabel('')).toBe('Outros');
   });
 });
 

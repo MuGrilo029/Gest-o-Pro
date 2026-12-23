@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, login } from './support/fixtures';
 import { assertNoHorizontalOverflow, assertTouchTargets44 } from './support/mobileAudit';
 
-// Gráfico "Vendas, despesas e lucro": valores ao passar o mouse ou tocar, período e séries.
+// Gráfico "Vendas, custos e lucro das vendas": valores ao passar o mouse ou tocar, período e séries.
 const daysAgo = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 10).toISOString(); };
 
 // Hoje: vende 1.000 (2 mesas de custo 300 = 600), paga 150 de aluguel. Lucro 250.

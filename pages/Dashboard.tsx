@@ -343,7 +343,7 @@ export const Dashboard: React.FC = () => {
         {/* PANEL 1: RESULTADO FINANCEIRO */}
         <SummaryPanel 
           title="Resultado Financeiro" 
-          heroLabel="Lucro Líquido" 
+          heroLabel="Resultado de caixa" 
           heroValue={currentStats.balance} 
           heroPrevValue={prevStats.balance} 
           icon={<DollarSign size={24} />} 

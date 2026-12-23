@@ -22,7 +22,7 @@ export const DEFAULT_BAR_TABS: MobileTab[] = ['DASHBOARD', 'POS', 'HISTORY', 'IN
 export type DashCardId = 'lucro' | 'faturamento' | 'estoque' | 'criticos' | 'acoes' | 'meta';
 
 export const DASH_CARD_CHOICES: { id: DashCardId; label: string }[] = [
-  { id: 'lucro', label: 'Lucro Líquido' },
+  { id: 'lucro', label: 'Resultado de caixa' },
   { id: 'faturamento', label: 'Faturamento' },
   { id: 'estoque', label: 'Estoque Total' },
   { id: 'criticos', label: 'Itens Críticos' },

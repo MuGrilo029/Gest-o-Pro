@@ -8,24 +8,76 @@ import { computeSalesKpis, SeriesSale } from './salesSeries';
 
 export interface IndicatorSale extends SeriesSale {
   paymentMethod?: string | null;
+  paymentType?: string | null;
+  downPayment?: number | null;
+  downPaymentMethod?: string | null;
+  remainingAmount?: number | null;
   remainingPaymentMethod?: string | null;
+  cardInstallments?: number | null;
 }
 
 /** Receita de vendas: soma só as concluídas, igual ao KPI "Total vendido". */
 export const salesRevenue = (sales: SeriesSale[]): number => computeSalesKpis(sales).total;
 
-const isCreditMethod = (method?: string | null) => {
-  const m = (method || '').toLowerCase();
-  return m.includes('cartão') || m.includes('cartao') || m.includes('parcelado');
+/** O celular grava códigos (CREDIT_CARD) e o computador grava nomes (Cartão Crédito): os dois viram o mesmo nome. */
+const METHOD_LABEL: Record<string, string> = {
+  CREDIT_CARD: 'Cartão Crédito', DEBIT_CARD: 'Cartão Débito', CASH: 'Dinheiro', PIX: 'PIX', BOLETO: 'Boleto',
+};
+export const paymentMethodLabel = (method?: string | null): string => {
+  const m = (method || '').trim();
+  if (!m) return 'Outros';
+  const code = METHOD_LABEL[m.toUpperCase()];
+  if (code) return code;
+  const low = m.toLowerCase();
+  if (low.includes('débito') || low.includes('debito')) return 'Cartão Débito';
+  if (low.includes('crédito') || low.includes('credito')) return 'Cartão Crédito';
+  if (low === 'pix') return 'PIX';
+  return m;
 };
 
-/** Parte das vendas concluídas em cartão ou parcelado, e quanto isso representa do total (em %). */
+/** Cartão de crédito ou parcelado. Débito não é crédito. */
+export const isCreditMethod = (method?: string | null) => {
+  const label = paymentMethodLabel(method).toLowerCase();
+  if (label.includes('débito')) return false;
+  return label.includes('crédito') || label.includes('cartão') || label.includes('cartao') || label.includes('parcelado');
+};
+
+/**
+ * Partes pagas de uma venda: integral = uma parte; parcial = entrada + restante, cada uma com a sua forma.
+ * As parcelas do cartão gravadas na venda (cardInstallments) são do restante na venda parcial.
+ */
+export const paymentParts = (s: IndicatorSale): { method: string; amount: number; installments: number }[] => {
+  const total = Number(s.total) || 0;
+  const inst = Number(s.cardInstallments) || 0;
+  if (s.paymentType !== 'PARTIAL') return [{ method: s.paymentMethod || '', amount: total, installments: inst }];
+  const down = Math.min(total, Number(s.downPayment) || 0);
+  const rest = Number(s.remainingAmount) || Math.max(0, total - down);
+  return [
+    { method: s.downPaymentMethod || s.paymentMethod || '', amount: down, installments: 0 },
+    { method: s.remainingPaymentMethod || s.paymentMethod || '', amount: rest, installments: inst },
+  ];
+};
+
+/** Parcelada = crédito em 2x ou mais (ou forma "Parcelado"). Crédito em 1x conta como à vista. */
+const isInstallmentPart = (p: { method: string; installments: number }) =>
+  isCreditMethod(p.method) && (p.installments >= 2 || paymentMethodLabel(p.method).toLowerCase().includes('parcelado'));
+
+/**
+ * Vendas concluídas: quanto foi no crédito (dependência de crédito, em %) e quanto foi parcelado (2x ou mais).
+ * Conta só a parte paga no crédito: na venda parcial, entrada no PIX e restante no cartão, entra só o restante.
+ */
 export const creditIndicators = (sales: IndicatorSale[]) => {
-  const total = salesRevenue(sales);
-  const installment = salesRevenue(
-    (sales || []).filter((s) => isCreditMethod(s.paymentMethod) || isCreditMethod(s.remainingPaymentMethod)),
-  );
-  return { total, installment, dependency: total > 0 ? (installment / total) * 100 : 0 };
+  const done = (sales || []).filter((s) => s.status === 'COMPLETED');
+  const total = salesRevenue(done);
+  let credit = 0;
+  let installment = 0;
+  for (const s of done) {
+    for (const p of paymentParts(s)) {
+      if (isCreditMethod(p.method)) credit += p.amount;
+      if (isInstallmentPart(p)) installment += p.amount;
+    }
+  }
+  return { total, credit, installment, dependency: total > 0 ? (credit / total) * 100 : 0 };
 };
 
 /**

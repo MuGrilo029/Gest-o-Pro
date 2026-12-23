@@ -61,7 +61,12 @@ export const isInRange = (
     const { customStart, customEnd, selectedMonth, selectedYear } = options;
 
     if (timeRange === 'CUSTOM') {
-        if (customStart && dateToCheck < parseISO(customStart)) return false;
+        // Compara dia com dia: parseISO devolve meio-dia, então o início precisa ir para 00:00 (senão o 1º dia sai).
+        if (customStart) {
+            const startLimit = parseISO(customStart);
+            startLimit.setHours(0, 0, 0, 0);
+            if (dateToCheck < startLimit) return false;
+        }
         if (customEnd) {
             const endLimit = parseISO(customEnd);
             endLimit.setHours(23, 59, 59, 999);
@@ -74,7 +79,8 @@ export const isInRange = (
 
     if (timeRange === 'WEEK') {
         const weekAgo = new Date(today);
-        weekAgo.setDate(today.getDate() - 7);
+        // "7 dias" = hoje e os 6 dias anteriores (mesma regra do gráfico).
+        weekAgo.setDate(today.getDate() - 6);
         return dateToCheck >= weekAgo && dateToCheck <= today;
     }
 

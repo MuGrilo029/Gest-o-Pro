@@ -206,7 +206,7 @@ export const SalesHistory: React.FC = () => {
                 <SummaryCard title="Quantidade" value={summary.count} icon={<ShoppingBag size={20} />} color="text-wine-ink dark:text-wine-400" />
                 <SummaryCard title="Valor Faturado" value={`R$ ${summary.totalRevenue.toLocaleString()}`} icon={<DollarSign size={20} />} color="text-emerald-700 dark:text-emerald-500" />
                 <SummaryCard title="Ticket Médio" value={`R$ ${summary.avgTicket.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} icon={<Activity size={20} />} color="text-blue-600" />
-                <SummaryCard title="Lucro Estimado" value={`R$ ${summary.profit.toLocaleString()}`} icon={<TrendingUp size={20} />} color="text-emerald-700 dark:text-emerald-500" />
+                <SummaryCard title="Margem dos produtos" value={`R$ ${summary.profit.toLocaleString()}`} icon={<TrendingUp size={20} />} color="text-emerald-700 dark:text-emerald-500" />
             </div>
 
             {/* Filter Bar */}

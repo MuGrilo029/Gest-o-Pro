@@ -12,7 +12,7 @@ const SERIES: { id: TrendSeries; label: string }[] = [
   { id: 'vendas', label: 'Vendas' },
   { id: 'custos', label: 'Custos' },
   { id: 'despesas', label: 'Despesas' },
-  { id: 'lucro', label: 'Lucro' },
+  { id: 'lucro', label: 'Lucro das vendas' },
 ];
 
 // Vendas usa a cor da loja (tom já ajustado para dar leitura no fundo claro). As demais são fixas, para o
@@ -87,13 +87,13 @@ export const TrendChart: React.FC<TrendChartProps> = ({ variant, year }) => {
 
   return (
     <section
-      aria-label="Vendas, despesas e lucro"
+      aria-label="Vendas, custos e lucro das vendas"
       data-testid="trend-chart"
       className={`rounded-2xl border ${isMobile ? `p-3 bg-[#111827]/80 ${DARK}` : `p-6 bg-white dark:bg-slate-800 shadow-sm ${LIGHT} ${DARK_AUTO}`} ${line}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className={`text-lg font-black ${strong}`}>Vendas, despesas e lucro</h3>
+          <h3 className={`text-lg font-black ${strong}`}>Vendas, custos e lucro das vendas</h3>
           <p className={`text-xs ${muted}`}>{periodText}, {unitText}{accumulated ? ', somando ao longo do período' : ''}</p>
         </div>
         <div role="group" aria-label="Período do gráfico" className={`grid grid-cols-4 gap-1 rounded-xl p-1 ${isMobile ? 'w-full bg-[#0B0F19]' : 'bg-slate-100 dark:bg-slate-700'}`}>
@@ -148,7 +148,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ variant, year }) => {
       )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <p className={`text-xs ${muted}`}>Lucro = vendas concluídas menos custos e despesas pagas.</p>
+        <p className={`text-xs ${muted}`}>Lucro das vendas = vendas concluídas menos o custo dos produtos vendidos, a taxa de cartão e as despesas operacionais pagas (pelo vencimento). Compras de matéria-prima e revenda não entram: viram custo quando o produto é vendido.</p>
         <button type="button" aria-pressed={accumulated} onClick={() => setAccumulated(!accumulated)}
           className={`min-h-[44px] rounded-lg border px-3 text-xs font-bold ${focus} ${accumulated ? 'border-transparent bg-wine-solid text-white' : `${line} ${muted}`}`}>
           Acumulado

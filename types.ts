@@ -45,6 +45,8 @@ export interface Product {
   description?: string;
   observations?: string;
   entryDate?: string;
+  /** Unidade de venda (un, m, kg). Ainda não existe no banco: sem ela, os Relatórios mostram "un". */
+  unit?: string;
   hasVariations?: boolean;
   variants?: ProductVariant[];
 }

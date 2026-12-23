@@ -3,12 +3,14 @@ import { bucketStart } from './salesSeries';
 import { parseISO } from './utils';
 
 /**
- * Dados do gráfico "Vendas, despesas e lucro" dos Relatórios (computador e celular).
- * Puro: sem store e sem React. São as mesmas regras do antigo gráfico "Performance Mensal", sem mudança de cálculo:
+ * Dados do gráfico "Lucro das vendas" dos Relatórios (computador e celular). Puro: sem store e sem React.
+ * Regra única (a mesma do cartão "Lucro das vendas" da aba Vendas):
  * - Vendas: total das vendas COMPLETED, pela data da venda.
- * - Custos: custo atual dos produtos vendidos + despesas PAID de custo direto, pela data do lançamento.
- * - Despesas: demais despesas PAID, pela data do lançamento.
+ * - Custos: custo dos produtos vendidos (custo atual do cadastro) + taxa de cartão da venda, pela data da venda.
+ *   Compras de matéria-prima e outros custos diretos NÃO entram: o custo já chega pelo produto vendido.
+ * - Despesas: despesas operacionais PAID (sem custo direto e sem a taxa de cartão lançada pela venda), pela data de vencimento.
  * - Lucro: vendas - custos - despesas.
+ * O "Resultado de caixa" (DRE) é outra conta: entradas pagas menos saídas pagas.
  */
 
 export type TrendPeriod = '7D' | '30D' | '90D' | 'YEAR';
@@ -34,8 +36,8 @@ export interface TrendBucket extends TrendValues {
 }
 
 interface TrendInput {
-  sales: { date: string; total: unknown; status: string; items?: { productId?: string | null; quantity?: unknown }[] | null }[];
-  transactions: { date: string; amount: unknown; status: string; type: string; category?: string }[];
+  sales: { date: string; total: unknown; status: string; cardFeeAmount?: unknown; items?: { productId?: string | null; quantity?: unknown }[] | null }[];
+  transactions: { date: string; dueDate?: string; amount: unknown; status: string; type: string; category?: string; saleId?: string | null }[];
   products: { id: string; cost?: unknown }[];
   categories: any[];
   categoryGroups: any[];
@@ -54,6 +56,48 @@ export const trendRange = (period: TrendPeriod, year: number, today = new Date()
   if (period === 'YEAR') return { start: new Date(year, 0, 1), end: new Date(year, 11, 31) };
   const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return { start: addDays(end, 1 - DAYS[period]), end };
+};
+
+/**
+ * Cada valor que entra no "Lucro das vendas", com a data usada e a série.
+ * Fonte única para o gráfico e para o cartão da aba Vendas.
+ */
+export const profitEntries = (
+  { sales, transactions, products, categories, categoryGroups }: TrendInput,
+): { date: string; series: Exclude<TrendSeries, 'lucro'>; amount: number }[] => {
+  const out: { date: string; series: Exclude<TrendSeries, 'lucro'>; amount: number }[] = [];
+  const costs = new Map((products || []).map((p) => [p.id, num(p.cost)]));
+  for (const s of sales || []) {
+    if (s.status !== 'COMPLETED') continue;
+    let custo = num(s.cardFeeAmount);
+    for (const i of s.items || []) custo += num(i.quantity) * ((i.productId && costs.get(i.productId)) || 0);
+    out.push({ date: s.date, series: 'vendas', amount: num(s.total) }, { date: s.date, series: 'custos', amount: custo });
+  }
+
+  const direct = new Map<string, boolean>();
+  const isDirect = (name: string) => {
+    let r = direct.get(name);
+    if (r === undefined) {
+      const category = matchCategory(name, categories || []);
+      r = isDirectCost(category, name, (categoryGroups || []).find((g) => g.id === category?.groupId)?.name);
+      direct.set(name, r);
+    }
+    return r;
+  };
+  for (const t of transactions || []) {
+    // Lançamento com saleId é a taxa de cartão gravada pela venda: já entrou em custos pela própria venda.
+    if (t.type !== 'EXPENSE' || t.status !== 'PAID' || t.saleId || isDirect(t.category || '')) continue;
+    out.push({ date: t.dueDate || t.date, series: 'despesas', amount: num(t.amount) });
+  }
+  return out;
+};
+
+/** "Lucro das vendas" de um período qualquer (o filtro de datas vem de fora). */
+export const salesProfit = (input: TrendInput, inRange: (date: string) => boolean): TrendValues => {
+  const t: TrendValues = { vendas: 0, custos: 0, despesas: 0, lucro: 0 };
+  for (const e of profitEntries(input)) if (e.date && inRange(e.date)) t[e.series] += e.amount;
+  t.lucro = t.vendas - t.custos - t.despesas;
+  return t;
 };
 
 /** Faixas do período: por dia (7 e 30 dias), por semana de segunda a domingo (90 dias) ou por mês (ano). */
@@ -90,27 +134,9 @@ export const buildTrend = (
     return d >= start && d <= end ? buckets.get(keyOf(bucketStart(d, unit))) : undefined;
   };
 
-  const costs = new Map((products || []).map((p) => [p.id, num(p.cost)]));
-  for (const s of sales || []) {
-    const b = s.status === 'COMPLETED' ? find(s.date) : undefined;
-    if (!b) continue;
-    b.vendas += num(s.total);
-    for (const i of s.items || []) b.custos += num(i.quantity) * ((i.productId && costs.get(i.productId)) || 0);
-  }
-
-  const direct = new Map<string, boolean>();
-  const isDirect = (name: string) => {
-    let r = direct.get(name);
-    if (r === undefined) {
-      const category = matchCategory(name, categories || []);
-      r = isDirectCost(category, name, (categoryGroups || []).find((g) => g.id === category?.groupId)?.name);
-      direct.set(name, r);
-    }
-    return r;
-  };
-  for (const t of transactions || []) {
-    const b = t.type === 'EXPENSE' && t.status === 'PAID' ? find(t.date) : undefined;
-    if (b) b[isDirect(t.category || '') ? 'custos' : 'despesas'] += num(t.amount);
+  for (const e of profitEntries({ sales, transactions, products, categories, categoryGroups })) {
+    const b = find(e.date);
+    if (b) b[e.series] += e.amount;
   }
 
   const out = [...buckets.values()];

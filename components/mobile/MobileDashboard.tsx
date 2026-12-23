@@ -302,11 +302,11 @@ export const MobileDashboard: React.FC<MobileDashboardProps> = ({
 
       {/* Grade de cards: 2 por linha; ações e meta ocupam a linha toda. A ordem vem das preferências. */}
       <div className="grid grid-cols-2 gap-3">
-        {/* Card 1: Lucro Líquido */}
+        {/* Card 1: Resultado de caixa (entradas pagas menos saídas pagas) */}
         <div style={cardStyle('lucro')} className="bg-gradient-to-br from-[#182234] to-[#121a29] border border-white/10 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg shadow-black/20 hover:border-emerald-500/30 transition-all group">
           <div className="flex items-start justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-slate-300">
-              Lucro Líquido
+              Resultado de caixa
             </span>
             <div className={`w-7 h-7 rounded-xl ${metrics.netProfit >= 0 ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400' : 'bg-red-500/10 border-red-500/25 text-red-400'} border flex items-center justify-center`}>
               {metrics.netProfit >= 0 ? <TrendingUp size={15} /> : <TrendingDown size={15} />}

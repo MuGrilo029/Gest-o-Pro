@@ -49,7 +49,7 @@ describe('período do gráfico', () => {
 });
 
 describe('regras das séries', () => {
-  it('vendas só concluídas; custos e despesas só pagos; receita não vira despesa; lucro fecha a conta', () => {
+  it('lucro das vendas: custo dos produtos vendidos; compras diretas e de revenda ficam fora; só despesas pagas', () => {
     const b = trendTotals(build(
       [
         sale(iso(2026, 12, 10), 200, 'COMPLETED', [{ productId: 'p1', quantity: 2 }, { productId: null, quantity: 5 }]),
@@ -61,7 +61,20 @@ describe('regras das séries', () => {
         tx('2026-12-11', 500, 'Aluguel', { status: 'PENDING' }), tx('2026-12-11', 200, 'Vendas', { type: 'INCOME' }),
       ],
     ));
-    expect(b).toEqual({ vendas: 200, custos: 60 + 15 + 5, despesas: 40, lucro: 80 });
+    expect(b).toEqual({ vendas: 200, custos: 60, despesas: 40, lucro: 100 });
+  });
+
+  it('taxa de cartão da venda entra no custo, sem contar de novo a despesa lançada com a venda', () => {
+    const b = trendTotals(build(
+      [{ ...sale(iso(2026, 12, 10), 100, 'COMPLETED', [{ productId: 'p1', quantity: 1 }]), cardFeeAmount: 4 }],
+      [tx('2026-12-10', 4, 'Taxas e Impostos', { saleId: 's1' })],
+    ));
+    expect(b).toEqual({ vendas: 100, custos: 34, despesas: 0, lucro: 66 });
+  });
+
+  it('despesa entra pela data de vencimento', () => {
+    const b = trendTotals(build([], [tx('2026-10-01', 70, 'Aluguel', { dueDate: '2026-12-05' })]));
+    expect(b.despesas).toBe(70);
   });
 
   it('acumulado soma as faixas e termina no total do período', () => {
@@ -72,8 +85,8 @@ describe('regras das séries', () => {
   });
 });
 
-describe('mesmos valores do gráfico anterior (Performance Mensal)', () => {
-  // Conjunto fixo e variado; a conta de referência é a regra do gráfico anterior, escrita à parte.
+describe('conferência mês a mês com a regra do lucro das vendas', () => {
+  // Conjunto fixo e variado; a conta de referência é escrita à parte.
   const sales = Array.from({ length: 400 }, (_, i) => sale(
     iso(2026, 1 + (i % 12), 1 + ((i * 7) % 28), (i * 5) % 24), 10 + ((i * 37) % 900) / 4, ['COMPLETED', 'COMPLETED', 'PENDING', 'CANCELLED'][i % 4],
     [{ productId: ['p1', 'p2', 'x'][i % 3], quantity: 1 + (i % 4) }],
@@ -88,13 +101,14 @@ describe('mesmos valores do gráfico anterior (Performance Mensal)', () => {
     const months = build(sales, transactions, 'YEAR');
     months.forEach((b, m) => {
       const s = sales.filter((x) => x.status === 'COMPLETED' && isInCalendarMonth(x.date, 2026, m));
-      const e = transactions.filter((x) => x.status === 'PAID' && x.type === 'EXPENSE' && isInCalendarMonth(x.date, 2026, m));
+      const e = transactions.filter((x: any) => x.status === 'PAID' && x.type === 'EXPENSE' && isInCalendarMonth(x.dueDate || x.date, 2026, m));
       const direct = (x: any) => {
         const c = matchCategory(x.category, categories);
         return isDirectCost(c, x.category, categoryGroups.find((g) => g.id === c?.groupId)?.name);
       };
       const vendas = sum(s, (x) => x.total);
-      const custos = sum(s, (x) => sum(x.items, (i) => i.quantity * (products.find((p) => p.id === i.productId)?.cost || 0))) + sum(e.filter(direct), (x) => x.amount);
+      // Regra do lucro das vendas: custo dos produtos vendidos; compras diretas não entram (viram custo na venda).
+      const custos = sum(s, (x) => sum(x.items, (i) => i.quantity * (products.find((p) => p.id === i.productId)?.cost || 0)));
       const despesas = sum(e.filter((x) => !direct(x)), (x) => x.amount);
       expect(b.vendas).toBeCloseTo(vendas, 6);
       expect(b.custos).toBeCloseTo(custos, 6);
