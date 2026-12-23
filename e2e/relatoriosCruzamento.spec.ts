@@ -51,8 +51,8 @@ test.describe('Relatórios: cruzamento com as vendas concluídas (desktop 1280)'
     });
     await openReports(page);
 
-    await expect.soft(page.getByText(/vs Mês Ant:/)).toHaveText(/\+100\.0%/);
-    await expect.soft(page.getByText(/vs Ano Ant:/)).toHaveText(/\+300\.0%/);
+    await expect.soft(page.getByTestId('cmp-prev')).toHaveText(/vs mês anterior: \+100,0%/);
+    await expect.soft(page.getByTestId('cmp-year')).toHaveText(/ano anterior: \+300,0%/);
     await expect.soft(page.getByText('Despesas superaram as receitas no período!')).toBeVisible();
     await expect.soft(page.getByText('Faturamento abaixo do ponto de equilíbrio.')).toBeVisible();
   });
@@ -97,9 +97,9 @@ test.describe('Relatórios: cruzamento com as vendas concluídas (desktop 1280)'
     expense(at(now.getFullYear(), now.getMonth(), 0, 15), 300);
     await openReports(page);
 
-    await expect.soft(page.getByText(/vs Mês Ant:/)).toHaveText(/\+100\.0%/);
-    await expect.soft(page.getByText(/vs Ano Ant:/)).toHaveText(/\+300\.0%/);
-    await expect.soft(page.getByText('Maior Crescimento de Despesa').locator('xpath=ancestor::div[3]/span')).toHaveText(/\+200 /);
+    await expect.soft(page.getByTestId('cmp-prev')).toHaveText(/vs mês anterior: \+100,0%/);
+    await expect.soft(page.getByTestId('cmp-year')).toHaveText(/ano anterior: \+300,0%/);
+    await expect.soft(page.getByTestId('maior-crescimento')).toHaveText('+R$ 200,00 (+66,7%)');
   });
 
   test('e) giro de 60 dias conta só vendas concluídas', async ({ page, db }) => {
