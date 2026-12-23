@@ -235,8 +235,8 @@ export const Orders: React.FC = () => {
                 <Card className="border-l-4 border-l-amber-500 bg-amber-50/30">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-600 tracking-widest">Aguardando Pedido</p>
-                            <h3 className="text-3xl font-black text-amber-700">{stats.pending}</h3>
+                            <p className="text-[10px] font-black uppercase text-amber-700 dark:text-amber-300 tracking-widest">Aguardando Pedido</p>
+                            <h3 className="text-3xl font-black text-amber-700 dark:text-amber-300">{stats.pending}</h3>
                         </div>
                         <div className="p-2 bg-amber-100 rounded-xl text-amber-700 dark:text-amber-600"><Clock size={20} /></div>
                     </div>
@@ -244,8 +244,8 @@ export const Orders: React.FC = () => {
                 <Card className="border-l-4 border-l-blue-500 bg-blue-50/30">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-[10px] font-black uppercase text-blue-600 tracking-widest">Pedidos à Caminho</p>
-                            <h3 className="text-3xl font-black text-blue-700">{stats.ordered}</h3>
+                            <p className="text-[10px] font-black uppercase text-blue-600 dark:text-blue-300 tracking-widest">Pedidos à Caminho</p>
+                            <h3 className="text-3xl font-black text-blue-700 dark:text-blue-300">{stats.ordered}</h3>
                         </div>
                         <div className="p-2 bg-blue-100 rounded-xl text-blue-600"><Truck size={20} /></div>
                     </div>
@@ -253,8 +253,8 @@ export const Orders: React.FC = () => {
                 <Card className="border-l-4 border-l-emerald-500 bg-emerald-50/30">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-600 tracking-widest">Recebidos (Mês)</p>
-                            <h3 className="text-3xl font-black text-emerald-700">{stats.received}</h3>
+                            <p className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 tracking-widest">Recebidos (Mês)</p>
+                            <h3 className="text-3xl font-black text-emerald-700 dark:text-emerald-300">{stats.received}</h3>
                         </div>
                         <div className="p-2 bg-emerald-100 rounded-xl text-emerald-700 dark:text-emerald-600"><CheckCircle size={20} /></div>
                     </div>

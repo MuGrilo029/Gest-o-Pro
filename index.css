@@ -26,6 +26,11 @@ html:not(.dark) .desktop-claro :is(input, textarea)::placeholder { color: #5b678
 html:not(.dark) .desktop-claro .recharts-legend-item-text { color: #475569 !important; }
 html:not(.dark) .desktop-claro .recharts-cartesian-axis-tick-value { fill: #475569; }
 
+/* Modo desktop no tema escuro: dicas dos campos e legendas de gráfico legíveis. */
+html.dark main :is(input, textarea)::placeholder { color: #cbd5e1 !important; opacity: 1; }
+html.dark .recharts-legend-item-text { color: #cbd5e1 !important; }
+html.dark .recharts-cartesian-axis-tick-value { fill: #cbd5e1; }
+
 /* Barra de rolagem moderna */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }

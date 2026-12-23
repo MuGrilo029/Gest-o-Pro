@@ -35,10 +35,10 @@ const scan = (page: Page) => page.evaluate(() => {
 });
 
 // Cores escolhidas pela loja, das médias às mais claras: nenhuma é bloqueada e nenhuma pode prejudicar a leitura.
-for (const cor of [null, '#0a6cff', '#22c55e', '#facc15', '#ffffff']) test(`textos legíveis no modo claro (marca ${cor ?? 'padrão'})`, async ({ page, db }) => {
+for (const tema of ['light', 'dark'] as const) for (const cor of [null, '#0a6cff', '#22c55e', '#facc15', '#ffffff']) test(`textos legíveis no modo ${tema === 'light' ? 'claro' : 'escuro'} (marca ${cor ?? 'padrão'})`, async ({ page, db }) => {
   test.setTimeout(180_000);
   db!.stores[0].plan = 'avancado';
-  await page.addInitScript(() => localStorage.setItem('COM_STILLO_THEME', 'light'));
+  await page.addInitScript((t) => localStorage.setItem('COM_STILLO_THEME', t), tema);
   if (cor) await page.route('**/rest/v1/rpc/store_brand_color**', r => r.fulfill({ json: cor }));
   await login(page, 'owner');
   const nav = page.getByRole('navigation');

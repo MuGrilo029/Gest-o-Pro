@@ -633,7 +633,7 @@ export const Quotes: React.FC = () => {
                             {/* Product Info */}
                             <div className="flex-1 min-w-0">
                                 <h3 className="font-bold text-gray-800 dark:text-gray-100 truncate">{p.name}</h3>
-                                <div className="flex items-center gap-3 text-xs text-gray-500 mt-0.5">
+                                <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-300 mt-0.5">
                                     <span className="font-mono text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-slate-700 px-1.5 py-0.5 rounded">{p.sku}</span>
                                     <span className="truncate">{p.category}</span>
                                 </div>

@@ -150,7 +150,7 @@ export const SalesHistory: React.FC = () => {
                             <button
                                 key={r.id}
                                 onClick={() => setTimeRange(r.id as any)}
-                                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${timeRange === r.id ? 'bg-wine-900 text-white shadow-lg' : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100'}`}
+                                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${timeRange === r.id ? 'bg-wine-900 text-white shadow-lg' : 'text-wine-ink dark:text-wine-300 hover:bg-wine-100 dark:hover:bg-slate-600'}`}
                             >
                                 {r.label}
                             </button>
@@ -205,7 +205,7 @@ export const SalesHistory: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <SummaryCard title="Quantidade" value={summary.count} icon={<ShoppingBag size={20} />} color="text-wine-ink dark:text-wine-400" />
                 <SummaryCard title="Valor Faturado" value={`R$ ${summary.totalRevenue.toLocaleString()}`} icon={<DollarSign size={20} />} color="text-emerald-700 dark:text-emerald-500" />
-                <SummaryCard title="Ticket Médio" value={`R$ ${summary.avgTicket.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} icon={<Activity size={20} />} color="text-blue-600" />
+                <SummaryCard title="Ticket Médio" value={`R$ ${summary.avgTicket.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} icon={<Activity size={20} />} color="text-blue-600 dark:text-blue-300" />
                 <SummaryCard title="Margem dos produtos" value={`R$ ${summary.profit.toLocaleString()}`} icon={<TrendingUp size={20} />} color="text-emerald-700 dark:text-emerald-500" />
             </div>
 

@@ -608,31 +608,31 @@ export const Production: React.FC = () => {
               <div className="flex bg-wine-50 dark:bg-slate-700 p-1 rounded-lg">
                 <button
                   onClick={() => setTimeRange('TODAY')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'TODAY' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'TODAY' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-300'}`}
                 >
                   Hoje
                 </button>
                 <button
                   onClick={() => setTimeRange('WEEK')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'WEEK' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'WEEK' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-300'}`}
                 >
                   7 Dias
                 </button>
                 <button
                   onClick={() => setTimeRange('MONTH')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'MONTH' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'MONTH' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-300'}`}
                 >
                   Mês
                 </button>
                 <button
                   onClick={() => setTimeRange('YEAR')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'YEAR' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'YEAR' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-300'}`}
                 >
                   Ano
                 </button>
                 <button
                   onClick={() => setTimeRange('CUSTOM')}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'CUSTOM' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${timeRange === 'CUSTOM' ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-300'}`}
                 >
                   Personalizado
                 </button>
@@ -690,7 +690,7 @@ export const Production: React.FC = () => {
               <input
                 type="text"
                 placeholder="Filtrar por cliente, item..."
-                className="w-full pl-10 pr-4 py-2 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 bg-white dark:bg-slate-700 text-black dark:text-white placeholder-wine-400 dark:placeholder-slate-400 shadow-sm"
+                className="w-full pl-10 pr-4 py-2 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 bg-white dark:bg-slate-700 text-black dark:text-white placeholder-wine-400 dark:placeholder-slate-300 shadow-sm"
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
               />

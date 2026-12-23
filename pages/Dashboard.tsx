@@ -284,7 +284,7 @@ export const Dashboard: React.FC = () => {
               <button
                 key={r.id}
                 onClick={() => setTimeRange(r.id as TimeRange)}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${timeRange === r.id ? 'bg-wine-900 text-white shadow-lg' : 'text-wine-ink dark:text-wine-500 hover:bg-wine-100'}`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${timeRange === r.id ? 'bg-wine-900 text-white shadow-lg' : 'text-wine-ink dark:text-wine-300 hover:bg-wine-100 dark:hover:bg-slate-600'}`}
               >
                 {r.label}
               </button>
@@ -461,8 +461,8 @@ export const Dashboard: React.FC = () => {
                 </ResponsiveContainer>
               </div>
               <div className="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-2xl text-center">
-                <p className="text-[10px] uppercase font-bold text-blue-600 mb-1">Resultado Líquido</p>
-                <p className={`text-2xl font-black ${currentStats.balance >= 0 ? 'text-blue-700' : 'text-red-600'}`}>R$ {currentStats.balance.toLocaleString()}</p>
+                <p className="text-[10px] uppercase font-bold text-blue-600 dark:text-blue-300 mb-1">Resultado Líquido</p>
+                <p className={`text-2xl font-black ${currentStats.balance >= 0 ? 'text-blue-700 dark:text-blue-300' : 'text-red-600 dark:text-red-400'}`}>R$ {currentStats.balance.toLocaleString()}</p>
               </div>
             </Card>
           </div>

@@ -729,7 +729,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             <div className="flex bg-white dark:bg-slate-800 p-1 rounded-xl border border-wine-100 dark:border-slate-700 shadow-sm overflow-x-auto">
               <button
                 onClick={() => setFilterStatus(filterStatus === 'PENDING' ? '' : 'PENDING')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'PENDING' ? 'bg-amber-100 text-amber-800 border-amber-200 shadow-sm' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'PENDING' ? 'bg-amber-100 text-amber-800 border-amber-200 shadow-sm' : 'text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
               >
                 <div className={`w-2 h-2 rounded-full ${filterStatus === 'PENDING' ? 'bg-amber-500' : 'bg-amber-400'}`} />
                 Pendentes
@@ -737,7 +737,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
               <button
                 onClick={() => setFilterStatus(filterStatus === 'UPCOMING' ? '' : 'UPCOMING')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'UPCOMING' ? 'bg-blue-100 text-blue-800 border-blue-200 shadow-sm' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'UPCOMING' ? 'bg-blue-100 text-blue-800 border-blue-200 shadow-sm' : 'text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
               >
                 <div className={`w-2 h-2 rounded-full ${filterStatus === 'UPCOMING' ? 'bg-blue-500' : 'bg-blue-400'}`} />
                 A Vencer (7 dias)
@@ -745,7 +745,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
               <button
                 onClick={() => setFilterStatus(filterStatus === 'LATE' ? '' : 'LATE')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'LATE' ? 'bg-red-100 text-red-800 border-red-200 shadow-sm' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'LATE' ? 'bg-red-100 text-red-800 border-red-200 shadow-sm' : 'text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
               >
                 <div className={`w-2 h-2 rounded-full ${filterStatus === 'LATE' ? 'bg-red-500' : 'bg-red-400'}`} />
                 Atrasados
@@ -755,7 +755,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
               <button
                 onClick={() => setFilterStatus(filterStatus === 'PAID' ? '' : 'PAID')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'PAID' ? 'bg-emerald-100 text-emerald-800 border-emerald-200 shadow-sm' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap ${filterStatus === 'PAID' ? 'bg-emerald-100 text-emerald-800 border-emerald-200 shadow-sm' : 'text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
               >
                 <div className={`w-2 h-2 rounded-full ${filterStatus === 'PAID' ? 'bg-emerald-500' : 'bg-emerald-400'}`} />
                 Pagos

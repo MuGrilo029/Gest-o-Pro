@@ -62,7 +62,7 @@ export const ProductionModeTabs: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onChang
         role="tab"
         aria-selected={mode === m}
         onClick={() => onChange(m)}
-        className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${mode === m ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-400'}`}
+        className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${mode === m ? 'bg-white text-wine-900 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-wine-ink hover:text-wine-900 dark:text-slate-300'}`}
       >
         {m === 'STANDARD' ? 'OS padrão' : 'Sob medida'}
       </button>

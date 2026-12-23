@@ -88,7 +88,7 @@ export const Customers: React.FC = () => {
           type="text"
           placeholder="Buscar cliente por nome, CPF ou telefone..."
           aria-label="Buscar cliente por nome, CPF ou telefone"
-          className="w-full pl-10 pr-4 py-2 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 placeholder-wine-400 dark:placeholder-slate-400 text-black dark:text-white bg-wine-50 dark:bg-slate-700"
+          className="w-full pl-10 pr-4 py-2 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 placeholder-wine-400 dark:placeholder-slate-300 text-black dark:text-white bg-wine-50 dark:bg-slate-700"
           value={searchTerm}
           onChange={e => setSearchTerm(e.target.value)}
         />

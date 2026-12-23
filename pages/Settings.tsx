@@ -255,7 +255,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
         <div className="flex items-center gap-2 font-bold text-sm text-wine-900 dark:text-white">
           {icon} {title}
         </div>
-        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-slate-700">
+        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100">
           {categories.filter(c => c.type === type).length}
         </span>
       </div>
@@ -267,7 +267,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
               <div className="flex flex-col">
                 <span className="text-sm text-wine-800 dark:text-slate-200">{cat.name}</span>
                 {groupName && (
-                  <span className="text-[10px] text-wine-ink dark:text-slate-500 font-medium -mt-0.5">
+                  <span className="text-[10px] text-wine-ink dark:text-slate-300 font-medium -mt-0.5">
                     {groupName}
                   </span>
                 )}
@@ -293,7 +293,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
           );
         })}
         {categories.filter(c => c.type === type).length === 0 && (
-          <p className="text-center text-xs text-wine-ink dark:text-slate-500 py-4">Vazio</p>
+          <p className="text-center text-xs text-wine-ink dark:text-slate-300 py-4">Vazio</p>
         )}
       </div>
     </div>
@@ -803,17 +803,17 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
                         )}
 
                         <div className="flex-1">
-                          <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-wine-200 border-dashed rounded-lg cursor-pointer bg-wine-50 hover:bg-wine-100 dark:hover:bg-slate-600 transition-colors">
+                          <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-wine-200 dark:border-slate-600 border-dashed rounded-lg cursor-pointer bg-wine-50 dark:bg-slate-700 hover:bg-wine-100 dark:hover:bg-slate-600 transition-colors">
                             {isUploading ? (
-                              <div className="flex flex-col items-center text-wine-ink dark:text-wine-500">
+                              <div className="flex flex-col items-center text-wine-ink dark:text-wine-300">
                                 <Loader2 className="animate-spin mb-1" size={20} />
                                 <span className="text-xs">Enviando...</span>
                               </div>
                             ) : (
-                              <div className="flex flex-col items-center text-wine-ink dark:text-wine-500">
+                              <div className="flex flex-col items-center text-wine-ink dark:text-wine-300">
                                 <Upload size={24} className="mb-1" />
                                 <span className="text-sm font-medium">Carregar Logo</span>
-                                <span className="text-xs text-wine-ink dark:text-wine-400">PNG, JPG (Max 2MB)</span>
+                                <span className="text-xs text-wine-ink dark:text-wine-300">PNG, JPG (Max 2MB)</span>
                               </div>
                             )}
                             <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleLogoUpload} disabled={isUploading} />
