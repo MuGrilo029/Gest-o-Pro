@@ -133,6 +133,81 @@ BEGIN
 END $$;
 
 -- 7) Criação de loja: paga entra só no Personalizado; teste não recebe plano. Redefine a função inteira (base: 084).
+-- Admin-created accounts do not require email confirmation. Public signup keeps its
+-- confirmation gate in admin_approve_signup and migrations 012/013/015.
+CREATE OR REPLACE FUNCTION public.admin_create_client(p_email text, p_store_name text, p_modules text[] DEFAULT NULL::text[],
+  p_mode text DEFAULT 'trial'::text, p_hours integer DEFAULT NULL::integer, p_days integer DEFAULT NULL::integer,
+  p_plan text DEFAULT NULL::text, p_notes text DEFAULT NULL::text)
+RETURNS TABLE(store_id uuid, account_exists boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+#variable_conflict use_column
+DECLARE
+  v_store uuid;
+  v_user uuid;
+  v_email text := lower(btrim(COALESCE(p_email, '')));
+  v_name text := btrim(COALESCE(p_store_name, ''));
+  v_end timestamptz;
+  v_plan text := NULLIF(btrim(COALESCE(p_plan, '')), '');
+  v_price integer;
+BEGIN
+  PERFORM public._require_platform_admin();
+  IF v_email = '' OR v_email NOT LIKE '%_@_%._%' THEN RAISE EXCEPTION 'Informe um e-mail valido.'; END IF;
+  IF v_name = '' THEN RAISE EXCEPTION 'Informe o nome da loja.'; END IF;
+  IF p_mode NOT IN ('trial', 'paid') THEN RAISE EXCEPTION 'Modo invalido (use trial ou paid).'; END IF;
+  IF v_plan IS NOT NULL AND v_plan <> 'customizado' AND public._plan_rank(v_plan) IS NULL THEN
+    RAISE EXCEPTION 'Plano invalido: %. Use inicio, crescimento, avancado ou customizado.', v_plan;
+  END IF;
+  IF p_mode = 'paid' AND v_plan IS NULL THEN
+    RAISE EXCEPTION 'Loja paga precisa do plano (inicio, crescimento, avancado ou customizado).';
+  END IF;
+  IF v_plan = 'customizado' AND p_mode <> 'paid' THEN
+    RAISE EXCEPTION 'O plano Personalizado e so para loja paga (contrato manual). Crie a loja em modo pago.';
+  END IF;
+  PERFORM pg_advisory_xact_lock(pg_catalog.hashtext('create_client:' || v_email));
+  SELECT u.id INTO v_user FROM auth.users u WHERE lower(u.email) = v_email;
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'CONTA_INEXISTENTE: este e-mail ainda nao tem login. Crie a loja pelo painel, que cria o login junto.' USING ERRCODE = 'P0001';
+  END IF;
+  -- Confirmation is intentionally skipped only for this authenticated Admin path.
+  -- admin_approve_signup validates confirmation before calling the public flow.
+  IF EXISTS (SELECT 1 FROM public.store_members m WHERE m.user_id = v_user AND m.role = 'OWNER') THEN
+    RAISE EXCEPTION 'UMA_LOJA_POR_DONO: esta conta ja e dona de outra loja.' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_mode = 'trial' THEN
+    v_end := now() + CASE WHEN p_days IS NOT NULL THEN make_interval(days => p_days)
+                          WHEN p_hours IS NOT NULL THEN make_interval(hours => p_hours)
+                          ELSE interval '1 hour' END;
+  ELSE
+    v_end := now() + make_interval(days => COALESCE(p_days, 30));
+  END IF;
+  INSERT INTO public.stores (name, created_by, status, plan, is_trial, trial_ends_at, valid_until, contact_email, notes, billing_mode, custom_seller_limit)
+  VALUES (v_name, auth.uid(), CASE WHEN p_mode = 'trial' THEN 'trial' ELSE 'active' END,
+          COALESCE(v_plan, 'trial'), p_mode = 'trial', CASE WHEN p_mode = 'trial' THEN v_end END,
+          CASE WHEN p_mode = 'paid' THEN v_end END, v_email, p_notes, 'manual_contract',
+          CASE WHEN v_plan = 'customizado' THEN 1 END)
+  RETURNING id INTO v_store;
+  INSERT INTO public.company_settings (store_id, name) VALUES (v_store, v_name);
+  IF v_plan IS NOT NULL AND v_plan <> 'customizado' THEN
+    SELECT pl.price_cents INTO v_price FROM public.plans pl WHERE pl.key = v_plan;
+    INSERT INTO public.subscriptions (store_id, plan_id, status, price_cents, billing_cycle, current_period_start, current_period_end)
+    VALUES (v_store, v_plan, CASE WHEN p_mode = 'trial' THEN 'trialing' ELSE 'active' END, COALESCE(v_price, 0), 'monthly', now(), v_end);
+  END IF;
+  IF v_plan = 'customizado' THEN
+    PERFORM public.apply_store_modules(v_store);
+  ELSE
+    PERFORM public.apply_plan_modules_internal(v_store, COALESCE(v_plan, 'trial'), auth.uid());
+  END IF;
+  INSERT INTO public.store_members (store_id, user_id, role) VALUES (v_store, v_user, 'OWNER')
+    ON CONFLICT ON CONSTRAINT store_members_pkey DO UPDATE SET role = 'OWNER';
+  UPDATE public.profiles SET active_store_id = v_store WHERE id = v_user AND active_store_id IS NULL;
+  PERFORM public.admin_log_audit(v_store, 'create_store',
+    jsonb_build_object('name', v_name, 'mode', p_mode, 'owner_email', v_email, 'owner_linked', true, 'plan', v_plan));
+  RETURN QUERY SELECT v_store, true;
+END $$;
+
+REVOKE ALL ON FUNCTION public.admin_create_client(text, text, text[], text, integer, integer, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_create_client(text, text, text[], text, integer, integer, text, text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.admin_create_store_with_owner(p_request_id uuid, p_owner uuid, p_store_name text,
   p_plan text, p_mode text DEFAULT 'trial', p_days integer DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$

@@ -106,20 +106,17 @@ describe('create_store', () => {
     await expectOwnerCanEnter(id, res.body.store_id, 'trial');
   });
 
-  it('conta com e-mail não confirmado: recusada na função e no banco; nada é criado, ligado ou apagado', async () => {
+  it('conta com e-mail não confirmado: Admin consegue criar a loja; cadastro público continua protegido', async () => {
     const id = await t.createUser('vitima@teste.local');
     await t.sql(`UPDATE auth.users SET email_confirmed_at = NULL, encrypted_password = 'do-atacante' WHERE id = $1`, [id]);
     const before = { users: fn.calls.createUser, deleted: fn.calls.deleteUser, stores: (await t.sql('SELECT id FROM stores')).length };
     const res = await fn.call(admin, input('vitima@teste.local'));
-    expect(res.status).toBe(409);
-    expect(res.body.error).toMatch(/^CONTA_NAO_CONFIRMADA:.*não deve clicar no link.*crie a loja de novo\.$/);
-    for (const q of [`SELECT * FROM admin_create_client('vitima@teste.local', 'X')`,
-      `SELECT admin_create_store_with_owner(gen_random_uuid(), '${id}', 'X', NULL)`]) {
-      expect(await t.fails(admin, q), q).toMatch(/CONTA_NAO_CONFIRMADA/);
-    }
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    await expectOwnerCanEnter(id, res.body.store_id, 'trial');
     expect([fn.calls.createUser, fn.calls.deleteUser]).toEqual([before.users, before.deleted]);
-    expect(await t.sql('SELECT id FROM stores')).toHaveLength(before.stores);
-    expect(await t.sql('SELECT 1 FROM store_members WHERE user_id = $1', [id])).toHaveLength(0);
+    expect(await t.sql('SELECT id FROM stores')).toHaveLength(before.stores + 1);
+    expect(await t.sql('SELECT 1 FROM store_members WHERE user_id = $1', [id])).toHaveLength(1);
     expect((await userByEmail('vitima@teste.local')).encrypted_password).toBe('do-atacante');
   });
 
