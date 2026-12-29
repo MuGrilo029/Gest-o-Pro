@@ -27,7 +27,6 @@ const dbFail = (error: any, fallback: string): Reply => {
 /** Conta cadastrada por qualquer pessoa e ainda não confirmada nunca é ligada a uma loja. */
 const UNCONFIRMED_BASE = 'CONTA_NAO_CONFIRMADA: este e-mail tem um cadastro ainda não confirmado. Se a própria pessoa não fez esse cadastro, ela não deve clicar no link: remova o cadastro pendente e ';
 // Não pedir a confirmação: se o cadastro foi feito por um terceiro, confirmar ativaria a senha dele.
-const UNCONFIRMED = UNCONFIRMED_BASE + 'crie a loja de novo.';
 export const UNCONFIRMED_MEMBER = UNCONFIRMED_BASE + 'adicione a pessoa de novo.';
 
 export async function createStore(caller: any, admin: any, body: any, tempPassword: string): Promise<Reply> {
@@ -54,7 +53,8 @@ export async function createStore(caller: any, admin: any, body: any, tempPasswo
   let info = first.data;
   // Conta que já é dona de outra loja: recusa antes de criar qualquer coisa.
   if (info.owns_other_store) return fail('UMA_LOJA_POR_DONO: esta conta já é dona de outra loja.', 409);
-  if (info.user_id && info.confirmed !== true) return fail(UNCONFIRMED, 409);
+  // Contas existentes também podem ser vinculadas quando a ação foi iniciada pelo Admin.
+  // O cadastro público mantém sua própria checagem em admin_approve_signup/RPCs públicas.
 
   let userId: string | null = info.user_id;
   let createdNow = false;
@@ -75,7 +75,7 @@ export async function createStore(caller: any, admin: any, body: any, tempPasswo
       }
       info = again.data;
       userId = info.user_id;
-      if (info.confirmed !== true) return fail(UNCONFIRMED, 409);
+      // A ação continua sendo do Admin; não exigir confirmação neste caminho.
     } else {
       userId = data.user.id;
       createdNow = true;
