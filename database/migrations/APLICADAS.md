@@ -130,3 +130,8 @@ Método: o banco local (PGlite) foi montado com `MASTER_SCHEMA.sql.example` + as
 - **Teste em transação desfeita:** dono cria regra e grava observação; 501 caracteres recusado; INSERT direto recusado; vendedor recusado.
 - **pg_cron real (1.6.4):** job temporário que falha de propósito rodou 3 vezes, sem trava presa; removido depois.
 - **099b ligado:** job `contas-fixas-diario` (`15 3 * * *`, usuário postgres). Primeira execução manual pelo próprio pg_cron: sucesso, 0 falhas. Aviso diário fora do pg_cron: rotina do SeniorDev no OpenBot às 08:00, no chat do dono (depende do computador ligado).
+
+## Decisão do dono sobre os bancos (31/12/2026, via Tonny Stark)
+
+- **Por enquanto, produção (gestaoproerp.site) e teste usam o MESMO banco** (`yfyckreoprwfwhjadfkl`), porque o sistema ainda não foi lançado. O que for aplicado ou gravado nele vale para os dois. O job diário das contas fixas segue ligado.
+- **Futuro, ainda não feito:** criar um banco só de teste e um banco de produção separado; depois dos testes, lançar no banco de produção.
