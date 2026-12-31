@@ -13,6 +13,15 @@ import {
   isAnswerFilled,
 } from './CustomProductionConfigurator';
 
+interface LegacyCustomSpecs {
+  description?: string;
+  measures?: string;
+  material?: string;
+  modelName?: string;
+  observations?: string;
+  visualReference?: string;
+}
+
 interface ServiceConfigFormProps {
   item: Product & { cartQty?: number };
   initialSpecs?: string;
@@ -32,6 +41,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
   const [answers, setAnswers] = useState<CustomProductionAnswers>({});
   const [visualReference, setVisualReference] = useState('');
   const [observations, setObservations] = useState('');
+  const [legacyCustomSpecs, setLegacyCustomSpecs] = useState<LegacyCustomSpecs | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
@@ -42,6 +52,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
     setAnswers({});
     setVisualReference('');
     setObservations('');
+    setLegacyCustomSpecs(null);
   }, [activeStore?.id]);
 
   useEffect(() => {
@@ -53,21 +64,37 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
         const parsed = JSON.parse(initialSpecs);
         if (typeof parsed === 'object' && parsed !== null) {
           if (detailed && parsed.custom && parsed.modelId) {
+            setLegacyCustomSpecs(null);
             setSelectedModelId(String(parsed.modelId));
             setAnswers(parsed.answers || {});
             setVisualReference(parsed.visualReference || '');
             setObservations(parsed.observations || '');
             setType('INTERNAL');
+          } else if (detailed && parsed.custom) {
+            setLegacyCustomSpecs({
+              description: parsed.description,
+              measures: parsed.measures,
+              material: parsed.material,
+              modelName: parsed.modelName,
+              observations: parsed.observations,
+              visualReference: parsed.visualReference,
+            });
+            setObservations(parsed.observations || '');
+            setVisualReference(parsed.visualReference || '');
+            setType('INTERNAL');
           } else if (detailed) {
+            setLegacyCustomSpecs(null);
             setObservations(parsed.observations || '');
             setVisualReference(parsed.visualReference || '');
             setType('INTERNAL');
           }
         } else {
+          setLegacyCustomSpecs(null);
           setSpecs(initialSpecs);
           setType('OUTSOURCED');
         }
       } catch {
+        setLegacyCustomSpecs(null);
         setSpecs(initialSpecs);
         setType('OUTSOURCED');
       }
@@ -98,7 +125,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
 
   const handleSubmit = () => {
     if (!detailed) {
-      onConfirm('OUTSOURCED', specs);
+      onConfirm('OUTSOURCED', specs || initialSpecs || '');
       return;
     }
     if (type === 'INTERNAL') {
@@ -165,6 +192,36 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
         <div className="space-y-4 animate-fade-in text-wine-900 dark:text-white">
           {!selectedModel ? (
             <div className="space-y-3">
+              {legacyCustomSpecs && (
+                <div className="p-3 rounded-lg bg-amber-50/70 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 space-y-1.5">
+                  <p className="text-xs font-bold uppercase text-amber-900 dark:text-amber-200">
+                    Dados do modelo anterior{legacyCustomSpecs.modelName ? `: ${legacyCustomSpecs.modelName}` : ''}
+                  </p>
+                  {legacyCustomSpecs.description && (
+                    <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line">
+                      <span className="font-semibold">Descrição:</span> {legacyCustomSpecs.description}
+                    </p>
+                  )}
+                  {legacyCustomSpecs.measures && (
+                    <p className="text-xs text-slate-700 dark:text-slate-200">
+                      <span className="font-semibold">Medidas:</span> {legacyCustomSpecs.measures}
+                    </p>
+                  )}
+                  {legacyCustomSpecs.material && (
+                    <p className="text-xs text-slate-700 dark:text-slate-200">
+                      <span className="font-semibold">Material:</span> {legacyCustomSpecs.material}
+                    </p>
+                  )}
+                  {legacyCustomSpecs.observations && (
+                    <p className="text-xs text-slate-700 dark:text-slate-200">
+                      <span className="font-semibold">Observações:</span> {legacyCustomSpecs.observations}
+                    </p>
+                  )}
+                  {legacyCustomSpecs.visualReference && (
+                    <img src={legacyCustomSpecs.visualReference} alt="Referência anterior" className="w-20 h-20 object-cover rounded border mt-1" />
+                  )}
+                </div>
+              )}
               <div className="p-3 rounded-lg bg-wine-50/70 dark:bg-slate-700/40 border border-wine-100 dark:border-slate-600">
                 <p className="text-sm font-bold text-wine-900 dark:text-white">Escolha um modelo da loja</p>
                 <p className="text-xs text-wine-ink dark:text-slate-300 mt-0.5">
