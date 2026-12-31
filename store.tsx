@@ -11,6 +11,7 @@ import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
 import { orphanedAttachment, removeUnusedBoletoFile } from './lib/boletoStorage';
 import { isPayableBoleto } from './lib/boletoActions';
+import { WriteResult, insertTransactionOnce, isPaidRow, isStillOpen, readTransactionRow, removeTransactionRow, sameMoney, updateOpenBoleto } from './lib/boletoPayment';
 import { LOAD_LIMITS } from './lib/loadLimits';
 
 interface AppState {
@@ -43,7 +44,7 @@ interface AppState {
   updateTransaction: (t: Transaction) => void;
   deleteTransaction: (id: string) => void;
   splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<void>;
-  /** Baixa de boleto (total ou parcial) com a data de hoje em Brasília. false = nada foi pago (o motivo já foi avisado). */
+  /** Baixa de boleto (total ou parcial) com a data de hoje em Brasília. false = pagamento não confirmado (o motivo já foi avisado). */
   payBoleto: (id: string, amount: number, method: string, notes?: string) => Promise<boolean>;
 
   addProduct: (p: Product) => void;
@@ -819,6 +820,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Boletos com baixa em andamento: clique duplo não paga duas vezes.
   const payingBoletos = useRef(new Set<string>());
 
+  /** Avisa por que a baixa não foi confirmada e, se o banco pode estar diferente da tela, recarrega. */
+  const boletoNotPaid = async (result: Exclude<WriteResult, 'ok'>): Promise<false> => {
+    if (result !== 'refused') await refreshData(true);
+    addNotification({
+      refused: 'Erro ao registrar pagamento. O boleto continua em aberto.',
+      changed: 'Este boleto mudou em outra aba ou aparelho. Nada foi pago agora: confira os dados atualizados.',
+      unknown: 'Não foi possível confirmar o pagamento, e parte dele pode ter sido gravada. Confira o boleto e as Contas a Pagar antes de pagar de novo.',
+    }[result], 'error');
+    return false;
+  };
+
   // `_notes`: transactions não tem coluna de observação, então o texto não é gravado (como já era no splitTransactionPayment).
   const payBoleto = async (id: string, amount: number, method: string, _notes?: string): Promise<boolean> => {
     const today = formatISO(new Date());
@@ -832,28 +844,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addNotification('Este boleto já está pago.', 'info');
       return false;
     }
+    const remaining = Math.round((original.amount - paid) * 100) / 100;
+    if (remaining < 0) {
+      addNotification(`O valor passa do saldo do boleto (R$ ${original.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`, 'error');
+      return false;
+    }
     if (payingBoletos.current.has(id)) return false;
     payingBoletos.current.add(id);
 
-    // O RLS recusa um UPDATE sem erro, só com zero linhas: por isso confere a linha devolvida.
-    const updateRow = async (fields: Record<string, unknown>): Promise<boolean> => {
-      try {
-        const { data: rows, error } = await supabase.from('transactions').update(fields).eq('id', id).select('id');
-        return !error && !!rows?.length;
-      } catch {
-        return false;
-      }
-    };
-    const fail = (): boolean => {
-      addNotification('Erro ao registrar pagamento. O boleto continua em aberto.', 'error');
-      return false;
-    };
-
     try {
-      const remaining = Math.round((original.amount - paid) * 100) / 100;
-
-      if (remaining <= 0) {
-        if (!(await updateRow({ status: 'PAID', due_date: today, payment_method: method }))) return fail();
+      if (remaining === 0) {
+        const result = await updateOpenBoleto(id, original.amount, { status: 'PAID', due_date: today, payment_method: method },
+          row => isPaidRow(row) && row.due_date === today && row.payment_method === method && sameMoney(row.amount, original.amount));
+        if (result !== 'ok') return await boletoNotPaid(result);
         setData((prev: any) => ({
           ...prev,
           transactions: prev.transactions.map((t: Transaction) =>
@@ -861,54 +864,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           )
         }));
       } else {
+        // Tela desatualizada é barrada antes de gravar qualquer coisa.
+        const current = await readTransactionRow(id);
+        if (current === undefined) return await boletoNotPaid('refused');
+        if (!isStillOpen(current, original.amount)) return await boletoNotPaid('changed');
+
         // Parcial: a parte paga vira outra linha com a data de hoje; o saldo fica no vencimento original.
         const paidTrans: Transaction = { ...original, id: getUUID(), amount: paid, status: 'PAID', dueDate: today, paymentMethod: method };
-        let inserted = false;
-        try {
-          const { error } = await supabase.from('transactions').insert({
-            id: paidTrans.id,
-            description: paidTrans.description,
-            amount: paidTrans.amount,
-            type: paidTrans.type,
-            category: paidTrans.category,
-            date: paidTrans.date,
-            due_date: paidTrans.dueDate,
-            status: paidTrans.status,
-            supplier_id: paidTrans.supplierId,
-            has_boleto: paidTrans.hasBoleto,
-            attachment_url: paidTrans.attachmentUrl,
-            account_type: paidTrans.accountType || 'VARIABLE',
-            installments_total: paidTrans.installmentsTotal,
-            current_installment: paidTrans.currentInstallment,
-            payment_method: paidTrans.paymentMethod,
-            sale_id: paidTrans.saleId || null
-          });
-          inserted = !error;
-        } catch {
-          // Resposta perdida: a linha pode ter sido gravada, então o desfazer abaixo também a apaga.
-        }
+        const inserted = await insertTransactionOnce({
+          id: paidTrans.id,
+          description: paidTrans.description,
+          amount: paidTrans.amount,
+          type: paidTrans.type,
+          category: paidTrans.category,
+          date: paidTrans.date,
+          due_date: paidTrans.dueDate,
+          status: paidTrans.status,
+          supplier_id: paidTrans.supplierId,
+          has_boleto: paidTrans.hasBoleto,
+          attachment_url: paidTrans.attachmentUrl,
+          account_type: paidTrans.accountType || 'VARIABLE',
+          installments_total: paidTrans.installmentsTotal,
+          current_installment: paidTrans.currentInstallment,
+          payment_method: paidTrans.paymentMethod,
+          sale_id: paidTrans.saleId || null
+        });
+        if (inserted !== 'ok') return await boletoNotPaid(inserted);
 
-        const reduced = inserted && await updateRow({ amount: remaining });
-        if (!reduced) {
-          // Desfaz as duas gravações, para o valor pago não contar em dobro nem a dívida sumir.
-          const restored = !inserted || await updateRow({ amount: original.amount });
-          let removed = false;
-          try {
-            removed = !(await supabase.from('transactions').delete().eq('id', paidTrans.id)).error;
-          } catch {
-            // Tratado abaixo com a recarga.
-          }
-          if (!restored || !removed) await refreshData(true); // mostra o que ficou de fato no banco
-          return fail();
+        // Reduzir o saldo é o último passo: se gravou, o pagamento está completo e não há o que restaurar.
+        const reduced = await updateOpenBoleto(id, original.amount, { amount: remaining },
+          row => !isPaidRow(row) && sameMoney(row.amount, remaining));
+        if (reduced !== 'ok') {
+          // A linha paga só sai se o saldo comprovadamente não foi reduzido; na dúvida ela fica, para a dívida não sumir.
+          const undone = reduced !== 'unknown' && await removeTransactionRow(paidTrans.id);
+          return await boletoNotPaid(undone ? reduced : 'unknown');
         }
 
         setData((prev: any) => ({
           ...prev,
           transactions: [
             paidTrans,
-            // A recarga em tempo real pode ter trazido a linha paga antes daqui.
+            // A recarga em tempo real pode ter trazido as duas linhas antes daqui.
             ...prev.transactions.filter((t: Transaction) => t.id !== paidTrans.id)
-              .map((t: Transaction) => t.id === id ? { ...t, amount: remaining } : t)
+              .map((t: Transaction) => t.id === id && t.amount === original.amount ? { ...t, amount: remaining } : t)
           ]
         }));
       }
@@ -1024,10 +1022,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate };
     const orphan = orphanedAttachment(previous?.attachmentUrl, ut.attachmentUrl, ut.id, data.transactions);
 
-    setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
-
-    // Unificar atualização em uma única chamada robusta
-    const { error } = await supabase.from('transactions').update({
+    const showUpdated = () => setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
+    const fields = {
       description: ut.description,
       amount: ut.amount,
       type: ut.type,
@@ -1041,7 +1037,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       installments_total: ut.installmentsTotal,
       current_installment: ut.currentInstallment,
       payment_method: ut.paymentMethod
-    }).eq('id', ut.id);
+    };
+
+    // Baixa de boleto: a tela só mostra como pago depois que o banco confirma.
+    if (paidNow) {
+      if (payingBoletos.current.has(ut.id)) return;
+      payingBoletos.current.add(ut.id);
+      try {
+        const result = await updateOpenBoleto(ut.id, previous.amount, fields,
+          row => isPaidRow(row) && row.due_date === ut.dueDate && sameMoney(row.amount, ut.amount));
+        if (result !== 'ok') {
+          await boletoNotPaid(result);
+          return;
+        }
+        showUpdated();
+        if (orphan) await removeUnusedBoletoFile(orphan);
+      } finally {
+        payingBoletos.current.delete(ut.id);
+      }
+      return;
+    }
+
+    showUpdated();
+
+    // Unificar atualização em uma única chamada robusta
+    const { error } = await supabase.from('transactions').update(fields).eq('id', ut.id);
 
     if (error && error.message.includes('account_type')) {
       console.warn('Column account_type missing. Updating without it.');

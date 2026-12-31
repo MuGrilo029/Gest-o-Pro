@@ -7,31 +7,42 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 type Row = Record<string, any>;
 const db = vi.hoisted(() => ({
   rows: [] as any[],
-  // 'transactions.update' → erro, zero linhas (RLS), rede caída, ou gravou e a resposta se perdeu. Vale uma vez se once.
-  fail: {} as Record<string, { mode: 'error' | 'blocked' | 'throws' | 'lost'; once?: boolean }>,
+  // 'transactions.update' → uma falha por chamada, na ordem ('ok' = passa). '*' no fim repete para sempre.
+  // error: recusa do banco | blocked: zero linhas (RLS) | throws/offline: não chegou | lost: gravou e a resposta se perdeu
+  // http500/http504: resposta de erro sem código, sem gravar
+  fail: {} as Record<string, ('ok' | 'error' | 'blocked' | 'throws' | 'offline' | 'lost' | 'http500' | 'http504' | '*')[]>,
+  // Outro aparelho age logo antes desta operação (uma vez).
+  before: {} as Record<string, () => void>,
   calls: [] as string[],
   removed: [] as string[],
 }));
 
 vi.mock('../lib/supabase', () => {
   const query = (table: string) => {
-    let op = 'select', payload: any, single = false;
+    let op = 'select', payload: any, single = false, notPaid = false;
     const filters: [string, any][] = [];
     const exec = async () => {
       if (table !== 'transactions') return { data: single ? null : [], error: null };
       const key = `transactions.${op}`;
       if (op !== 'select') db.calls.push(key);
-      const f = db.fail[key];
-      if (f?.once) delete db.fail[key];
-      if (f?.mode === 'throws') throw new TypeError('Failed to fetch');
-      if (f?.mode === 'error') return { data: null, error: { code: '42501', message: 'recusado' } };
-      if (f?.mode === 'blocked') return { data: [], error: null };
-      const hit = (r: Row) => filters.every(([k, v]) => r[k] === v);
+      const other = db.before[key];
+      delete db.before[key];
+      other?.();
+      const queue = db.fail[key] ?? [];
+      const mode = queue[1] === '*' ? queue[0] : queue.shift();
+      const semRede = { data: null, error: { code: '', message: 'TypeError: Failed to fetch' }, status: 0 };
+      if (mode === 'throws') throw new TypeError('Failed to fetch');
+      if (mode === 'offline') return semRede;
+      if (mode === 'error') return { data: null, error: { code: '42501', message: 'recusado' }, status: 403 };
+      if (mode === 'http500' || mode === 'http504') return { data: null, error: { message: 'falha' }, status: Number(mode.slice(4)) };
+      if (mode === 'blocked') return { data: [], error: null };
+      const hit = (r: Row) => filters.every(([k, v]) => r[k] === v) && (!notPaid || String(r.status ?? '').toLowerCase() !== 'paid');
+      if (op === 'insert' && db.rows.some(r => r.id === payload.id)) return { data: null, error: { code: '23505', message: 'duplicate key' }, status: 409 };
       if (op === 'insert') db.rows.push(...(Array.isArray(payload) ? payload : [payload]).map((r: Row) => ({ ...r })));
       const found = db.rows.filter(hit);
       if (op === 'update') found.forEach(r => Object.assign(r, payload));
       if (op === 'delete') db.rows = db.rows.filter(r => !hit(r));
-      if (f?.mode === 'lost') throw new TypeError('Failed to fetch');
+      if (mode === 'lost') return semRede;
       return { data: op === 'insert' ? null : found.map(r => ({ ...r })), error: null };
     };
     const q: any = {
@@ -41,6 +52,11 @@ vi.mock('../lib/supabase', () => {
       update: (p: any) => { op = 'update'; payload = p; return q; },
       delete: () => { op = 'delete'; return q; },
       eq: (k: string, v: any) => { filters.push([k, v]); return q; },
+      or: (f: string) => {
+        if (f !== 'status.is.null,status.not.ilike.paid') throw new Error(`filtro sem dublê: ${f}`);
+        notPaid = true;
+        return q;
+      },
       then: (ok: any, ko: any) => exec().then(ok, ko),
     };
     return q;
@@ -78,12 +94,14 @@ const pagar = async (valor: number, id = 'b1') => {
   await act(async () => { ok = await store.payBoleto(id, valor, 'PIX', 'obs'); });
   return ok;
 };
-const erros = () => getToasts().filter(t => t.type === 'error').length;
+const erros = () => getToasts().filter(t => t.type === 'error').map(t => t.message);
+const linha = (id: string) => db.rows.find(r => r.id === id)!;
+const naTela = (id: string) => store.transactions.find(t => t.id === id)!;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   agora('2026-03-10T15:00:00Z');
-  db.fail = {}; db.calls = []; db.removed = [];
+  db.fail = {}; db.before = {}; db.calls = []; db.removed = [];
   getToasts().forEach(t => removeToast(t.id));
   for (const m of ['error', 'log', 'warn'] as const) vi.spyOn(console, m).mockImplementation(() => {});
 });
@@ -121,25 +139,107 @@ describe('payBoleto', () => {
     expect(store.transactions.map(t => [t.amount, t.dueDate, t.status])).toEqual([[10, '2026-03-10', 'PAID'], [23.33, '2026-03-20', 'PENDING']]);
   });
 
-  it.each(['error', 'blocked', 'throws'] as const)('total com banco em falha (%s): false e continua em aberto', async mode => {
+  it.each(['error', 'blocked', 'http500'] as const)('total recusado (%s): false e continua em aberto', async modo => {
     await abrir(boleto());
-    db.fail['transactions.update'] = { mode };
+    db.fail['transactions.update'] = [modo, '*'];
     expect(await pagar(100)).toBe(false);
-    expect(store.transactions[0]).toMatchObject({ status: 'PENDING', dueDate: '2026-03-20' });
-    expect(erros()).toBe(1);
+    expect(naTela('b1')).toMatchObject({ status: 'PENDING', dueDate: '2026-03-20' });
+    expect(erros()).toEqual([expect.stringContaining('continua em aberto')]);
+  });
+
+  it.each(['throws', 'offline', 'http504'] as const)('total sem rede (%s): false, em aberto na tela e pede para conferir', async modo => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = [modo, '*'];
+    expect(await pagar(100)).toBe(false);
+    expect(naTela('b1')).toMatchObject({ status: 'PENDING', dueDate: '2026-03-20' });
+    expect(erros()).toEqual([expect.stringContaining('Confira')]);
+  });
+
+  it('total com resposta perdida: reconhece a própria gravação', async () => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = ['lost'];
+    expect(await pagar(100)).toBe(true);
+    expect(naTela('b1')).toMatchObject({ status: 'PAID', dueDate: '2026-03-10' });
+    expect(erros()).toEqual([]);
   });
 
   it.each([
-    ['insert recusado', 'transactions.insert', 'error'], ['insert com resposta perdida', 'transactions.insert', 'lost'],
-    ['saldo recusado', 'transactions.update', 'error'], ['saldo barrado pelo RLS', 'transactions.update', 'blocked'],
-    ['saldo com resposta perdida', 'transactions.update', 'lost'],
-  ] as const)('parcial com %s: desfaz tudo', async (_n, op, mode) => {
+    ['insert recusado', { 'transactions.insert': ['error'] }], ['saldo recusado', { 'transactions.update': ['error'] }],
+    ['saldo barrado pelo RLS', { 'transactions.update': ['blocked'] }],
+    ['insert com erro 500', { 'transactions.insert': ['http500', '*'] }], ['saldo com erro 500', { 'transactions.update': ['http500', '*'] }],
+  ] as const)('parcial com %s: não sobra linha paga', async (_n, fail) => {
     await abrir(boleto());
-    db.fail[op] = { mode, once: true };
+    Object.assign(db.fail, structuredClone(fail));
     expect(await pagar(40)).toBe(false);
     expect(db.rows).toEqual([boleto()]);
     expect(store.transactions).toHaveLength(1);
-    expect(store.transactions[0]).toMatchObject({ amount: 100, status: 'PENDING', dueDate: '2026-03-20' });
+    expect(erros()).toEqual([expect.stringContaining('continua em aberto')]);
+  });
+
+  it.each([
+    ['insert gravado', { 'transactions.insert': ['lost'] }], ['insert que não chegou', { 'transactions.insert': ['offline'] }],
+    ['saldo gravado', { 'transactions.update': ['lost'] }], ['saldo que não chegou', { 'transactions.update': ['throws'] }],
+  ] as const)('parcial com resposta perdida, %s: completa uma vez só', async (_n, fail) => {
+    await abrir(boleto());
+    Object.assign(db.fail, structuredClone(fail));
+    expect(await pagar(40)).toBe(true);
+    expect(db.rows.map(r => [r.amount, r.status])).toEqual([[60, 'PENDING'], [40, 'PAID']]);
+    expect(store.transactions.map(t => t.amount).sort()).toEqual([40, 60]);
+    expect(erros()).toEqual([]);
+  });
+
+  it('saldo reduzido sem confirmação possível: mantém a linha paga e pede para conferir', async () => {
+    await abrir(boleto());
+    // Gravou, a resposta se perdeu e a rede caiu: nem a repetição nem a releitura respondem.
+    db.fail['transactions.update'] = ['lost', 'offline'];
+    db.fail['transactions.select'] = ['ok', 'offline'];
+    expect(await pagar(40)).toBe(false);
+    expect(db.rows.map(r => [r.amount, r.status])).toEqual([[60, 'PENDING'], [40, 'PAID']]);
+    expect(store.transactions.map(t => t.amount).sort()).toEqual([40, 60]); // recarregou
+    expect(erros()).toEqual([expect.stringContaining('Confira')]);
+  });
+
+  it('sem resposta e depois erro 500: não afirma que o boleto continua em aberto', async () => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = ['offline', 'http500'];
+    expect(await pagar(100)).toBe(false);
+    expect(erros()).toEqual([expect.stringContaining('Confira')]);
+  });
+
+  it.each(['error', 'blocked', 'offline'] as const)('desfazer que falha (%s): recarrega e não diz que nada foi pago', async modo => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = ['error'];
+    db.fail['transactions.delete'] = [modo];
+    expect(await pagar(40)).toBe(false);
+    expect(db.rows).toHaveLength(2);
+    expect(store.transactions.map(t => t.amount).sort()).toEqual([100, 40]);
+    expect(erros()).toEqual([expect.stringContaining('parte dele pode ter sido gravada')]);
+  });
+
+  it.each([100, 40])('tela desatualizada: outro aparelho já pagou, baixa de %s é recusada', async valor => {
+    await abrir(boleto());
+    Object.assign(linha('b1'), { status: 'PAID', due_date: '2026-03-05', payment_method: 'DINHEIRO' });
+    expect(await pagar(valor)).toBe(false);
+    expect(db.rows).toHaveLength(1);
+    expect(linha('b1')).toMatchObject({ amount: 100, due_date: '2026-03-05', payment_method: 'DINHEIRO' });
+    expect(naTela('b1')).toMatchObject({ status: 'PAID', dueDate: '2026-03-05' });
+    expect(erros()).toEqual([expect.stringContaining('mudou')]);
+  });
+
+  it.each([100, 40])('outro aparelho paga uma parte durante a baixa de %s: a mudança dele fica', async valor => {
+    await abrir(boleto());
+    db.before['transactions.update'] = () => { linha('b1').amount = 70; db.rows.push(boleto({ id: 'outro', amount: 30, status: 'PAID' })); };
+    expect(await pagar(valor)).toBe(false);
+    expect(db.rows.map(r => [r.id, r.amount, r.status])).toEqual([['b1', 70, 'PENDING'], ['outro', 30, 'PAID']]);
+    expect(naTela('b1').amount).toBe(70);
+    expect(erros()).toEqual([expect.stringContaining('mudou')]);
+  });
+
+  it('valor acima do saldo é recusado sem gravar', async () => {
+    await abrir(boleto());
+    expect(await pagar(150)).toBe(false);
+    expect(db.calls).toEqual([]);
+    expect(erros()).toEqual([expect.stringMatching(/passa do saldo.*100,00/)]);
   });
 
   it('clique duplo paga uma vez só', async () => {
@@ -163,6 +263,30 @@ describe('outros caminhos de baixa', () => {
     await act(async () => { await store.splitTransactionPayment('b1', 100, 'PIX', '', '2026-01-01'); });
     await act(async () => { await store.updateTransaction({ ...store.transactions.find(t => t.id === 'b2')!, status: 'PAID' }); });
     expect(db.rows.map(r => [r.status, r.due_date])).toEqual([['PAID', '2026-03-10'], ['PAID', '2026-03-10']]);
+  });
+
+  it('updateTransaction em boleto atrasado também grava a data do clique', async () => {
+    await abrir(boleto({ due_date: '2026-03-01' }));
+    expect(naTela('b1').status).toBe('LATE');
+    await act(async () => { await store.updateTransaction({ ...naTela('b1'), status: 'PAID' }); });
+    expect(linha('b1')).toMatchObject({ status: 'PAID', due_date: '2026-03-10' });
+    expect(naTela('b1')).toMatchObject({ status: 'PAID', dueDate: '2026-03-10' });
+  });
+
+  it.each(['error', 'blocked', 'offline'] as const)('updateTransaction que falha (%s) não deixa a tela como paga', async modo => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = [modo, '*'];
+    await act(async () => { await store.updateTransaction({ ...naTela('b1'), status: 'PAID' }); });
+    expect(naTela('b1')).toMatchObject({ status: 'PENDING', dueDate: '2026-03-20' });
+    expect(erros()).toHaveLength(1);
+  });
+
+  it('updateTransaction não troca a data de quem já foi pago em outro aparelho', async () => {
+    await abrir(boleto());
+    Object.assign(linha('b1'), { status: 'PAID', due_date: '2026-03-05' });
+    await act(async () => { await store.updateTransaction({ ...naTela('b1'), status: 'PAID' }); });
+    expect(linha('b1').due_date).toBe('2026-03-05');
+    expect(naTela('b1').dueDate).toBe('2026-03-05');
   });
 
   it('editar boleto já pago não muda a data', async () => {
@@ -189,9 +313,10 @@ describe('duplicar', () => {
   ])('%s + 30 dias = %s', (de, para) => expect(addDaysISO(de, BOLETO_INTERVAL_DAYS)).toBe(para));
 
   it('boleto pago vira rascunho PENDING com os dados copiados, e salvar grava todos', async () => {
-    await abrir(boleto({ status: 'PAID' }));
+    await abrir(boleto({ status: 'PAID', sale_id: 'v1' }));
     const draft = duplicateBoletoDraft(store.transactions[0]);
     expect(draft).not.toHaveProperty('id');
+    expect(draft).not.toHaveProperty('saleId');
     expect(draft).toMatchObject({ status: 'PENDING', date: '2026-03-10', dueDate: '2026-04-19' });
     await act(async () => { await store.addTransaction({ ...draft, id: 'b2' } as Transaction); });
     const { current_installment: _c, ...original } = boleto();
@@ -209,6 +334,24 @@ describe('duplicar', () => {
     const { currentInstallment: _c, ...nova } = draft;
     await act(async () => { await store.addTransaction({ ...nova, id: 'b3' } as Transaction); });
     expect(db.rows).toHaveLength(5);
+  });
+
+  it('trocar o anexo consulta o banco antes de apagar o arquivo antigo', async () => {
+    await abrir(boleto());
+    db.rows.push(boleto({ id: 'fora-da-tela' }));
+    const trocar = (attachmentUrl: string) => act(async () => { await store.updateTransaction({ ...naTela('b1'), attachmentUrl }); });
+    await trocar('loja-1/b.pdf');
+    expect(db.removed).toEqual([]);
+    await trocar('loja-1/c.pdf');
+    expect(db.removed).toEqual(['loja-1/b.pdf']);
+  });
+
+  it.each(['error', 'offline', 'throws'] as const)('consulta de uso que falha (%s) não apaga o arquivo', async modo => {
+    await abrir(boleto());
+    db.fail['transactions.select'] = [modo];
+    await act(async () => { await store.deleteTransaction('b1'); });
+    expect(db.rows).toEqual([]);
+    expect(db.removed).toEqual([]);
   });
 
   it('anexo compartilhado só sai com o último lançamento, mesmo se a cópia não está na tela', async () => {
