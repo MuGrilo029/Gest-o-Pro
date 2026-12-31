@@ -15,7 +15,9 @@ let saveQueue: Promise<unknown> = Promise.resolve();
 const latestByStore = new Map<string, CustomProductionModel[]>();
 // Exclusões pedidas pela tela e ainda não gravadas. Só saem daqui depois que o banco confirma a exclusão.
 const pendingDeletesByStore = new Map<string, Set<string>>();
-let lastSave: { list: CustomProductionModel[]; result: SaveCustomProductionResult } | null = null;
+// Sobe a cada pedido com exclusão. Resultado antigo só vale se nenhuma exclusão nova foi pedida depois dele.
+const deleteVersionByStore = new Map<string, number>();
+let lastSave: { storeId: string; list: CustomProductionModel[]; version: number; result: SaveCustomProductionResult } | null = null;
 
 /**
  * Grava em fila: exclui os ids pedidos explicitamente e faz upsert da lista. Nunca apaga o que não foi excluído.
@@ -30,9 +32,11 @@ export const saveStoreModels = (
   const pending = pendingDeletesByStore.get(storeId) ?? new Set<string>();
   deletedIds.forEach(id => pending.add(id));
   pendingDeletesByStore.set(storeId, pending);
+  if (deletedIds.length > 0) deleteVersionByStore.set(storeId, (deleteVersionByStore.get(storeId) ?? 0) + 1);
   const run = saveQueue.then(async () => {
     const list = latestByStore.get(storeId) as CustomProductionModel[];
-    if (lastSave?.list === list) return lastSave.result;
+    const version = deleteVersionByStore.get(storeId) ?? 0;
+    if (lastSave?.storeId === storeId && lastSave.list === list && lastSave.version === version) return lastSave.result;
     let result: SaveCustomProductionResult;
     try {
       // Id que voltou à lista não é mais exclusão.
@@ -46,7 +50,7 @@ export const saveStoreModels = (
     } catch (error) {
       result = { ok: false, error: errorText(error) };
     }
-    lastSave = { list, result };
+    lastSave = { storeId, list, version, result };
     return result;
   });
   saveQueue = run;
