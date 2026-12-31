@@ -1,0 +1,28 @@
+{
+  "vencimento": [
+    { "mes": "2027-01-01", "dia": 31, "vence": "2027-01-31" },
+    { "mes": "2027-02-01", "dia": 28, "vence": "2027-02-28" },
+    { "mes": "2027-02-01", "dia": 29, "vence": "2027-02-28" },
+    { "mes": "2027-02-01", "dia": 30, "vence": "2027-02-28" },
+    { "mes": "2027-02-01", "dia": 31, "vence": "2027-02-28" },
+    { "mes": "2028-02-01", "dia": 28, "vence": "2028-02-28" },
+    { "mes": "2028-02-01", "dia": 29, "vence": "2028-02-29" },
+    { "mes": "2028-02-01", "dia": 31, "vence": "2028-02-29" },
+    { "mes": "2027-03-01", "dia": 31, "vence": "2027-03-31" },
+    { "mes": "2027-04-01", "dia": 30, "vence": "2027-04-30" },
+    { "mes": "2027-04-01", "dia": 31, "vence": "2027-04-30" },
+    { "mes": "2027-12-01", "dia": 1, "vence": "2027-12-01" },
+    { "mes": "2027-12-01", "dia": 31, "vence": "2027-12-31" }
+  ],
+  "geracao": [
+    { "caso": "31/12 22:00 em Brasília", "agora": "2027-01-01T01:00:00Z", "inicio": "2026-12-01", "fim": null, "contas": 1 },
+    { "caso": "31/12 23:59 em Brasília", "agora": "2027-01-01T02:59:00Z", "inicio": "2026-12-01", "fim": null, "contas": 1 },
+    { "caso": "01/01 00:00 em Brasília", "agora": "2027-01-01T03:00:00Z", "inicio": "2027-01-01", "fim": null, "contas": 12 },
+    { "caso": "cadastro em 10/12", "agora": "2026-12-10T15:00:00Z", "inicio": "2026-12-01", "fim": null, "contas": 1 },
+    { "caso": "10/12 com início em janeiro", "agora": "2026-12-10T15:00:00Z", "inicio": "2027-01-01", "fim": null, "contas": 0 },
+    { "caso": "junho, sem fim", "agora": "2027-06-15T15:00:00Z", "inicio": "2027-06-01", "fim": null, "contas": 7 },
+    { "caso": "junho, até agosto", "agora": "2027-06-15T15:00:00Z", "inicio": "2027-06-01", "fim": "2027-08-01", "contas": 3 },
+    { "caso": "junho, início em outubro e fim no ano seguinte", "agora": "2027-06-15T15:00:00Z", "inicio": "2027-10-01", "fim": "2028-03-01", "contas": 3 },
+    { "caso": "um mês só", "agora": "2027-06-15T15:00:00Z", "inicio": "2027-06-01", "fim": "2027-06-01", "contas": 1 }
+  ]
+}
