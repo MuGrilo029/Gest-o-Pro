@@ -682,6 +682,40 @@ test.describe('boletos no celular', () => {
       expect(rowsOf(mock, 'Boleto E2E')[1].status).toBe('PENDING');
     });
 
+    test(`${name}: trocar o anexo durante a gravação recusada não deixa a cópia com arquivo apagado`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      const b = seed(mock, { status });
+      let release = () => {};
+      const gate = new Promise<void>(done => { release = done; });
+      let refused = false;
+      await page.route('**/rest/v1/transactions*', async route => {
+        if (route.request().method() !== 'POST' || refused) return route.fallback();
+        refused = true;
+        await gate;
+        await route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"code":"42501","message":"falha simulada"}' });
+      });
+      await openCopy(page);
+      await changeAttachment(page, copyDialog(page), 'trocar');
+      await save(page).click();
+      await expect(save(page)).toBeDisabled();
+      const input = copyDialog(page).locator('input[type="file"]');
+      await expect.soft(input).toBeDisabled({ timeout: 2000 });
+      await expect.soft(copyDialog(page).getByRole('button', { name: 'Remover' })).toBeDisabled({ timeout: 2000 });
+      // Arquivo que chega mesmo assim (seletor aberto antes de salvar): não pode ser enviado.
+      const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/storage/v1/object/boletos/'), { timeout: 3000 }).catch(() => null);
+      await input.setInputFiles({ ...pdf, name: 'segundo.pdf' });
+      expect.soft(await sent).toBeNull();
+      release();
+      await expect(page.getByText('Erro ao salvar transação.')).toBeVisible();
+      await expect(input).toBeEnabled();
+      await save(page).click();
+      await expect(copyDialog(page)).toHaveCount(0);
+      const copy = rowsOf(mock, 'Boleto E2E').find(t => t.id !== b.id)!;
+      expect(mock.uploads).toContain(`boletos/${copy.attachment_url}`);
+      expect(mock.removedFiles).not.toContain(`boletos/${copy.attachment_url}`);
+      expect(mock.removedFiles).toEqual([]);
+    });
+
     test(`${name}: cancelar durante o envio e abrir outra cópia não leva o arquivo junto`, async ({ page, db }) => {
       const mock = mustMock(db);
       seed(mock, { status });

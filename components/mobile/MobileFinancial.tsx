@@ -509,6 +509,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                   attachment={formData.attachmentUrl}
                   canAccess={canBoletos}
                   isUploading={isUploading}
+                  isSaving={isSaving}
                   onFile={file => upload(file, path => setFormData(prev => ({ ...prev, attachmentUrl: path })))}
                   onRemove={() => setFormData(prev => ({ ...prev, attachmentUrl: undefined }))}
                   onError={m => addNotification(m, 'error')}
