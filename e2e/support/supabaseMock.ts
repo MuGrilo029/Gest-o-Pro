@@ -664,6 +664,17 @@ const eqFilters = (url: URL) => {
   return out;
 };
 
+/** Lê os filtros coluna=in.(a,b); valor com vírgula ou parêntese vem entre aspas. Lista vazia não casa com nada. */
+const inFilters = (url: URL) => {
+  const out: [string, string[]][] = [];
+  url.searchParams.forEach((v, k) => {
+    if (!v.startsWith('in.(') || !v.endsWith(')')) return;
+    const items = v.slice(4, -1).match(/"(?:\\.|[^"\\])*"|[^,]+/g) ?? [];
+    out.push([k, items.map(i => (i.startsWith('"') ? i.slice(1, -1).replace(/\\(.)/g, '$1') : i))]);
+  });
+  return out;
+};
+
 const json = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) =>
   route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', ...headers }, body: body === undefined ? '' : JSON.stringify(body) });
 
@@ -817,7 +828,8 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       if (method === 'DELETE') {
         // 063: DELETE direto em sales negado para todos os papéis (só pela RPC delete_sale).
         if (table === 'sales') return json(route, 403, { code: '42501', message: 'permission denied for table sales' });
-        db.tables[table] = rows.filter(r => !match(r));
+        const inLists = inFilters(url);
+        db.tables[table] = rows.filter(r => !(match(r) && inLists.every(([k, values]) => values.includes(String(r[k])))));
         return json(route, 200, []);
       }
     }

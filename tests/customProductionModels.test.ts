@@ -1,13 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
+  CustomProductionDb,
   CustomProductionModel,
   applyModelEdit,
-  customProductionStorageKey,
+  deleteCustomProductionModels,
+  fromModelRow,
   loadCustomProductionModels,
   moveItem,
   publishModel,
   publishProblems,
   saveCustomProductionModels,
+  toModelRow,
 } from '../lib/customProductionModels';
 
 const published = (): CustomProductionModel => ({
@@ -164,48 +167,147 @@ describe('moveItem', () => {
   });
 });
 
-describe('armazenamento por loja', () => {
-  const storage = new Map<string, string>();
+describe('persistência no banco por loja (fake do cliente Supabase)', () => {
+  type Row = Record<string, any>;
 
-  beforeEach(() => {
-    storage.clear();
-    (globalThis as any).window = {
-      localStorage: {
-        getItem: (k: string) => (storage.has(k) ? storage.get(k)! : null),
-        setItem: (k: string, v: string) => { storage.set(k, v); },
-        removeItem: (k: string) => { storage.delete(k); },
+  /** Imita o cliente: filtros por igualdade e IN, delete, upsert e select. `writable: false` = RLS nega a escrita (vendedor). */
+  const fakeDb = (opts: { rows?: Row[]; writable?: boolean; error?: string } = {}) => {
+    const rows: Row[] = opts.rows ?? [];
+    const calls: string[] = [];
+    const db = {
+      rows,
+      calls,
+      from: (table: string) => {
+        calls.push(table);
+        const filters: ((r: Row) => boolean)[] = [];
+        let op: 'select' | 'delete' | 'upsert' = 'select';
+        let payload: Row[] = [];
+        const exec = () => {
+          if (opts.error) return { data: null, error: { message: opts.error } };
+          if (op === 'select') return { data: rows.filter(r => filters.every(f => f(r))), error: null };
+          if (!opts.writable) return { data: [], error: null };
+          if (op === 'delete') {
+            const removed: Row[] = [];
+            for (let i = rows.length - 1; i >= 0; i--) if (filters.every(f => f(rows[i]))) removed.push(...rows.splice(i, 1));
+            return { data: removed.map(r => ({ id: r.id })), error: null };
+          }
+          for (const p of payload) {
+            const i = rows.findIndex(r => r.store_id === p.store_id && r.id === p.id);
+            if (i >= 0) rows[i] = p; else rows.push(p);
+          }
+          return { data: payload.map(p => ({ id: p.id })), error: null };
+        };
+        const builder: any = {
+          select: () => builder,
+          order: () => builder,
+          eq: (col: string, val: unknown) => { filters.push(r => r[col] === val); return builder; },
+          in: (col: string, vals: unknown[]) => { filters.push(r => vals.includes(r[col])); return builder; },
+          delete: () => { op = 'delete'; return builder; },
+          upsert: (input: Row[]) => { op = 'upsert'; payload = input; return builder; },
+          then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(exec()).then(res, rej),
+        };
+        return builder;
       },
     };
+    return db;
+  };
+  const asDb = (f: ReturnType<typeof fakeDb>) => f as unknown as CustomProductionDb;
+
+  const linhaDe = (storeId: string, m: CustomProductionModel): Row => ({
+    id: m.id, store_id: storeId, name: m.name, status: m.status, version: m.version,
+    content: { description: m.description, blocks: m.blocks },
   });
 
-  afterEach(() => {
-    delete (globalThis as any).window;
+  it('toModelRow e fromModelRow são o caminho de ida e volta do modelo', () => {
+    const m = published();
+    expect(fromModelRow({ ...toModelRow('loja-1', m) })).toEqual(m);
+    expect(toModelRow('loja-1', m)).toMatchObject({ store_id: 'loja-1', content: { description: m.description, blocks: m.blocks } });
   });
 
-  it('chave é sempre por loja, sem fallback "demo"', () => {
-    expect(customProductionStorageKey('loja-1')).toBe('gestao-pro:custom-production-models:loja-1');
-    expect(customProductionStorageKey('loja-1')).not.toContain('demo');
+  it('linha sem conteúdo vira descrição vazia e sem blocos', () => {
+    const m = fromModelRow({ id: 'x', store_id: 'loja-1', name: 'X', status: 'RASCUNHO', version: 1, content: null as any });
+    expect(m).toMatchObject({ description: '', blocks: [] });
   });
 
-  it('sem storeId não lê nem grava nada', () => {
-    expect(saveCustomProductionModels(undefined, [published()])).toBe(false);
-    expect(saveCustomProductionModels('', [published()])).toBe(false);
-    expect(storage.size).toBe(0);
-    expect(loadCustomProductionModels(undefined)).toEqual([]);
+  it('sem storeId não consulta o banco e devolve lista vazia', async () => {
+    const db = fakeDb({ rows: [linhaDe('loja-1', published())] });
+    expect(await loadCustomProductionModels(asDb(db), undefined)).toEqual([]);
+    expect(db.calls).toEqual([]);
   });
 
-  it('sem nada gravado devolve lista vazia (sem modelo padrão)', () => {
-    expect(loadCustomProductionModels('loja-1')).toEqual([]);
+  it('sem nada gravado devolve lista vazia (sem modelo padrão)', async () => {
+    expect(await loadCustomProductionModels(asDb(fakeDb()), 'loja-1')).toEqual([]);
   });
 
-  it('grava e lê apenas da própria loja', () => {
-    expect(saveCustomProductionModels('loja-1', [published()])).toBe(true);
-    expect(loadCustomProductionModels('loja-1')).toEqual([published()]);
-    expect(loadCustomProductionModels('loja-2')).toEqual([]);
+  it('lê apenas os modelos da própria loja', async () => {
+    const db = fakeDb({ rows: [linhaDe('loja-1', published()), linhaDe('loja-2', { ...published(), id: 'outro' })] });
+    expect(await loadCustomProductionModels(asDb(db), 'loja-1')).toEqual([published()]);
   });
 
-  it('JSON corrompido devolve lista vazia', () => {
-    storage.set(customProductionStorageKey('loja-1'), '{não é json');
-    expect(loadCustomProductionModels('loja-1')).toEqual([]);
+  it('erro do banco na leitura é lançado, não vira lista vazia', async () => {
+    await expect(loadCustomProductionModels(asDb(fakeDb({ error: 'permission denied' })), 'loja-1')).rejects.toThrow('permission denied');
+  });
+
+  it('grava os modelos da loja e lê de volta igual', async () => {
+    const db = fakeDb({ writable: true });
+    expect(await saveCustomProductionModels(asDb(db), 'loja-1', [published()])).toEqual({ ok: true });
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0]).toMatchObject({ id: 'm1', store_id: 'loja-1', status: 'PUBLICADO', version: published().version });
+    expect(await loadCustomProductionModels(asDb(db), 'loja-1')).toEqual([published()]);
+  });
+
+  it('gravar a lista não apaga modelo que não está nela (duas abas: a aba desatualizada não apaga o modelo da outra)', async () => {
+    // Aba 1 carregou só m1. Aba 2 criou m-outra-aba e gravou. Aba 1 (lista antiga) edita m1 e grava.
+    const db = fakeDb({ writable: true, rows: [linhaDe('loja-1', published())] });
+    await saveCustomProductionModels(asDb(db), 'loja-1', [published(), { ...published(), id: 'm-outra-aba', name: 'Criado na aba 2' }]);
+    const editadaNaAba1 = { ...published(), name: 'Editado na aba 1' };
+    expect(await saveCustomProductionModels(asDb(db), 'loja-1', [editadaNaAba1])).toEqual({ ok: true });
+    expect(db.rows.map(r => r.id).sort()).toEqual(['m-outra-aba', 'm1']);
+    expect(db.rows.find(r => r.id === 'm1')?.name).toBe('Editado na aba 1');
+    expect(await loadCustomProductionModels(asDb(db), 'loja-1')).toHaveLength(2);
+  });
+
+  it('exclusão remove só os ids pedidos, na loja certa', async () => {
+    const outra = linhaDe('loja-2', { ...published(), id: 'velho' });
+    const db = fakeDb({ writable: true, rows: [linhaDe('loja-1', published()), linhaDe('loja-1', { ...published(), id: 'velho' }), outra] });
+    expect(await deleteCustomProductionModels(asDb(db), 'loja-1', ['velho'])).toEqual({ ok: true });
+    expect(db.rows.map(r => `${r.store_id}/${r.id}`).sort()).toEqual(['loja-1/m1', 'loja-2/velho']);
+  });
+
+  it('exclusão sem ids não apaga nada, e sem loja devolve erro', async () => {
+    const db = fakeDb({ writable: true, rows: [linhaDe('loja-1', published())] });
+    expect(await deleteCustomProductionModels(asDb(db), 'loja-1', [])).toEqual({ ok: true });
+    expect(await deleteCustomProductionModels(asDb(db), undefined, ['m1'])).toMatchObject({ ok: false });
+    expect(db.rows).toHaveLength(1);
+  });
+
+  it('exclusão recusada pelo banco (vendedor) devolve erro e mantém o modelo', async () => {
+    const db = fakeDb({ writable: false, rows: [linhaDe('loja-1', published())] });
+    const r = await deleteCustomProductionModels(asDb(db), 'loja-1', ['m1']);
+    expect(r).toEqual({ ok: false, error: expect.stringContaining('Só o dono ou o gerente') });
+    expect(db.rows).toHaveLength(1);
+  });
+
+  it('id já apagado em outra aba não dá erro na exclusão', async () => {
+    const db = fakeDb({ writable: true, rows: [] });
+    expect(await deleteCustomProductionModels(asDb(db), 'loja-1', ['ja-apagado'])).toEqual({ ok: true });
+  });
+
+  it('sem storeId não grava e devolve erro', async () => {
+    const db = fakeDb({ writable: true });
+    const r = await saveCustomProductionModels(asDb(db), undefined, [published()]);
+    expect(r.ok).toBe(false);
+    expect(db.rows).toHaveLength(0);
+  });
+
+  it('vendedor (banco nega a escrita) recebe erro, não sucesso falso', async () => {
+    const db = fakeDb({ writable: false });
+    const r = await saveCustomProductionModels(asDb(db), 'loja-1', [published()]);
+    expect(r).toEqual({ ok: false, error: expect.stringContaining('Só o dono ou o gerente') });
+  });
+
+  it('erro do banco na gravação é devolvido com a mensagem', async () => {
+    const r = await saveCustomProductionModels(asDb(fakeDb({ writable: true, error: 'violação de check' })), 'loja-1', [published()]);
+    expect(r).toEqual({ ok: false, error: 'violação de check' });
   });
 });

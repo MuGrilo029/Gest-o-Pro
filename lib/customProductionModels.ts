@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 export type CustomProductionFieldType = 'text' | 'number' | 'measure' | 'selection' | 'checklist';
 
 export interface CustomProductionField {
@@ -44,33 +46,118 @@ export interface CustomProductionModel {
   blocks: CustomProductionBlock[];
 }
 
-/** Prefixo das chaves de localStorage dos modelos. Usado também na limpeza de sessão (cacheSecurity). */
-export const CUSTOM_PRODUCTION_STORAGE_PREFIX = 'gestao-pro:custom-production-models:';
+/** Tabela no banco (migração 095). Uma linha por modelo; a chave é (store_id, id). */
+export const CUSTOM_PRODUCTION_MODELS_TABLE = 'custom_production_models';
 
-/** Chave do localStorage de uma loja. Sem storeId não existe chave: não há leitura nem gravação. */
-export const customProductionStorageKey = (storeId: string) => `${CUSTOM_PRODUCTION_STORAGE_PREFIX}${storeId}`;
+/** Linha da tabela. Descrição e blocos ficam em `content` (jsonb). */
+export interface CustomProductionModelRow {
+  id: string;
+  store_id: string;
+  name: string;
+  status: CustomProductionModel['status'];
+  version: number;
+  content: { description: string; blocks: CustomProductionBlock[] };
+}
+
+/** Parte do cliente Supabase usada aqui. Permite testar sem rede. */
+export type CustomProductionDb = Pick<SupabaseClient, 'from'>;
+
+export type SaveCustomProductionResult = { ok: true } | { ok: false; error: string };
+
+/** Converte o modelo da tela na linha do banco da loja. */
+export const toModelRow = (storeId: string, model: CustomProductionModel): CustomProductionModelRow & { updated_at: string } => ({
+  id: model.id,
+  store_id: storeId,
+  name: model.name,
+  status: model.status,
+  version: model.version,
+  content: { description: model.description, blocks: model.blocks },
+  updated_at: new Date().toISOString(),
+});
+
+/** Converte a linha do banco no modelo da tela. Conteúdo ausente vira descrição vazia e sem blocos. */
+export const fromModelRow = (row: CustomProductionModelRow): CustomProductionModel => ({
+  id: row.id,
+  name: row.name,
+  description: row.content?.description ?? '',
+  version: row.version,
+  status: row.status,
+  blocks: Array.isArray(row.content?.blocks) ? row.content.blocks : [],
+});
 
 /**
- * Lê os modelos da loja. Sem storeId, ou sem nada gravado, devolve lista vazia.
- * Não há modelo padrão: a loja precisa criar os próprios modelos em Configurações.
+ * Lê os modelos da loja no banco, em ordem de criação.
+ * Sem storeId devolve lista vazia e não consulta nada. Erro do banco é lançado.
+ * Não há modelo padrão: a loja cria os próprios modelos em Configurações.
  */
-export const loadCustomProductionModels = (storeId?: string): CustomProductionModel[] => {
-  if (!storeId || typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(customProductionStorageKey(storeId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+export const loadCustomProductionModels = async (db: CustomProductionDb, storeId?: string): Promise<CustomProductionModel[]> => {
+  if (!storeId) return [];
+  const { data, error } = await db
+    .from(CUSTOM_PRODUCTION_MODELS_TABLE)
+    .select('id, store_id, name, status, version, content')
+    .eq('store_id', storeId)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as CustomProductionModelRow[]).map(fromModelRow);
 };
 
-/** Grava os modelos da loja. Devolve false (e não grava) quando não há storeId. */
-export const saveCustomProductionModels = (storeId: string | undefined, models: CustomProductionModel[]): boolean => {
-  if (!storeId || typeof window === 'undefined') return false;
-  window.localStorage.setItem(customProductionStorageKey(storeId), JSON.stringify(models));
-  return true;
+/**
+ * Grava (insere ou atualiza) os modelos enviados. Nunca apaga: modelo que não está na lista continua no banco,
+ * porque pode ter sido criado em outra aba ou aparelho depois que esta tela carregou.
+ * Para apagar, use `deleteCustomProductionModels` com os ids excluídos explicitamente.
+ * Quem pode gravar é decidido pelo banco (RLS da 095: dono e gerente, com custom_production ligado).
+ * Se o banco não gravar todas as linhas (vendedor, por exemplo), devolve erro em vez de fingir sucesso.
+ */
+export const saveCustomProductionModels = async (
+  db: CustomProductionDb,
+  storeId: string | undefined,
+  models: CustomProductionModel[],
+): Promise<SaveCustomProductionResult> => {
+  if (!storeId) return { ok: false, error: 'Loja não identificada.' };
+  if (models.length === 0) return { ok: true };
+
+  const rows = models.map(model => toModelRow(storeId, model));
+  const { data, error } = await db
+    .from(CUSTOM_PRODUCTION_MODELS_TABLE)
+    .upsert(rows, { onConflict: 'store_id,id' })
+    .select('id');
+  if (error) return { ok: false, error: error.message };
+  if (((data ?? []) as unknown[]).length !== rows.length) {
+    return { ok: false, error: 'Alguns modelos não foram gravados. Só o dono ou o gerente pode alterar os modelos.' };
+  }
+  return { ok: true };
+};
+
+/** Apaga da loja somente os modelos com estes ids (excluídos explicitamente na tela). Lista vazia não apaga nada. */
+export const deleteCustomProductionModels = async (
+  db: CustomProductionDb,
+  storeId: string | undefined,
+  ids: string[],
+): Promise<SaveCustomProductionResult> => {
+  if (!storeId) return { ok: false, error: 'Loja não identificada.' };
+  if (ids.length === 0) return { ok: true };
+
+  // Conta o que existe antes: id já apagado em outra aba não é erro. Sob RLS, delete negado não dá erro, só 0 linhas.
+  const { data: found, error: readError } = await db
+    .from(CUSTOM_PRODUCTION_MODELS_TABLE)
+    .select('id')
+    .eq('store_id', storeId)
+    .in('id', ids);
+  if (readError) return { ok: false, error: readError.message };
+  const existing = (found ?? []) as unknown[];
+  if (existing.length === 0) return { ok: true };
+
+  const { data, error } = await db
+    .from(CUSTOM_PRODUCTION_MODELS_TABLE)
+    .delete()
+    .eq('store_id', storeId)
+    .in('id', ids)
+    .select('id');
+  if (error) return { ok: false, error: error.message };
+  if (((data ?? []) as unknown[]).length !== existing.length) {
+    return { ok: false, error: 'Não foi possível excluir o modelo. Só o dono ou o gerente pode alterar os modelos.' };
+  }
+  return { ok: true };
 };
 
 export const newCustomProductionId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;

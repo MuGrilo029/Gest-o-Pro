@@ -4,11 +4,12 @@ import { Button, Badge, alertDialog, confirmDialog } from './UI';
 import { Upload, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { useStore } from '../contexts/StoreContext';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
-import { loadCustomProductionModels } from '../lib/customProductionModels';
+import { useCustomProductionModels } from '../lib/useCustomProductionModels';
 import {
   ConfigModel,
   CustomProductionAnswers,
   ModelFieldsRenderer,
+  ModelsLoadStatus,
   buildModelSnapshot,
   collectRequiredFields,
   isAnswerFilled,
@@ -125,9 +126,9 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
   const [init] = useState(() => draftFromSpecs(initialSpecs, detailed));
   const [type, setType] = useState<'INTERNAL' | 'OUTSOURCED'>(init.type);
   const [specs, setSpecs] = useState(init.specs);
-  const [models, setModels] = useState<ConfigModel[]>(() =>
-    (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(m => m.status === 'PUBLICADO')
-  );
+  const { models: storeModels, loading: loadingModels, error: modelsError, reload: reloadModels } =
+    useCustomProductionModels(detailed ? activeStore?.id : undefined);
+  const models = useMemo(() => (storeModels as ConfigModel[]).filter(m => m.status === 'PUBLICADO'), [storeModels]);
   const [selectedModelId, setSelectedModelId] = useState(init.selectedModelId);
   const [snapshotModel, setSnapshotModel] = useState<ConfigModel | null>(init.snapshotModel);
   const [answers, setAnswers] = useState<CustomProductionAnswers>(init.answers);
@@ -138,9 +139,6 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
 
   // Efeito de troca de loja. Roda também na montagem, antes do efeito do initialSpecs, que reaplica o rascunho.
   useEffect(() => {
-    setModels(
-      (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(m => m.status === 'PUBLICADO')
-    );
     setSelectedModelId('');
     setSnapshotModel(null);
     setAnswers({});
@@ -355,7 +353,8 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
                     {m.description && <p className="text-xs text-wine-ink dark:text-slate-300 mt-1">{m.description}</p>}
                   </button>
                 ))}
-                {models.length === 0 && (
+                <ModelsLoadStatus loading={loadingModels} error={modelsError} onRetry={reloadModels} />
+                {!loadingModels && !modelsError && models.length === 0 && (
                   <div className="p-4 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 flex items-start gap-3">
                     <AlertCircle size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <div className="text-sm text-amber-900 dark:text-amber-200">

@@ -10,12 +10,12 @@ const png = { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBO
 
 const submitWithAttachment = async (page: Page, mock: MockDb) => {
   mock.stores[0].plan = 'avancado';
-  await page.addInitScript(({ key, models }) => localStorage.setItem(key, JSON.stringify(models)), {
-    key: `gestao-pro:custom-production-models:${mock.stores[0].id}`,
-    models: [{
-      id: 'modelo-e2e-mesa', name: 'Mesa E2E', description: '', version: 1, status: 'PUBLICADO',
+  mock.table('custom_production_models').push({
+    id: 'modelo-e2e-mesa', store_id: mock.stores[0].id, name: 'Mesa E2E', status: 'PUBLICADO', version: 1,
+    content: {
+      description: '',
       blocks: [{ id: 'b1', name: 'Briefing', categories: [{ id: 'c1', name: 'Dimensões', fields: [{ id: 'f1', label: 'Medida', type: 'text', required: false }], checklist: [] }] }],
-    }],
+    },
   });
   await login(page, 'owner');
   const search = page.getByRole('searchbox', { name: /buscar tela no menu/i });

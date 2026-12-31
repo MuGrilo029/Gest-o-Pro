@@ -5,12 +5,12 @@ test('itens do checklist: aceita prefixo igual a outro item e recusa duplicado a
   test.skip(!db, 'só no modo mock');
   const mock = db!;
   mock.stores[0].plan = 'avancado';
-  await page.addInitScript(({ key, models }) => localStorage.setItem(key, JSON.stringify(models)), {
-    key: `gestao-pro:custom-production-models:${mock.stores[0].id}`,
-    models: [{
-      id: 'm1', name: 'Mesa E2E', description: '', version: 1, status: 'RASCUNHO',
+  mock.table('custom_production_models').push({
+    id: 'm1', store_id: mock.stores[0].id, name: 'Mesa E2E', status: 'RASCUNHO', version: 1,
+    content: {
+      description: '',
       blocks: [{ id: 'b1', name: 'Briefing', categories: [{ id: 'c1', name: 'Acessórios', checklist: [], fields: [{ id: 'f1', label: 'Itens', type: 'checklist', checklistItems: ['Item 1'] }] }] }],
-    }],
+    },
   });
   await login(page, 'owner');
   const busca = page.getByRole('searchbox', { name: /buscar tela no menu/i });

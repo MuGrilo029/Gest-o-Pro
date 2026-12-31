@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { clearSessionData, PENDING_TRIAL_KEY_NAME } from '../lib/cacheSecurity';
-import { customProductionStorageKey } from '../lib/customProductionModels';
 
 const makeStorage = (entries: Record<string, string>) => {
   const map = new Map<string, string>(Object.entries(entries));
@@ -22,9 +21,6 @@ describe('clearSessionData', () => {
   beforeEach(() => {
     local = makeStorage({
       [PENDING_TRIAL_KEY_NAME]: 'Loja antiga',
-      [customProductionStorageKey('loja-1')]: '[]',
-      [customProductionStorageKey('loja-2')]: '[]',
-      'gestao-pro:custom-production-models:loja-sem-modelos': '{}',
       'gestao-pro-v2': '{"mantido":true}',
       'preferencia-tema': 'escuro',
     });
@@ -38,10 +34,10 @@ describe('clearSessionData', () => {
     delete (globalThis as any).sessionStorage;
   });
 
-  it('remove os modelos de produção de todas as lojas', () => {
+  it('não apaga a configuração da loja (modelos de produção ficam no banco)', () => {
+    local.setItem('gestao-pro:custom-production-models:loja-1', '[]');
     clearSessionData();
-    expect(local.has(customProductionStorageKey('loja-1'))).toBe(false);
-    expect(local.has(customProductionStorageKey('loja-2'))).toBe(false);
+    expect(local.has('gestao-pro:custom-production-models:loja-1')).toBe(true);
   });
 
   it('mantém as outras chaves do localStorage', () => {

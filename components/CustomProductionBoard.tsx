@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
 import { ProductionOrder, Delivery } from '../types';
@@ -6,13 +6,14 @@ import { Card, Button, Modal, Badge, alertDialog, confirmDialog } from './UI';
 import { getUUID, formatBrazilDateTime, formatCurrency } from '../lib/utils';
 import { supabase } from '../lib/supabase';
 import { handleFailedOrder } from '../lib/failedOrderCleanup';
-import { loadCustomProductionModels } from '../lib/customProductionModels';
+import { useCustomProductionModels } from '../lib/useCustomProductionModels';
 import { Wrench, Plus, Paperclip, Calendar, User, ArrowRight, ArrowLeft } from 'lucide-react';
 import {
   ConfigModel,
   CustomProductionAnswers,
   CustomProductionFlow,
   ModelAnswersDetails,
+  ModelsLoadStatus,
   buildModelSnapshot,
   buildModelAnswerSections,
   formatModelAnswersSummary,
@@ -334,12 +335,11 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
   };
 
   const selectedSpec = selected ? parseCustomSpecs(selected.specs) : null;
-  const selectedModel = useMemo(() => {
-    if (!selectedSpec) return undefined;
-    if (selectedSpec.modelSnapshot) return selectedSpec.modelSnapshot;
-    const storeModels = loadCustomProductionModels(activeStore?.id) as ConfigModel[];
-    return resolveOrderDetailModel(selectedSpec, storeModels);
-  }, [selectedSpec, activeStore?.id]);
+  // Só o pedido antigo, com respostas e sem snapshot, depende dos modelos atuais da loja.
+  const needsStoreModels = !!selectedSpec?.modelId && !!selectedSpec.answers && !selectedSpec.modelSnapshot;
+  const { models: storeModels, loading: loadingModels, error: modelsError, reload: reloadModels } =
+    useCustomProductionModels(needsStoreModels ? activeStore?.id : undefined);
+  const selectedModel = resolveOrderDetailModel(selectedSpec, storeModels as ConfigModel[]);
   // Snapshot vazio (sem respostas) não gera seções: cai na descrição gravada.
   const showModelAnswers = shouldShowModelAnswers(selectedModel, selectedSpec?.answers);
 
@@ -402,6 +402,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
             ) : (
               <p className="whitespace-pre-wrap"><span className="font-semibold">Descrição:</span> {resolveFallbackDescription(selectedSpec)}</p>
             )}
+            <ModelsLoadStatus loading={loadingModels} error={modelsError} onRetry={reloadModels} />
             <p><span className="font-semibold">Total:</span> {money(selected.totalValue)} · <span className="font-semibold">Sinal:</span> {money(selected.downPayment)} · <span className="font-semibold">Saldo:</span> {money((selected.totalValue || 0) - (selected.downPayment || 0))}</p>
             {(selected.attachments?.length || 0) > 0 && (
               <div>

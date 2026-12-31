@@ -64,16 +64,13 @@ test.describe('imagens na pasta da loja', () => {
     const mock = mustMock(db);
     mock.stores[0].plan = 'avancado'; // ficha detalhada (sob medida) com foto de referência
     mock.table('products').push({ id: uuid(), name: 'Reforma E2E', sku: 'E2E-SRV', price: 300, cost: 0, quantity: 0, min_stock: 0, category: 'Serviços' });
-    // A foto de referência só aparece depois de escolher um modelo publicado da loja: semeia um no localStorage.
-    const storeId = mock.stores[0].id;
-    await page.addInitScript(({ key, models }) => {
-      localStorage.setItem(key, JSON.stringify(models));
-    }, {
-      key: `gestao-pro:custom-production-models:${storeId}`,
-      models: [{
-        id: 'modelo-e2e-mesa', name: 'Mesa E2E', description: '', version: 1, status: 'PUBLICADO',
+    // A foto de referência só aparece depois de escolher um modelo publicado da loja: semeia um na tabela.
+    mock.table('custom_production_models').push({
+      id: 'modelo-e2e-mesa', store_id: mock.stores[0].id, name: 'Mesa E2E', status: 'PUBLICADO', version: 1,
+      content: {
+        description: '',
         blocks: [{ id: 'b1', name: 'Briefing', categories: [{ id: 'c1', name: 'Dimensões', fields: [{ id: 'f1', label: 'Medida', type: 'text', required: false }], checklist: [] }] }],
-      }],
+      },
     });
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Vendas / PDV');

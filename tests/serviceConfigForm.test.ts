@@ -23,7 +23,7 @@ vi.mock('../lib/customProductionModels', async importOriginal => {
   return {
     ...actual,
     // Loja sem modelo publicado: o orçamento antigo só pode mostrar o snapshot gravado.
-    loadCustomProductionModels: () => storeState.publishedModels,
+    loadCustomProductionModels: async () => storeState.publishedModels,
   };
 });
 

@@ -14,7 +14,7 @@ vi.mock('../lib/supabase', () => ({ supabase: { storage: { from: () => ({}) } } 
 // Loja sem modelo publicado: o modelo do orçamento antigo não existe mais.
 vi.mock('../lib/customProductionModels', async importOriginal => ({
   ...(await importOriginal<typeof import('../lib/customProductionModels')>()),
-  loadCustomProductionModels: () => [],
+  loadCustomProductionModels: async () => [],
 }));
 
 import { ServiceConfigForm } from '../components/ServiceConfigForm';

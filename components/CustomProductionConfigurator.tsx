@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../contexts/StoreContext';
 import { Button, Card, Input, Select, Badge, Modal, alertDialog, confirmDialog } from './UI';
 import {
@@ -16,6 +16,7 @@ import {
   FolderTree,
   CheckCircle2,
   AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import {
   CustomProductionBlock,
@@ -24,12 +25,11 @@ import {
   CustomProductionFieldType,
   CustomProductionModel,
   applyModelEdit,
-  loadCustomProductionModels,
   moveItem,
   newCustomProductionId,
   publishModel,
-  saveCustomProductionModels,
 } from '../lib/customProductionModels';
+import { fetchStoreModels, saveStoreModels, useCustomProductionModels } from '../lib/useCustomProductionModels';
 
 export interface CustomProductionSubcategory {
   id: string;
@@ -651,10 +651,41 @@ export const ModelFieldsRenderer: React.FC<{
   );
 };
 
+/** Aviso de carregamento ou de falha ao ler os modelos da loja. */
+export const ModelsLoadStatus: React.FC<{ loading: boolean; error: string | null; onRetry: () => void }> = ({ loading, error, onRetry }) => {
+  if (loading) {
+    return (
+      <p role="status" className="p-4 flex items-center gap-2 text-sm text-wine-ink dark:text-slate-300">
+        <Loader2 size={16} className="animate-spin" /> Carregando modelos...
+      </p>
+    );
+  }
+  if (!error) return null;
+  return (
+    <div role="alert" className="p-4 rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 flex flex-wrap items-center gap-3 text-sm text-red-800 dark:text-red-200">
+      <AlertCircle size={18} className="shrink-0" />
+      <div className="flex-1 min-w-[180px]">
+        <p className="font-bold">Não foi possível carregar os modelos</p>
+        <p className="text-xs mt-1">{error}</p>
+      </div>
+      <Button type="button" variant="outline" onClick={onRetry}>Tentar novamente</Button>
+    </div>
+  );
+};
+
 // --- Configurador em Configurações > Produção sob medida ---
 export const CustomProductionConfigurator: React.FC = () => {
   const { activeStore } = useStore();
+  const storeId = activeStore?.id;
   const [models, setModels] = useState<ConfigModel[]>([]);
+  // Lista mais recente: a gravação e os avisos são assíncronos e não podem partir de uma lista antiga.
+  const modelsRef = useRef<ConfigModel[]>([]);
+  const loadedStoreRef = useRef<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [pendingSaves, setPendingSaves] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<string | null>(null);
@@ -671,14 +702,45 @@ export const CustomProductionConfigurator: React.FC = () => {
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<CustomProductionAnswers>({});
 
+  const showModels = (next: ConfigModel[]) => {
+    modelsRef.current = next;
+    setModels(next);
+  };
+
   useEffect(() => {
-    const loaded = loadCustomProductionModels(activeStore?.id) as ConfigModel[];
-    setModels(loaded);
-    const firstModel = loaded[0];
-    setSelectedId(firstModel?.id || '');
-    setSelectedCategoryId(firstModel?.blocks[0]?.categories[0]?.id || '');
-    setSelectedSubcategoryId(null);
-  }, [activeStore?.id]);
+    let cancelled = false;
+    const showLoaded = (loaded: ConfigModel[]) => {
+      showModels(loaded);
+      const firstModel = loaded[0];
+      setSelectedId(firstModel?.id || '');
+      setSelectedCategoryId(firstModel?.blocks[0]?.categories[0]?.id || '');
+      setSelectedSubcategoryId(null);
+    };
+    showLoaded([]);
+    setLoadError(null);
+    setSaveError(null);
+    setPendingSaves(0);
+    setLoading(!!storeId);
+    if (storeId) {
+      fetchStoreModels(storeId).then(
+        loaded => {
+          if (cancelled) return;
+          showLoaded(loaded as ConfigModel[]);
+          loadedStoreRef.current = storeId;
+          setLoading(false);
+        },
+        error => {
+          if (cancelled) return;
+          setLoadError(error?.message || 'Erro desconhecido.');
+          setLoading(false);
+        }
+      );
+    }
+    return () => {
+      cancelled = true;
+      loadedStoreRef.current = null;
+    };
+  }, [storeId, loadAttempt]);
 
   const model = models.find(item => item.id === selectedId) || models[0];
   const category = model?.blocks
@@ -687,14 +749,29 @@ export const CustomProductionConfigurator: React.FC = () => {
 
   const activeSubcategory = category?.subcategories?.find(sub => sub.id === selectedSubcategoryId) || null;
 
-  const persist = (next: ConfigModel[]): boolean => {
-    const saved = saveCustomProductionModels(activeStore?.id, next as CustomProductionModel[]);
-    if (!saved) {
+  /**
+   * Mostra a lista na hora e grava em seguida; a promessa diz se gravou. Falha mantém a edição na tela com aviso.
+   * Devolve null, sem mudar nada, se a lista desta loja não foi carregada: gravar por cima apagaria os modelos do banco.
+   */
+  const persist = (next: ConfigModel[], deletedIds: string[] = []): Promise<boolean> | null => {
+    if (!storeId) {
       alertDialog('Selecione uma loja antes de salvar os modelos.');
-      return false;
+      return null;
     }
-    setModels(next);
-    return true;
+    if (loadedStoreRef.current !== storeId) return null;
+    showModels(next);
+    setPendingSaves(n => n + 1);
+    return saveStoreModels(storeId, next as CustomProductionModel[], deletedIds).then(result => {
+      const error = 'error' in result ? result.error : null;
+      if (loadedStoreRef.current !== storeId) {
+        // A tela já fechou ou trocou de loja: o aviso fixo não apareceria.
+        if (error) alertDialog(`As últimas alterações nos modelos não foram salvas. ${error}`);
+        return false;
+      }
+      setPendingSaves(n => Math.max(0, n - 1));
+      setSaveError(error);
+      return !error;
+    });
   };
 
   const updateModel = async (fn: (current: ConfigModel) => ConfigModel) => {
@@ -706,7 +783,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       );
       if (!ok) return;
     }
-    persist(models.map(item => (item.id === model.id ? applyModelEdit(item, fn) : item)));
+    persist(modelsRef.current.map(item => (item.id === model.id ? applyModelEdit(item, fn) : item)));
   };
 
   const handleCreateModel = (e: React.FormEvent) => {
@@ -721,7 +798,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       status: 'RASCUNHO',
       blocks: [],
     };
-    if (!persist([...models, created])) return;
+    if (!persist([...modelsRef.current, created])) return;
     setSelectedId(created.id);
     setSelectedCategoryId('');
     setSelectedSubcategoryId(null);
@@ -737,7 +814,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       version: 1,
       status: 'RASCUNHO',
     };
-    if (!persist([...models, cloned])) return;
+    if (!persist([...modelsRef.current, cloned])) return;
     setSelectedId(cloned.id);
     setSelectedCategoryId(cloned.blocks[0]?.categories[0]?.id || '');
     setSelectedSubcategoryId(null);
@@ -746,8 +823,8 @@ export const CustomProductionConfigurator: React.FC = () => {
   const handleDeleteModel = async (target: ConfigModel) => {
     const ok = await confirmDialog(`Excluir o modelo "${target.name}"? Pedidos antigos mantêm suas respostas salvas.`, { title: 'Excluir modelo' });
     if (!ok) return;
-    const next = models.filter(m => m.id !== target.id);
-    if (!persist(next)) return;
+    const next = modelsRef.current.filter(m => m.id !== target.id);
+    if (!persist(next, [target.id])) return;
     setSelectedId(next[0]?.id || '');
     setSelectedCategoryId(next[0]?.blocks[0]?.categories[0]?.id || '');
     setSelectedSubcategoryId(null);
@@ -900,7 +977,7 @@ export const CustomProductionConfigurator: React.FC = () => {
     setNewChecklistLabel('');
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!model) return;
     if (model.status === 'PUBLICADO') {
       alertDialog(`O modelo "${model.name}" já está publicado na versão ${model.version}.`);
@@ -911,7 +988,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       alertDialog(result.problems[0]);
       return;
     }
-    if (!persist(models.map(item => (item.id === model.id ? result.model : item)))) return;
+    if (!(await persist(modelsRef.current.map(item => (item.id === model.id ? result.model : item))))) return;
     alertDialog(`Modelo "${result.model.name}" publicado com sucesso!`);
   };
 
@@ -924,12 +1001,28 @@ export const CustomProductionConfigurator: React.FC = () => {
             Configure múltiplos modelos, categorias, subcategorias, campos e checklists para a loja.
           </p>
         </div>
-        <Button onClick={() => setShowNewModelForm(v => !v)} className="gap-2">
-          <Plus size={16} /> Novo modelo
-        </Button>
+        <div className="flex items-center gap-3">
+          <span role="status" className="text-xs text-wine-ink dark:text-slate-400">{pendingSaves > 0 ? 'Salvando...' : ''}</span>
+          <Button onClick={() => setShowNewModelForm(v => !v)} disabled={loading || !!loadError} className="gap-2 disabled:opacity-50">
+            <Plus size={16} /> Novo modelo
+          </Button>
+        </div>
       </div>
 
-      {showNewModelForm && (
+      {saveError && (
+        <div role="alert" className="p-4 rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 flex flex-wrap items-center gap-3 text-sm text-red-800 dark:text-red-200">
+          <AlertCircle size={18} className="shrink-0" />
+          <div className="flex-1 min-w-[180px]">
+            <p className="font-bold">As alterações na tela não foram salvas</p>
+            <p className="text-xs mt-1">{saveError}</p>
+          </div>
+          {/* Cópia da lista: a fila reaproveita o resultado quando recebe a mesma lista. */}
+          <Button type="button" onClick={() => persist([...modelsRef.current])} disabled={pendingSaves > 0}>Salvar de novo</Button>
+          <Button type="button" variant="outline" onClick={() => setLoadAttempt(n => n + 1)} disabled={pendingSaves > 0}>Descartar alterações</Button>
+        </div>
+      )}
+
+      {showNewModelForm && !loading && !loadError && (
         <form onSubmit={handleCreateModel} className="flex flex-col sm:flex-row gap-2 p-3 rounded-lg border border-wine-200 dark:border-slate-600 bg-wine-50/60 dark:bg-slate-700/40">
           <div className="flex-1">
             <Input
@@ -947,7 +1040,9 @@ export const CustomProductionConfigurator: React.FC = () => {
         </form>
       )}
 
-      {!model ? (
+      {loading || loadError ? (
+        <ModelsLoadStatus loading={loading} error={loadError} onRetry={() => setLoadAttempt(n => n + 1)} />
+      ) : !model ? (
         <Card className="text-center py-8">
           <p className="text-sm font-semibold text-wine-900 dark:text-white">Nenhum modelo cadastrado.</p>
           <p className="text-xs text-wine-ink dark:text-slate-400 mt-1">Clique em &ldquo;Novo modelo&rdquo; para criar o primeiro roteiro da loja.</p>
@@ -1433,9 +1528,8 @@ type CustomProductionFlowProps = {
 
 export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ customers, saving = false, onCancel, onSubmit }) => {
   const { activeStore } = useStore();
-  const [models, setModels] = useState<ConfigModel[]>(() =>
-    (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(item => item.status === 'PUBLICADO')
-  );
+  const { models: storeModels, loading, error: loadError, reload } = useCustomProductionModels(activeStore?.id);
+  const models = useMemo(() => (storeModels as ConfigModel[]).filter(item => item.status === 'PUBLICADO'), [storeModels]);
   const [modelId, setModelId] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -1447,9 +1541,6 @@ export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ cust
   const [files, setFiles] = useState<File[]>([]);
 
   useEffect(() => {
-    setModels(
-      (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(item => item.status === 'PUBLICADO')
-    );
     setModelId('');
     setAnswers({});
     setFiles([]);
@@ -1493,7 +1584,8 @@ export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ cust
             </button>
           ))}
 
-          {models.length === 0 && (
+          <ModelsLoadStatus loading={loading} error={loadError} onRetry={reload} />
+          {!loading && !loadError && models.length === 0 && (
             <div className="p-4 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 flex items-start gap-3">
               <AlertCircle size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="text-sm text-amber-900 dark:text-amber-200">
