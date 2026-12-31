@@ -945,7 +945,48 @@ describe('observação do pagamento', () => {
       await editada(80);
       expect(await umClique()).toBe(false);
       expect(erros().at(-1)).toContain('não dá para saber');
+      expect(pagas()).toEqual([40]);
       expect(await umClique()).toBe(true);
+      expect(pagas().sort()).toEqual([40, 80]);
+    });
+
+    describe.each([['baixa parcial', () => baixar(40)], ['um clique', umClique]])('parte reaberta e valor aumentado para 110, %s', (_c, pagar) => {
+      const emAberto = () => db.rows.filter(r => r.status !== 'PAID').map(r => r.amount).sort();
+      const reaberta = async () => {
+        await editada();
+        expect(await editar(idDaParte(), { status: 'PENDING' })).toBe(true);
+      };
+
+      it('nenhum clique paga enquanto a parte em aberto não for excluída', async () => {
+        await reaberta();
+        db.calls = [];
+        const cliques: unknown[] = [];
+        for (let i = 0; i < 3; i++) cliques.push([await pagar(), pagas(), emAberto()]);
+        expect(cliques).toEqual(Array(3).fill([false, [], [110, 40]]));
+        expect(db.calls).toEqual([]);
+        expect(erros().at(-1)).toMatch(/exclua o lançamento em aberto de R\$ 40,00/);
+      });
+
+      it('excluir a parte em aberto, como o aviso pede, libera o pagamento', async () => {
+        await reaberta();
+        expect(await pagar()).toBe(false);
+        expect(await pagar()).toBe(false);
+        await act(async () => { await store.deleteTransaction(idDaParte()); });
+        expect(await pagar()).toBe(true);
+        expect([...pagas(), ...emAberto()].reduce((soma, valor) => soma + valor, 0)).toBe(110);
+      });
+
+      it('corrigir o saldo para 70, já com o desconto, também libera, e a parte em aberto pode ser paga', async () => {
+        await reaberta();
+        expect(await pagar()).toBe(false);
+        expect(await editar('b1', { amount: 70 })).toBe(true);
+        expect(await pagar()).toBe(false); // avisa uma vez
+        expect(erros().at(-1)).toContain('não dá para saber');
+        expect(erros().at(-1)).not.toContain('exclua');
+        expect(await pagar()).toBe(true);
+        expect(await editar(idDaParte(), { status: 'PAID' })).toBe(true);
+        expect([...pagas(), ...emAberto()].reduce((soma, valor) => soma + valor, 0)).toBe(110);
+      });
     });
 
     it('excluir a parte paga libera uma baixa nova', async () => {

@@ -756,7 +756,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    * - raised: o valor foi aumentado depois da parcial, e a parte também não foi descontada;
    * - altered: outro valor no meio, não dá para saber;
    * - reduced: já descontado, ou a conta foi paga, excluída ou não tem a parte gravada.
-   * `keep`: a pendência continua valendo, por mais vezes que a pessoa clique.
+   * `keep`: a pendência continua valendo, por mais vezes que a pessoa clique, com a parte paga ou reaberta.
    */
   const readPartialInDoubt = async (id: string) => {
     const doubt = partialInDoubt.current.get(id);
@@ -775,7 +775,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (part && isPaidRow(part) && notDeducted && partialInDoubt.current.get(id) === doubt) {
       partialInDoubt.current.set(id, { ...doubt, balances: [...balances.filter(known => !sameMoney(known, now)), now] });
     }
-    return { ...doubt, part, current, balance, keep: balance === 'open' || (balance === 'raised' && isPaidRow(part)) };
+    return { ...doubt, part, current, balance, keep: notDeducted };
   };
 
   const formatReais = (value: number) => `R$ ${Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -784,6 +784,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const partialInDoubtNotice = ({ balance, balances, current }: { balance: string; balances: number[]; current: Record<string, any> | null }, part: Record<string, any>, name: string) => {
     const value = formatReais(part.amount);
     if (!isPaidRow(part)) {
+      if (balance === 'altered') return `A parte de ${value} deste ${name} foi reaberta e está em aberto, mas o valor foi alterado e não dá para saber se ela já foi descontada do saldo. Nada foi pago agora: confira o saldo e confirme de novo só se ele estiver certo.`;
       return balance === 'reduced'
         ? `A parte de ${value} deste ${name} foi reaberta e está em aberto na lista, separada do saldo. Nada foi pago agora: confira antes de pagar de novo.`
         : `A parte de ${value} deste ${name} foi reaberta e está em aberto, mas não foi descontada do saldo. Nada foi pago agora: exclua o lançamento em aberto de ${value} antes de pagar de novo.`;
