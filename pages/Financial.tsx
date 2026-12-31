@@ -370,7 +370,8 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
     }
   };
 
-  const closeForm = () => { discardUploads(); setShowForm(false); };
+  // Durante a gravação não fecha: apagaria o anexo que o lançamento está gravando.
+  const closeForm = () => { if (isSaving) return; discardUploads(); setShowForm(false); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

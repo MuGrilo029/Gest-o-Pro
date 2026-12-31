@@ -136,7 +136,8 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
     setShowForm(true);
   };
 
-  const closeForm = () => { finish(); setShowForm(false); };
+  // Durante a gravação não fecha: apagaria o anexo que o lançamento está gravando.
+  const closeForm = () => { if (isSaving) return; finish(); setShowForm(false); };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();

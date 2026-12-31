@@ -80,7 +80,8 @@ export const MobileBoletos: React.FC = () => {
     setShowForm(true);
   };
 
-  const closeForm = () => { finish(); setShowForm(false); };
+  // Durante a gravação não fecha: apagaria o anexo que o boleto está gravando.
+  const closeForm = () => { if (isSaving) return; finish(); setShowForm(false); };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
