@@ -772,14 +772,15 @@ describe('observação do pagamento', () => {
       expect(linha('b1').amount).toBe(60);
     });
 
-    it.each([['mesmos dados', 40, true], ['outro valor', 30, false], ['o saldo todo', 60, false]] as const)('a primeira já tinha reduzido o saldo (%s): nada é pago de novo', async (_c, valor, fecha) => {
+    it.each([['mesmos dados', 40], ['outro valor', 30], ['o saldo todo', 60]] as const)('a primeira já tinha reduzido o saldo (%s): nada é pago e o modal fica aberto', async (_c, valor) => {
       await abrir(boleto(over));
       db.fail['transactions.update'] = ['lost', 'offline'];
       db.fail['transactions.select'] = ['ok', 'offline'];
       expect(await baixar(40)).toBe(false);
       expect(linha('b1').amount).toBe(60);
       db.calls = [];
-      expect(await baixar(valor)).toBe(fecha);
+      expect(await baixar(valor)).toBe(false);
+      expect(erros().at(-1)).toMatch(/R\$ 40,00 já estava gravada/);
       expect(db.calls).toEqual([]);
       expect(pagas()).toEqual([40]);
       // Depois do aviso, uma baixa nova é possível.
@@ -815,7 +816,7 @@ describe('observação do pagamento', () => {
       db.before['transactions.update'] = () => { linha('b1').amount = 60; };
       expect(await baixar(40)).toBe(false);
       expect(pagas()).toEqual([40]);
-      expect(await baixar(40)).toBe(true);
+      expect(await baixar(40)).toBe(false); // só avisa que já estava gravada
       expect(pagas()).toEqual([40]);
       expect(linha('b1').amount).toBe(60);
     });
@@ -826,6 +827,51 @@ describe('observação do pagamento', () => {
       db.fail['transactions.select'] = ['offline', 'offline'];
       expect(await baixar(40)).toBe(false);
       expect(db.calls).toEqual([]);
+    });
+
+    const editar = async (id: string, mudou: Partial<Transaction>) => {
+      let ok: boolean | undefined;
+      await act(async () => { ok = await store.updateTransaction({ ...naTela(id), ...mudou }, naTela(id)); });
+      return ok;
+    };
+    const idDaParte = () => db.rows.find(r => r.id !== 'b1')!.id;
+
+    it.each([[''], ['obs']])('parte paga reaberta (observação "%s"): não diz que pagou e manda excluir a parte em aberto', async texto => {
+      await abrir(boleto(over));
+      db.fail['transactions.insert'] = ['lost', 'offline'];
+      expect(await baixar(40, { texto })).toBe(false);
+      expect(await editar(idDaParte(), { status: 'PENDING' })).toBe(true);
+      db.calls = [];
+      for (const pagar of [() => baixar(40, { texto: '' }), () => editar('b1', { status: 'PAID' })]) {
+        expect(await pagar()).toBe(false);
+        expect(erros().at(-1)).toMatch(/exclua o lançamento em aberto de R\$ 40,00/);
+        expect(erros().at(-1)).not.toMatch(/mesmos dados/);
+      }
+      expect(db.calls).toEqual([]);
+      expect(pagas()).toEqual([]);
+      await act(async () => { await store.deleteTransaction(idDaParte()); });
+      expect(await baixar(40)).toBe(true);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(60);
+    });
+
+    it('retomada desfeita porque o banco recusou: a linha paga sai da tela', async () => {
+      await semResposta();
+      expect(store.transactions).toHaveLength(2);
+      db.fail['transactions.update'] = ['error'];
+      expect(await baixar(40)).toBe(false);
+      expect(db.rows).toMatchObject([{ id: 'b1', amount: 100, status: 'PENDING' }]);
+      expect(store.transactions.map(t => t.id)).toEqual(['b1']);
+    });
+
+    it.each([['baixa parcial', () => baixar(40)], ['um clique', () => editar('b1', { status: 'PAID' })]])('valor editado com a parcial pendente, %s: avisa que a parte paga não foi descontada', async (_c, pagar) => {
+      await semResposta();
+      expect(await editar('b1', { amount: 110 })).toBe(true);
+      db.calls = [];
+      expect(await pagar()).toBe(false);
+      expect(db.calls).toEqual([]);
+      expect(erros().at(-1)).toMatch(/R\$ 40,00 .*não foi descontada do saldo/);
+      expect(linha('b1')).toMatchObject({ amount: 110, status: 'PENDING' });
     });
 
     it('excluir a parte paga libera uma baixa nova', async () => {

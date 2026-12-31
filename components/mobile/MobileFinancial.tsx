@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { useStore } from '../../contexts/StoreContext';
 import { useHideBoleto } from '../../hooks/useHideBoleto';
@@ -73,6 +73,13 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
+  // Pago ou excluído em outro aparelho: só esconder deixaria o modal voltar, com o texto antigo, se a conta reabrisse.
+  const paymentGone = showPaymentModal && (!selectedTx || selectedTx.status === 'PAID');
+  useEffect(() => {
+    if (!paymentGone) return;
+    setShowPaymentModal(false);
+    setPaymentNotes('');
+  }, [paymentGone]);
   const [isPaying, runPayment] = useSingleRun();
   const [isSaving, runSave, isSaveBusy] = useSingleRun();
 
@@ -577,7 +584,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
             aria-modal="true"
             aria-label={isPayable ? 'Registrar Pagamento' : 'Registrar Recebimento'}
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-md bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100"
           >
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <h3 className="font-bold text-base text-white">{isPayable ? 'Registrar Pagamento' : 'Registrar Recebimento'}</h3>

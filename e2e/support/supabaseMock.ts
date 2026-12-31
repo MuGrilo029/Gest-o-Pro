@@ -831,6 +831,10 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       if (method === 'POST' || method === 'PATCH') {
         const missing = (db.missingColumns[table] ?? []).find(c => (Array.isArray(body) ? body : [body]).some((r: Row) => r && c in r));
         if (missing) return json(route, 400, { code: 'PGRST204', message: `Could not find the '${missing}' column of '${table}' in the schema cache` });
+        // 098: o limite conta caracteres, não unidades UTF-16.
+        if (table === 'transactions' && (Array.isArray(body) ? body : [body]).some((r: Row) => [...String(r?.payment_notes ?? '')].length > 500)) {
+          return json(route, 400, { code: '23514', message: 'new row for relation "transactions" violates check constraint "transactions_payment_notes_tamanho"' });
+        }
       }
       if (method === 'POST') {
         const list = (Array.isArray(body) ? body : [body]).map((r: Row) => ({ id: r.id || uuid(), ...r }));

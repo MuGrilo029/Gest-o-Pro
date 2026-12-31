@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { AttachmentLink } from '../AttachmentLink';
 import { formatDisplayDate, formatISO, getUUID } from '../../lib/utils';
@@ -39,6 +39,13 @@ export const MobileBoletos: React.FC = () => {
   const payingTx = openedTx && (transactions.find(t => t.id === openedTx.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentNotes, setPaymentNotes] = useState('');
+  // Pago ou excluído em outro aparelho: só esconder deixaria o modal voltar, com o texto antigo, se a conta reabrisse.
+  const paymentGone = !!openedTx && (!payingTx || payingTx.status === 'PAID');
+  useEffect(() => {
+    if (!paymentGone) return;
+    setPayingTx(null);
+    setPaymentNotes('');
+  }, [paymentGone]);
   const [isPaying, runPayment] = useSingleRun();
   const [isSaving, runSave, isSaveBusy] = useSingleRun();
 

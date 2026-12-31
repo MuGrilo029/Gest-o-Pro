@@ -37,6 +37,13 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
   const [paymentNotes, setPaymentNotes] = useState('');
+  // Pago ou excluído em outro aparelho: só esconder deixaria o modal voltar, com o texto antigo, se a conta reabrisse.
+  const paymentGone = showPaymentModal && (!selectedTransaction || selectedTransaction.status === 'PAID');
+  useEffect(() => {
+    if (!paymentGone) return;
+    setShowPaymentModal(false);
+    setPaymentNotes('');
+  }, [paymentGone]);
   const [printingReceipt, setPrintingReceipt] = useState<{ transaction: Transaction; sale?: Sale | null } | null>(null);
   const [viewingSale, setViewingSale] = useState<Sale | null>(null);
 
