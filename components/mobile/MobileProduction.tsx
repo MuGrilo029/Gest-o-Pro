@@ -110,7 +110,10 @@ export const MobileProduction: React.FC = () => {
       status: 'PENDING',
       date: formatBrazilDateTime(),
     };
-    const saved = await action.run(() => addProductionOrder(newOrder), 'Não foi possível salvar a OS. Tente de novo.');
+    const saved = await action.run(async () => {
+      const { error } = await addProductionOrder(newOrder);
+      if (error) throw error;
+    }, 'Não foi possível salvar a OS. Tente de novo.');
     if (!saved) return;
     addNotification('Ordem de produção manual criada!', 'success');
     setShowNewModal(false);

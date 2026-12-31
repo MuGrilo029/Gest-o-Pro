@@ -304,7 +304,11 @@ export const Production: React.FC = () => {
       date: formatBrazilDateTime()
     };
 
-    await addProductionOrder(newOrder);
+    const { error } = await addProductionOrder(newOrder);
+    if (error) {
+      addNotification(error.message || 'Erro ao criar ordem de produção. Tente novamente.', 'error');
+      return;
+    }
     addNotification('Ordem de produção manual criada!', 'success');
     
     // Reset state

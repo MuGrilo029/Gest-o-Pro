@@ -191,25 +191,24 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
     }
     savingRef.current = true;
     setSaving(true);
+    const attachments: string[] = [];
+    const cleanupOrphanAttachments = async (): Promise<string> => {
+      if (attachments.length === 0) return '';
+      const { error: removeError } = await supabase.storage.from(CUSTOM_ATTACHMENTS_BUCKET).remove(attachments);
+      if (removeError) {
+        console.error('Erro ao remover anexos órfãos:', removeError);
+        return ' Atenção: os anexos já enviados podem ter ficado órfãos no armazenamento.';
+      }
+      return ' Os anexos enviados foram removidos.';
+    };
     try {
       const storeId = activeStore?.id;
       if (payload.files.length > 0 && !storeId) {
         alertDialog('Selecione uma loja antes de anexar arquivos.');
         return;
       }
-      const attachments: string[] = [];
       for (const file of payload.files) attachments.push(await uploadAttachment(file, storeId as string));
-      const summary = formatModelAnswersSummary(payload.model, payload.answers);
-      const specs: CustomSpecs = {
-        custom: true,
-        modelId: payload.model.id,
-        modelName: payload.model.name,
-        modelVersion: payload.model.version,
-        answers: payload.answers,
-        description: summary.description,
-        measures: summary.measures,
-        material: summary.material,
-      };
+      const specs = buildCustomSpecs(payload.model, payload.answers);
       const order: ProductionOrder = {
         id: getUUID(),
         customerName: payload.customerName.trim(),
@@ -224,12 +223,18 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
         downPayment,
         attachments,
       };
-      await addProductionOrder(order);
+      const { error } = await addProductionOrder(order);
+      if (error) {
+        const orphanInfo = await cleanupOrphanAttachments();
+        addNotification(`${error.message || 'Erro ao criar a ordem. Tente novamente.'}${orphanInfo}`, 'error');
+        return;
+      }
       addNotification('Produção sob medida criada a partir do modelo.', 'success');
       setShowForm(false);
     } catch (err) {
       console.error('Erro ao criar produção configurada:', err);
-      addNotification('Erro ao criar a ordem. Tente novamente.', 'error');
+      const orphanInfo = await cleanupOrphanAttachments();
+      addNotification(`Erro ao criar a ordem. Tente novamente.${orphanInfo}`, 'error');
     } finally {
       savingRef.current = false;
       setSaving(false);
