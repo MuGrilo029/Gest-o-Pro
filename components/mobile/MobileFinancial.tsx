@@ -6,7 +6,9 @@ import { formatDisplayDate, formatISO, getUUID, isInRange as utilsIsInRange } fr
 import { Transaction } from '../../types';
 import { useBoletoAccess } from '../../hooks/useBoletoAccess';
 import { duplicateBoletoDraft, isPayableBoleto } from '../../lib/boletoActions';
-import { BoletoAttachmentField, useBoletoUploads } from './BoletoAttachmentField';
+import { useBoletoUploads } from '../../hooks/useBoletoUploads';
+import { useSingleRun } from '../../hooks/useSingleRun';
+import { BoletoAttachmentField } from './BoletoAttachmentField';
 import {
   AlertCircle,
   ArrowDownCircle,
@@ -68,8 +70,8 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
-  const [isPaying, setIsPaying] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isPaying, runPayment] = useSingleRun();
+  const [isSaving, runSave] = useSingleRun();
 
   const selectedMonth = new Date().getMonth();
   const selectedYear = new Date().getFullYear();
@@ -138,6 +140,8 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
 
   // Durante a gravação não fecha: apagaria o anexo que o lançamento está gravando.
   const closeForm = () => { if (isSaving) return; finish(); setShowForm(false); };
+  // Durante o pagamento também não: o fim dele fecharia o modal do próximo.
+  const closePayment = () => { if (!isPaying) setShowPaymentModal(false); };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,21 +165,21 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       hasBoleto: formData.hasBoleto || false,
       accountType: formData.accountType || 'VARIABLE',
     };
-    if (formData.id) {
-      updateTransaction(tx);
-      addNotification('Lançamento atualizado!', 'success');
-    } else {
-      setIsSaving(true);
-      const saved = await addTransaction(tx);
-      setIsSaving(false);
+    await runSave(async () => {
+      if (formData.id) {
+        updateTransaction(tx);
+        addNotification('Lançamento atualizado!', 'success');
+      } else {
+        const saved = await addTransaction(tx);
+        finish(tx.attachmentUrl);
+        if (!saved) return; // a store já avisou; o formulário fica aberto
+        addNotification(isCopy
+          ? `Cópia salva com vencimento em ${formatDisplayDate(tx.dueDate)}.${hideBoleto ? '' : ' Ela está na tela Boletos.'}`
+          : 'Lançamento adicionado!', 'success');
+      }
       finish(tx.attachmentUrl);
-      if (!saved) return; // a store já avisou; o formulário fica aberto
-      addNotification(isCopy
-        ? `Cópia salva com vencimento em ${formatDisplayDate(tx.dueDate)}.${hideBoleto ? '' : ' Ela está na tela Boletos.'}`
-        : 'Lançamento adicionado!', 'success');
-    }
-    finish(tx.attachmentUrl);
-    setShowForm(false);
+      setShowForm(false);
+    });
   };
 
   const openPayment = (tx: Transaction) => {
@@ -193,8 +197,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       addNotification('Informe um valor maior que zero e até o valor em aberto.', 'error');
       return;
     }
-    setIsPaying(true);
-    try {
+    await runPayment(async () => {
       if (isPayableBoleto(selectedTx)) {
         // A data é sempre a de hoje, gravada pela store. Se não gravou, o modal continua aberto.
         if (!await payBoleto(selectedTx.id, paymentAmount, paymentMethod)) return;
@@ -203,9 +206,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       }
       setShowPaymentModal(false);
       setSelectedTx(null);
-    } finally {
-      setIsPaying(false);
-    }
+    });
   };
 
   const handleDelete = () => {
@@ -213,6 +214,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
     deleteTransaction(formData.id);
     addNotification('Lançamento excluído.', 'info');
     setShowDeleteConfirm(false);
+    finish();
     setShowForm(false);
   };
 
@@ -544,7 +546,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       {showPaymentModal && selectedTx && selectedTx.status !== 'PAID' && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center"
-          onClick={() => setShowPaymentModal(false)}
+          onClick={closePayment}
         >
           <div
             role="dialog"
@@ -557,9 +559,10 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
               <h3 className="font-bold text-base text-white">{isPayable ? 'Registrar Pagamento' : 'Registrar Recebimento'}</h3>
               <button
                 type="button"
-                onClick={() => setShowPaymentModal(false)}
+                onClick={closePayment}
+                disabled={isPaying}
                 aria-label="Fechar"
-                className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300"
+                className="disabled:opacity-60 min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300"
               >
                 <X size={18} />
               </button>
@@ -603,8 +606,9 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowPaymentModal(false)}
-                  className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold"
+                  onClick={closePayment}
+                  disabled={isPaying}
+                  className="disabled:opacity-60 min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold"
                 >
                   Cancelar
                 </button>

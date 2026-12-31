@@ -22,7 +22,39 @@ const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) aw
 /** O banco recusa as gravações desse tipo em transactions. */
 const refuseWrites = (page: Page, method: 'PATCH' | 'POST') => page.route('**/rest/v1/transactions*', route =>
   route.request().method() === method ? route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"code":"42501","message":"falha simulada"}' }) : route.fallback());
-const SUCCESS = /pagamento de r\$ .* registrado/i;
+/** Segura as gravações desse tipo até chamar a função devolvida. */
+const holdWrites = async (page: Page, method: 'PATCH' | 'POST') => {
+  let release = () => {};
+  const gate = new Promise<void>(done => { release = done; });
+  await page.route('**/rest/v1/transactions*', async route => { if (route.request().method() === method) await gate; await route.fallback(); });
+  return () => release();
+};
+/** Segura o envio de anexos até chamar a função devolvida. */
+const holdUploads = async (page: Page) => {
+  let release = () => {};
+  const gate = new Promise<void>(done => { release = done; });
+  await page.route('**/storage/v1/object/boletos/**', async route => { if (route.request().method() === 'POST') await gate; await route.fallback(); });
+  return () => release();
+};
+/** Dois cliques antes de a tela poder redesenhar: o pior caso do clique duplo. */
+const doubleClick = (button: Locator) => button.evaluate(b => { (b as HTMLElement).click(); (b as HTMLElement).click(); });
+const changeAttachment = async (page: Page, dialog: Locator, mode: 'remover' | 'trocar') => {
+  if (mode === 'remover') return dialog.getByRole('button', { name: 'Remover' }).click();
+  await dialog.locator('input[type="file"]').setInputFiles(pdf);
+  await expect(page.getByText('Boleto enviado com sucesso!')).toBeVisible();
+};
+/** O original mantém o arquivo; a cópia fica sem anexo ou com o novo; nada é apagado. */
+const expectAttachments = (db: MockDb, originalId: string, attachment: string, mode: 'remover' | 'trocar') => {
+  const rows = rowsOf(db, 'Boleto E2E');
+  expect(rows).toHaveLength(2);
+  expect(one(db, originalId).attachment_url).toBe(attachment);
+  const copy = rows.find(t => t.id !== originalId)!;
+  if (mode === 'remover') expect(copy.attachment_url ?? null).toBeNull();
+  else expect(`boletos/${copy.attachment_url}`).toBe(db.uploads[0]);
+  expect(db.removedFiles).toEqual([]);
+};
+/** Todo aviso de baixa feita, inclusive o antigo "Boleto baixado como pago!": tem que aparecer um só. */
+const SUCCESS = /pagamento de r\$ .* registrado|baixado como pago/i;
 
 test.describe('boletos no desktop', () => {
   const goTo = async (page: Page, screen: string) => {
@@ -149,6 +181,124 @@ test.describe('boletos no desktop', () => {
     expect(mock.table('transactions')).toHaveLength(total);
   });
 
+  test('cópia nasce pendente e não oferece Pago; Novo Boleto continua oferecendo', async ({ page, db }) => {
+    const mock = mustMock(db);
+    seed(mock, { status: 'PAID' });
+    await login(page, 'owner');
+    await open(page, 'Boletos');
+    await line(page, 'Boleto E2E').getByTitle('Duplicar').click();
+    await expect(copyModal(page).getByLabel('Status').locator('option')).toHaveText(['Pendente']);
+    await copyModal(page).getByRole('button', { name: 'Cancelar' }).click();
+    await page.getByRole('button', { name: /novo lançamento/i }).click();
+    await expect(page.getByRole('dialog', { name: 'Novo Boleto' }).getByLabel('Status').locator('option')).toHaveText(['Pendente', 'Pago', 'Atrasado']);
+  });
+
+  for (const mode of ['remover', 'trocar'] as const) {
+    test(`${mode} o anexo da cópia e salvar não mexe no arquivo do original`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      const attachment = `${mock.stores[0].id}/original.pdf`;
+      const b = seed(mock, { attachment_url: attachment });
+      await login(page, 'owner');
+      await open(page, 'Boletos');
+      await line(page, 'Boleto E2E').getByTitle('Duplicar').click();
+      await changeAttachment(page, copyModal(page), mode);
+      await copyModal(page).getByRole('button', { name: /^salvar$/i }).click();
+      await expect(page.getByText(/cópia salva/i)).toHaveCount(1);
+      expectAttachments(mock, b.id, attachment, mode);
+    });
+  }
+
+  test('dois cliques em Salvar criam uma cópia só; Salvar e Cancelar travam enquanto grava', async ({ page, db }) => {
+    const mock = mustMock(db);
+    seed(mock, {});
+    const release = await holdWrites(page, 'POST');
+    await login(page, 'owner');
+    await open(page, 'Boletos');
+    await line(page, 'Boleto E2E').getByTitle('Duplicar').click();
+    await doubleClick(copyModal(page).getByRole('button', { name: /^salvar$/i }));
+    await expect(copyModal(page).getByRole('button', { name: 'Salvando...' })).toBeDisabled();
+    await expect(copyModal(page).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    release();
+    await expect(copyModal(page)).toHaveCount(0);
+    await expect(page.getByText(/cópia salva/i)).toHaveCount(1);
+    expect(rowsOf(mock, 'Boleto E2E')).toHaveLength(2);
+  });
+
+  test('cancelar durante o envio e abrir outro boleto: o arquivo não entra no outro', async ({ page, db }) => {
+    const mock = mustMock(db);
+    seed(mock, {});
+    const attachment = `${mock.stores[0].id}/outro.pdf`;
+    const other = seed(mock, { description: 'Outro boleto', attachment_url: attachment });
+    const release = await holdUploads(page);
+    await login(page, 'owner');
+    await open(page, 'Boletos');
+    await line(page, 'Boleto E2E').getByTitle('Duplicar').click();
+    await copyModal(page).locator('#boleto-upload').setInputFiles(pdf);
+    await expect(copyModal(page).getByText('Enviando...')).toBeVisible();
+    await copyModal(page).getByRole('button', { name: 'Cancelar' }).click();
+    await line(page, 'Outro boleto').click();
+    const edit = page.getByRole('dialog', { name: 'Editar Lançamento' });
+    await expect(edit).toBeVisible();
+    release();
+    // O envio que chegou tarde é apagado, sem tocar no formulário aberto.
+    await expect.poll(() => mock.removedFiles).toHaveLength(1);
+    expect(mock.removedFiles).toEqual(mock.uploads);
+    await expect(page.getByText('Boleto enviado com sucesso!')).toHaveCount(0);
+    await edit.getByLabel(/^valor \(r\$\)/i).fill('301');
+    await edit.getByRole('button', { name: /^salvar$/i }).click();
+    await expect.poll(() => one(mock, other.id).amount).toBe(301);
+    expect(one(mock, other.id).attachment_url).toBe(attachment);
+    expect(mock.removedFiles).toEqual(mock.uploads);
+  });
+
+  for (const screen of ['Boletos', 'Contas a Pagar']) {
+    test(`${screen}: Cancelar e Fechar travam durante o pagamento`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      seed(mock, { description: 'Conta A', has_boleto: screen === 'Boletos' });
+      seed(mock, { description: 'Conta B', has_boleto: screen === 'Boletos' });
+      const release = await holdWrites(page, 'PATCH');
+      await login(page, 'owner');
+      await open(page, screen);
+      await line(page, 'Conta A').getByTitle('Adicionar Pagamento').click();
+      await payModal(page).getByRole('button', { name: 'Confirmar Pagamento' }).click();
+      await expect(payModal(page).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+      await payModal(page).getByRole('button', { name: 'Fechar' }).click();
+      await expect(payModal(page)).toContainText('Conta A');
+      release();
+      await expect(payModal(page)).toHaveCount(0);
+      await expect(page.getByText(SUCCESS)).toHaveCount(1);
+      await line(page, 'Conta B').getByTitle('Adicionar Pagamento').click();
+      await expect(payModal(page)).toContainText('Conta B');
+      await payModal(page).getByRole('button', { name: 'Cancelar' }).click();
+      await expect(payModal(page)).toHaveCount(0);
+    });
+  }
+
+  for (const allowed of [true, false]) {
+    test(`colar arquivo ${allowed ? 'anexa para quem tem' : 'é ignorado para quem não tem'} acesso a boletos`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      seed(mock, {});
+      if (!allowed) await page.route('**/rest/v1/rpc/can_access_boletos', r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: 'false' }));
+      await login(page, 'owner');
+      await open(page, 'Boletos');
+      await line(page, 'Boleto E2E').getByTitle('Duplicar').click();
+      if (allowed) await expect(copyModal(page).getByText('Selecionar Arquivo')).toBeVisible();
+      else await expect(copyModal(page).getByText(/anexo disponível para o dono ou gerente/i)).toBeVisible();
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.items.add(new File(['%PDF-1.4'], 'colado.pdf', { type: 'application/pdf' }));
+        document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      if (allowed) {
+        await expect(page.getByText('Boleto enviado com sucesso!')).toBeVisible();
+        expect(mock.uploads).toHaveLength(1);
+      } else {
+        await page.waitForTimeout(700); // tempo para um envio indevido aparecer
+        expect([...mock.uploads, ...mock.refusedUploads]).toEqual([]);
+      }
+    });
+  }
+
   test('boleto em aberto não vira pago pela edição; conta comum mantém a data editável', async ({ page, db }) => {
     const mock = mustMock(db);
     seed(mock, {});
@@ -215,14 +365,14 @@ test.describe('boletos no desktop', () => {
     const mock = mustMock(db);
     const due = plus(spDay(), 4);
     const total = mock.table('transactions').length;
-    const b = seed(mock, { description: 'Parcela (2/5)', due_date: due, account_type: 'FIXED', installments_total: 5, current_installment: 2 });
+    const b = seed(mock, { description: 'Parcela (2/4)', due_date: due, account_type: 'FIXED', installments_total: 4, current_installment: 2 });
     await login(page, 'owner');
     await open(page, 'Boletos');
-    await line(page, 'Parcela (2/5)').getByTitle('Duplicar').click();
+    await line(page, 'Parcela (2/4)').getByTitle('Duplicar').click();
     await copyModal(page).getByRole('button', { name: /^salvar$/i }).click();
     await expect(line(page, 'Parcela')).toHaveCount(2);
     await expect.poll(() => mock.table('transactions').length).toBe(total + 2);
-    expect(rowsOf(mock, 'Parcela (2/5)').find(t => t.id !== b.id)).toMatchObject({ due_date: plus(due, 30), account_type: 'FIXED', current_installment: 2, installments_total: 5 });
+    expect(rowsOf(mock, 'Parcela (2/4)').find(t => t.id !== b.id)).toMatchObject({ due_date: plus(due, 30), account_type: 'FIXED', current_installment: 2, installments_total: 4 });
   });
 
   test('duplicar um boleto pago e cancelar: nada é criado e o arquivo do original fica', async ({ page, db }) => {
@@ -442,19 +592,120 @@ test.describe('boletos no celular', () => {
     const mock = mustMock(db);
     const due = spDay();
     const total = mock.table('transactions').length;
-    seed(mock, { ...{ description: 'Parcela (2/5)', due_date: due, account_type: 'FIXED', installments_total: 5, current_installment: 2 }, status: 'PAID' });
+    seed(mock, { ...{ description: 'Parcela (2/4)', due_date: due, account_type: 'FIXED', installments_total: 4, current_installment: 2 }, status: 'PAID' });
     await open(page, /^boletos$/i);
-    await item(page, 'Parcela (2/5)').getByRole('button', { name: /duplicar/i }).click();
+    await item(page, 'Parcela (2/4)').getByRole('button', { name: /duplicar/i }).click();
     await copyDialog(page).getByRole('button', { name: /salvar boleto/i }).click();
     await expect(item(page, 'Parcela')).toHaveCount(2);
     await back(page);
     await go(page, /contas a pagar/i);
-    await item(page, 'Parcela (2/5)').getByRole('button', { name: /duplicar/i }).click();
+    await item(page, 'Parcela (2/4)').getByRole('button', { name: /duplicar/i }).click();
     await copyDialog(page).getByRole('button', { name: /^salvar$/i }).click();
     await expect(copyDialog(page)).toHaveCount(0);
     await expect.poll(() => mock.table('transactions').length).toBe(total + 3);
-    for (const row of rowsOf(mock, 'Parcela (2/5)')) expect(row).toMatchObject({ current_installment: 2, installments_total: 5 });
+    for (const row of rowsOf(mock, 'Parcela (2/4)')) expect(row).toMatchObject({ current_installment: 2, installments_total: 4 });
   });
+
+  // Em Contas a Pagar aparecem os boletos já pagos; em Boletos, os em aberto.
+  for (const [name, screen, status] of [['Boletos', /^boletos$/i, 'PENDING'], ['Contas a Pagar', /contas a pagar/i, 'PAID']] as const) {
+    const openCopy = async (page: Page) => {
+      await open(page, screen);
+      await item(page, 'Boleto E2E').getByRole('button', { name: /duplicar/i }).click();
+      await expect(copyDialog(page)).toBeVisible();
+    };
+    const save = (page: Page) => copyDialog(page).getByRole('button', { name: /^salvar/i });
+
+    for (const mode of ['remover', 'trocar'] as const) {
+      test(`${name}: ${mode} o anexo da cópia e salvar não mexe no arquivo do original`, async ({ page, db }) => {
+        const mock = mustMock(db);
+        const attachment = `${mock.stores[0].id}/original.pdf`;
+        const b = seed(mock, { status, attachment_url: attachment });
+        await openCopy(page);
+        await changeAttachment(page, copyDialog(page), mode);
+        await save(page).click();
+        await expect(page.getByText(/cópia salva/i)).toHaveCount(1);
+        expectAttachments(mock, b.id, attachment, mode);
+      });
+    }
+
+    test(`${name}: dois cliques em Salvar criam uma cópia só`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      seed(mock, { status });
+      const release = await holdWrites(page, 'POST');
+      await openCopy(page);
+      await doubleClick(save(page));
+      await expect(save(page)).toBeDisabled();
+      await copyDialog(page).getByRole('button', { name: 'Cancelar' }).click();
+      await expect(copyDialog(page)).toBeVisible();
+      release();
+      await expect(copyDialog(page)).toHaveCount(0);
+      await expect(page.getByText(/cópia salva/i)).toHaveCount(1);
+      expect(rowsOf(mock, 'Boleto E2E')).toHaveLength(2);
+      expect(rowsOf(mock, 'Boleto E2E')[1].status).toBe('PENDING');
+    });
+
+    test(`${name}: cancelar durante o envio e abrir outra cópia não leva o arquivo junto`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      seed(mock, { status });
+      const attachment = `${mock.stores[0].id}/outro.pdf`;
+      const other = seed(mock, { description: 'Outro boleto', status, attachment_url: attachment });
+      const release = await holdUploads(page);
+      await openCopy(page);
+      await copyDialog(page).locator('input[type="file"]').setInputFiles(pdf);
+      await expect(copyDialog(page).getByText('Enviando...')).toBeVisible();
+      await copyDialog(page).getByRole('button', { name: 'Cancelar' }).click();
+      await item(page, 'Outro boleto').getByRole('button', { name: /duplicar/i }).click();
+      release();
+      await expect.poll(() => mock.removedFiles).toHaveLength(1);
+      expect(mock.removedFiles).toEqual(mock.uploads);
+      await save(page).click();
+      await expect.poll(() => rowsOf(mock, 'Outro boleto').length).toBe(2);
+      for (const row of rowsOf(mock, 'Outro boleto')) expect(row.attachment_url).toBe(attachment);
+      expect(one(mock, other.id).status).toBe(status);
+      expect(mock.removedFiles).toEqual(mock.uploads);
+    });
+  }
+
+  test('Contas a Pagar: banco recusa a cópia, sem aviso de salva e com o formulário e o anexo mantidos', async ({ page, db }) => {
+    const mock = mustMock(db);
+    seed(mock, { status: 'PAID' });
+    const total = mock.table('transactions').length;
+    await refuseWrites(page, 'POST');
+    await open(page, /contas a pagar/i);
+    await item(page, 'Boleto E2E').getByRole('button', { name: /duplicar/i }).click();
+    await changeAttachment(page, copyDialog(page), 'trocar');
+    await copyDialog(page).getByRole('button', { name: /^salvar$/i }).click();
+    await expect(page.getByText('Erro ao salvar transação.')).toBeVisible();
+    await expect(copyDialog(page).getByLabel(/descrição/i)).toHaveValue('Boleto E2E');
+    await expect(copyDialog(page).getByText('Arquivo anexado')).toBeVisible();
+    await expect(page.getByText(/cópia salva/i)).toHaveCount(0);
+    expect(mock.table('transactions')).toHaveLength(total);
+    expect(mock.removedFiles).toEqual([]);
+  });
+
+  for (const [name, screen, title] of [['Boletos', /^boletos$/i, 'Pagar Boleto'], ['Contas a Pagar', /contas a pagar/i, 'Registrar Pagamento']] as const) {
+    test(`${name}: Cancelar e Fechar travam durante o pagamento`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      seed(mock, { description: 'Conta A', has_boleto: name === 'Boletos' });
+      seed(mock, { description: 'Conta B', has_boleto: name === 'Boletos' });
+      const release = await holdWrites(page, 'PATCH');
+      await open(page, screen);
+      const dialog = page.getByRole('dialog', { name: title });
+      await item(page, 'Conta A').getByRole('button', { name: /dar baixa/i }).click();
+      await dialog.getByRole('button', { name: /confirmar/i }).click();
+      await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: 'Fechar' })).toBeDisabled();
+      await page.mouse.click(195, 20); // fora do modal
+      await expect(dialog).toContainText('Conta A');
+      release();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByText(SUCCESS)).toHaveCount(1);
+      await item(page, 'Conta B').getByRole('button', { name: /dar baixa/i }).click();
+      await expect(dialog).toContainText('Conta B');
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(dialog).toHaveCount(0);
+    });
+  }
 
   test('trocar o anexo da cópia e cancelar não cria nada nem apaga o arquivo do original', async ({ page, db }) => {
     const mock = mustMock(db);
@@ -472,14 +723,15 @@ test.describe('boletos no celular', () => {
   test('editar em Contas a Pagar mantém anexo, fornecedor e forma de pagamento', async ({ page, db }) => {
     const mock = mustMock(db);
     const attachment = `${mock.stores[0].id}/original.pdf`;
-    const b = seed(mock, { status: 'PAID', attachment_url: attachment, payment_method: 'PIX' });
+    const supplier = uuid();
+    const b = seed(mock, { status: 'PAID', attachment_url: attachment, payment_method: 'PIX', supplier_id: supplier });
     await open(page, /contas a pagar/i);
     await item(page, 'Boleto E2E').getByRole('button', { name: /boleto e2e/i }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Editar Lançamento' });
     await dialog.getByLabel(/valor/i).fill('290');
     await dialog.getByRole('button', { name: /^salvar$/i }).click();
     await expect.poll(() => one(mock, b.id).amount).toBe(290);
-    expect(one(mock, b.id)).toMatchObject({ attachment_url: attachment, payment_method: 'PIX' });
+    expect(one(mock, b.id)).toMatchObject({ attachment_url: attachment, payment_method: 'PIX', supplier_id: supplier });
     expect(mock.removedFiles).toEqual([]);
   });
 

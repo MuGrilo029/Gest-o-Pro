@@ -6,7 +6,9 @@ import { Transaction } from '../../types';
 import { useStore } from '../../contexts/StoreContext';
 import { useBoletoAccess } from '../../hooks/useBoletoAccess';
 import { duplicateBoletoDraft, isPayableBoleto } from '../../lib/boletoActions';
-import { BoletoAttachmentField, useBoletoUploads } from './BoletoAttachmentField';
+import { useBoletoUploads } from '../../hooks/useBoletoUploads';
+import { useSingleRun } from '../../hooks/useSingleRun';
+import { BoletoAttachmentField } from './BoletoAttachmentField';
 import {
   AlertCircle,
   Calendar,
@@ -36,8 +38,8 @@ export const MobileBoletos: React.FC = () => {
   // Sempre a versão atual: se o boleto mudou em outro aparelho, o modal mostra o saldo novo e fecha se já foi pago.
   const payingTx = openedTx && (transactions.find(t => t.id === openedTx.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
-  const [isPaying, setIsPaying] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isPaying, runPayment] = useSingleRun();
+  const [isSaving, runSave] = useSingleRun();
 
   const supplierCategories = useMemo(
     () => categories.filter(c => c.type === 'SUPPLIER' || c.type === 'EXPENSE').sort((a, b) => a.name.localeCompare(b.name)),
@@ -82,6 +84,8 @@ export const MobileBoletos: React.FC = () => {
 
   // Durante a gravação não fecha: apagaria o anexo que o boleto está gravando.
   const closeForm = () => { if (isSaving) return; finish(); setShowForm(false); };
+  // Durante o pagamento também não: o fim dele fecharia o modal do próximo.
+  const closePayment = () => { if (!isPaying) setPayingTx(null); };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,25 +96,25 @@ export const MobileBoletos: React.FC = () => {
     }
     const today = formatISO(new Date());
     const dueDate = formData.dueDate || today;
-    setIsSaving(true);
-    const saved = await addTransaction({
-      ...formData,
-      id: getUUID(),
-      description: formData.description.trim(),
-      amount: Number(formData.amount),
-      type: 'EXPENSE',
-      category: formData.category || 'Geral',
-      date: formData.date || today,
-      dueDate,
-      status: 'PENDING',
-      hasBoleto: true,
-      accountType: formData.accountType || 'VARIABLE',
+    await runSave(async () => {
+      const saved = await addTransaction({
+        ...formData,
+        id: getUUID(),
+        description: formData.description.trim(),
+        amount: Number(formData.amount),
+        type: 'EXPENSE',
+        category: formData.category || 'Geral',
+        date: formData.date || today,
+        dueDate,
+        status: 'PENDING',
+        hasBoleto: true,
+        accountType: formData.accountType || 'VARIABLE',
+      });
+      finish(formData.attachmentUrl);
+      if (!saved) return; // a store já avisou; o formulário fica aberto
+      addNotification(isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!', 'success');
+      setShowForm(false);
     });
-    setIsSaving(false);
-    finish(formData.attachmentUrl);
-    if (!saved) return; // a store já avisou; o formulário fica aberto
-    addNotification(isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!', 'success');
-    setShowForm(false);
   };
 
   const openPay = (tx: Transaction) => {
@@ -125,13 +129,10 @@ export const MobileBoletos: React.FC = () => {
       addNotification('Informe um valor maior que zero e até o valor em aberto.', 'error');
       return;
     }
-    setIsPaying(true);
-    try {
+    await runPayment(async () => {
       // A data é sempre a de hoje, gravada pela store. Se não gravou, o modal continua aberto.
       if (await payBoleto(payingTx.id, paymentAmount, 'BOLETO')) setPayingTx(null);
-    } finally {
-      setIsPaying(false);
-    }
+    });
   };
 
   const inputClass =
@@ -335,11 +336,11 @@ export const MobileBoletos: React.FC = () => {
       )}
 
       {payingTx && payingTx.status !== 'PAID' && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center" onClick={() => setPayingTx(null)}>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center" onClick={closePayment}>
           <div role="dialog" aria-modal="true" aria-label="Pagar Boleto" onClick={e => e.stopPropagation()} className="w-full max-w-md bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <h3 className="font-bold text-base text-white">Pagar Boleto</h3>
-              <button type="button" onClick={() => setPayingTx(null)} aria-label="Fechar" className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300">
+              <button type="button" onClick={closePayment} disabled={isPaying} aria-label="Fechar" className="disabled:opacity-60 min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300">
                 <X size={18} />
               </button>
             </div>
@@ -351,7 +352,7 @@ export const MobileBoletos: React.FC = () => {
               </label>
               <p className="text-sm text-slate-300" data-testid="payment-date-today">Data do pagamento: <strong className="text-white">hoje, {formatDisplayDate(formatISO(new Date()))}</strong></p>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setPayingTx(null)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
+                <button type="button" onClick={closePayment} disabled={isPaying} className="disabled:opacity-60 min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
                 <button type="submit" disabled={isPaying} className="min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-60 bg-emerald-600 text-white text-sm font-bold">Confirmar Pagamento</button>
               </div>
             </form>
