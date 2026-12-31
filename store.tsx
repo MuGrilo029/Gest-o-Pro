@@ -5,7 +5,7 @@ import { supabase } from './lib/supabase';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { insertOrRollback } from './lib/optimisticInsert';
 import { deliveryFromRow, deliveryToRow, ensureOrderDelivery, readOrderStatus, removePendingOrderDelivery, saveOrderStatus } from './lib/productionDelivery';
-import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from './lib/utils';
+import { formatISO, formatBrazilDateTime, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
 import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
@@ -13,6 +13,10 @@ import { orphanedAttachment, removeUnusedBoletoFile } from './lib/boletoStorage'
 import { cleanPaymentNotes, isPayableBoleto } from './lib/boletoActions';
 import { WriteResult, insertTransactionOnce, isPaidRow, isStillOpen, readTransactionRow, removeTransactionRow, sameMoney, updateOpenBoleto, updateTransactionRow, writeWithNotes } from './lib/boletoPayment';
 import { LOAD_LIMITS } from './lib/loadLimits';
+import { loadOpenTransactions, loadPaidTransactions, mergeTransactionHalves } from './lib/transactionLoad';
+import { createCoalescer } from './lib/coalesce';
+import { buildInstallments } from './lib/installments';
+import { readGeneratedDueDate } from './lib/recurringBills';
 
 interface AppState {
   currentView: AppView;
@@ -242,9 +246,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Identifica a loja cuja carga está valendo; carga de loja anterior é descartada.
   const loadGeneration = useRef(0);
+  // Cargas em paralelo: a que começou antes não passa por cima da que já foi aplicada.
+  const loadStarted = useRef(0);
+  const loadApplied = useRef(0);
 
   const refreshData = async (silent = false) => {
     const generation = loadGeneration.current;
+    const loadNumber = ++loadStarted.current;
     if (!silent) setIsLoading(true);
     const failedTables: string[] = [];
     try {
@@ -266,6 +274,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       };
 
+      // Em aberto e pagas vêm separadas: contas futuras não empurram o histórico para fora do limite.
+      const loadHalf = async (load: Promise<any[]>) => {
+        try {
+          return await load;
+        } catch (err) {
+          console.error('⚠️ STORE: Erro ao carregar transactions:', err);
+          if (!failedTables.includes('transactions')) failedTables.push('transactions');
+          return null;
+        }
+      };
+
       const [
         productsData,
         suppliersData,
@@ -274,7 +293,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         groupsData,
         usersData,
         settingsData,
-        transData,
+        openData,
+        paidData,
         salesData,
         prodData,
         delData,
@@ -291,7 +311,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         safeQuery(supabase.from('category_groups').select('*'), 'category_groups'),
         safeQuery(supabase.from('profiles').select('*'), 'profiles'),
         supabase.from('company_settings').select('*').single().then(res => res.data),
-        safeQuery(supabase.from('transactions').select('*').order('date', { ascending: false }).limit(LOAD_LIMITS.transactions), 'transactions'),
+        loadHalf(loadOpenTransactions(supabase)),
+        loadHalf(loadPaidTransactions(supabase)),
         safeQuery(supabase.from('sales').select('*, sale_items(*)').order('date', { ascending: false }).limit(LOAD_LIMITS.sales), 'sales'),
         safeQuery(supabase.from('production_orders').select('*').order('date', { ascending: false }), 'production_orders'),
         safeQuery(supabase.from('deliveries').select('*').order('date', { ascending: false }), 'deliveries'),
@@ -363,7 +384,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // "Hoje" no fuso de Brasília: à noite o UTC já virou o dia e marcava conta como atrasada antes da hora.
       const todayDateOnly = todayStr;
-      const formattedTransactions = (transData || []).map((t: any) => {
+      const formatTransaction = (t: any): Transaction => {
         // Status gravado fora do app pode vir em minúsculo ('paid'); normaliza para os valores do app
         let status = String(t.status || 'PENDING').toUpperCase();
         const dueDate = t.due_date || t.date || todayStr.split('T')[0];
@@ -391,8 +412,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           saleId: t.sale_id,
           paymentMethod: t.payment_method || undefined,
           paymentNotes: t.payment_notes || undefined
-        };
-      });
+        } as Transaction;
+      };
+      const openTransactions = openData && openData.map(formatTransaction);
+      const paidTransactions = paidData && paidData.map(formatTransaction);
 
       const formattedSales = (salesData || []).map((s: any) => ({
         id: s.id, customerName: s.customer_name || 'Cliente Final', customerPhone: s.customer_phone || '', customerAddress: s.customer_address || '', deliveryType: s.delivery_type || 'PICKUP', deliveryDate: s.delivery_date, date: s.date || todayStr, total: Number(s.total) || 0, discount: Number(s.discount) || 0, paymentMethod: s.payment_method || 'CASH', paymentType: s.payment_type || 'FULL', downPayment: Number(s.down_payment) || 0, remainingAmount: Number(s.remaining_amount) || 0, status: s.status || 'COMPLETED', observations: s.observations || '', remainingStatus: s.remaining_status || 'PAID',
@@ -449,6 +472,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }));
 
       if (generation !== loadGeneration.current) return; // trocou de loja durante a carga
+      if (loadNumber < loadApplied.current) return; // uma carga mais nova já está na tela
+      loadApplied.current = loadNumber;
 
       setData((previous: any) => ({
         ...previous,
@@ -459,7 +484,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         categoryGroups: groupsData === null ? previous.categoryGroups : formattedGroups,
         users: usersData === null ? previous.users : formattedUsers,
         companySettings: settingsData === null ? previous.companySettings : formattedSettings,
-        transactions: transData === null ? previous.transactions : formattedTransactions,
+        transactions: mergeTransactionHalves(openTransactions, paidTransactions, previous.transactions),
         sales: salesData === null ? previous.sales : formattedSales,
         productionOrders: prodData === null ? previous.productionOrders : formattedProd,
         deliveries: delData === null ? previous.deliveries : formattedDel,
@@ -506,126 +531,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     // --- REALTIME SUBSCRIPTIONS ---
+    // Várias linhas gravadas de uma vez geram um aviso cada: uma recarga só atende todas.
+    const reload = createCoalescer(() => refreshData(true));
     const channel = supabase
       .channel('schema-db-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_items' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_orders' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_fees' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'simulations' }, () => refreshData(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_items' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_orders' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_fees' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'simulations' }, reload.trigger)
       .subscribe();
 
     return () => {
+      reload.stop();
       supabase.removeChannel(channel);
     };
   }, []);
-
-  // --- RECURRENCE CHECK FOR FIXED ACCOUNTS ---
-  useEffect(() => {
-    // isManager entra na dependência: se o papel chegar depois da carga, a recorrência roda para o dono/gerente.
-    if (isInitialized && isManager && data.transactions.length > 0) {
-      checkRecurringFixedAccounts(data.transactions);
-    }
-  }, [isInitialized, isManager]);
-
-  const checkRecurringFixedAccounts = async (currentTransactions: Transaction[]) => {
-    // Lançamentos recorrentes são do dono/gerente: o vendedor não insere em transactions (059).
-    if (!isManager) return;
-    const today = new Date();
-    const currentMonth = today.getMonth();
-    const currentYear = today.getFullYear();
-    const todayStr = formatISO(today);
-
-    // 1. Identificar Contas Fixas (Apenas as "Infinitas", sem parcelas definidas)
-    const fixedAccounts = currentTransactions.filter((t: Transaction) =>
-      t.accountType === 'FIXED' &&
-      t.type === 'EXPENSE' &&
-      (!t.installmentsTotal || t.installmentsTotal === 0)
-    );
-
-    // 2. Agrupar por "Assinatura" (Descrição + Valor + Categoria) para evitar duplicatas erradas
-    // Mas a lógica mais segura é verificar se JÁ EXISTE uma conta fixa com a mesma descrição E mesmo mês de vencimento.
-
-    const transactionsToCreate: Transaction[] = [];
-
-    // Para cada conta fixa existente...
-    fixedAccounts.forEach((fixed: Transaction) => {
-      // Ignorar se já for do mês atual (pois ela é a própria referência)
-      const fixedDate = new Date(fixed.dueDate);
-      if (fixedDate.getMonth() === currentMonth && fixedDate.getFullYear() === currentYear) {
-        return;
-      }
-
-      // SAFETY CHECK: Prevent processing if the fixed account is from a future date
-      if (fixedDate > today) return;
-
-      // Verificar se já existe cópia no mês atual
-      const alreadyExists = currentTransactions.some((t: Transaction) =>
-        t.description === fixed.description &&
-        t.category === fixed.category &&
-        t.amount === fixed.amount &&
-        isSameMonth(t.dueDate, todayStr)
-      );
-
-      if (!alreadyExists) {
-        const newDueDate = parseISO(fixed.dueDate);
-        newDueDate.setMonth(today.getMonth());
-        newDueDate.setFullYear(today.getFullYear());
-
-        const dueDateStr = formatISO(newDueDate);
-        const newTransaction: Transaction = {
-          id: getUUID(),
-          description: fixed.description,
-          amount: fixed.amount,
-          type: 'EXPENSE',
-          category: fixed.category,
-          date: todayStr,
-          dueDate: dueDateStr,
-          status: (dueDateStr < todayStr) ? 'LATE' : 'PENDING',
-          accountType: 'FIXED',
-          hasBoleto: fixed.hasBoleto
-        };
-
-        transactionsToCreate.push(newTransaction);
-      }
-    });
-
-    if (transactionsToCreate.length > 0) {
-      console.log(`🔄 Gerando ${transactionsToCreate.length} contas fixas para o mês atual...`);
-
-      // Adicionar ao Estado Local
-      setData((prev: any) => ({
-        ...prev,
-        transactions: [...prev.transactions, ...transactionsToCreate]
-      }));
-
-      // Salvar no Supabase
-      const dbTransactions = transactionsToCreate.map(t => ({
-        id: t.id,
-        description: t.description,
-        amount: t.amount,
-        type: t.type,
-        category: t.category,
-        date: t.date,
-        due_date: t.dueDate,
-        status: t.status,
-        has_boleto: t.hasBoleto,
-        account_type: 'FIXED',
-        sale_id: t.saleId || null
-      }));
-
-      const { error } = await supabase.from('transactions').insert(dbTransactions);
-      if (error) console.error('Error generating recurring fixed accounts:', error);
-      else addNotification(`${transactionsToCreate.length} contas fixas geradas para este mês.`, 'info');
-    }
-  };
 
   const [currentView, setCurrentView] = useState<AppView>(() => {
     const storedView = localStorage.getItem('COM_STILLO_CURRENT_VIEW');
@@ -706,8 +634,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await refreshData(true);
     addNotification(result === 'unknown'
       ? 'Não foi possível confirmar se foi salvo. Confira a lista antes de salvar de novo.'
-      : refusedMessage, 'error');
+      : result === 'changed'
+        ? 'Este lançamento já tinha sido salvo na tentativa anterior, com outros dados. Confira a lista e edite por lá.'
+        : refusedMessage, 'error');
     return false;
+  };
+
+  /** O id já existe: é a mesma gravação de uma tentativa anterior, ou o formulário mudou depois dela? */
+  const savedBefore = async (row: Record<string, any>): Promise<WriteResult> => {
+    const saved = await readTransactionRow(row.id);
+    if (!saved) return 'unknown';
+    return ['description', 'category', 'type', 'due_date', 'installments_total'].every(key => row[key] === undefined || (saved[key] ?? null) === (row[key] ?? null))
+      && sameMoney(saved.amount, row.amount) ? 'ok' : 'changed';
   };
 
   // Lançamento novo nasce sem observação de pagamento, mesmo que venha copiado de um pago.
@@ -715,45 +653,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // LOGICA DE PARCELAMENTO FIXO
     // Com currentInstallment, é a cópia de uma parcela só: não gera a série de novo.
     if (t.accountType === 'FIXED' && t.installmentsTotal && t.installmentsTotal > 1 && !t.currentInstallment) {
-      const transactionsToInsert: Transaction[] = [];
-
-      for (let i = 0; i < t.installmentsTotal; i++) {
-        // Calculate new month/year
-        const newDate = parseISO(t.date);
-        newDate.setMonth(newDate.getMonth() + i);
-
-        const newDueDate = parseISO(t.dueDate);
-        newDueDate.setMonth(newDueDate.getMonth() + i);
-
-        // Adjust for month overflow (e.g. 31/01 -> 28/02)
-        const originalDay = Number(t.dueDate.split('-')[2]);
-        if (newDueDate.getDate() !== originalDay) {
-          newDueDate.setDate(0);
-        }
-
-        const originalStartDay = Number(t.date.split('-')[2]);
-        if (newDate.getDate() !== originalStartDay) {
-          newDate.setDate(0);
-        }
-
-        const dateStr = formatISO(newDate);
-        const dueDateStr = formatISO(newDueDate);
-        const todayStr = formatISO(new Date());
-
-        transactionsToInsert.push({
-          ...t,
-          id: i === 0 ? t.id : getUUID(),
-          description: `${t.description} (${i + 1}/${t.installmentsTotal})`,
-          date: dateStr,
-          dueDate: dueDateStr,
-          status: (t.status === 'PENDING' && dueDateStr < todayStr) ? 'LATE' : t.status,
-          currentInstallment: i + 1,
-          installmentsTotal: t.installmentsTotal
-        });
-      }
+      const transactionsToInsert = buildInstallments(t, formatISO(new Date()));
 
       // Optimistic
-      setData((prev: any) => ({ ...prev, transactions: [...prev.transactions, ...transactionsToInsert] }));
+      setData((prev: any) => ({ ...prev, transactions: [...prev.transactions.filter((x: Transaction) => !transactionsToInsert.some(n => n.id === x.id)), ...transactionsToInsert] }));
 
       // Supabase Batch Insert
       const dbTransactions = transactionsToInsert.map(tx => ({
@@ -769,11 +672,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         has_boleto: tx.hasBoleto,
         attachment_url: tx.attachmentUrl,
         account_type: 'FIXED',
-        payment_method: tx.paymentMethod,
+        installments_total: tx.installmentsTotal,
+        current_installment: tx.currentInstallment,
         sale_id: tx.saleId || null
       }));
 
-      const result = await insertTransactionOnce(dbTransactions, message => console.error('Error adding fixed installments:', message));
+      let code = '';
+      let result = await insertTransactionOnce(dbTransactions, (message, c) => { code = c; console.error('Error adding fixed installments:', message); });
+      if (result === 'refused' && code === '23505') result = await savedBefore(dbTransactions[dbTransactions.length - 1]);
       if (result !== 'ok') return await transactionsNotSaved(transactionsToInsert.map(tx => tx.id), result, 'Erro ao salvar parcelas.');
 
       addNotification(`${t.installmentsTotal} parcelas agendadas com sucesso!`, 'success');
@@ -784,11 +690,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
     const finalTransaction = { ...t, status: finalStatus };
 
-    setData((prev: any) => ({ ...prev, transactions: [...prev.transactions, finalTransaction] }));
+    setData((prev: any) => ({ ...prev, transactions: [...prev.transactions.filter((x: Transaction) => x.id !== finalTransaction.id), finalTransaction] }));
 
     // A mensagem do banco decide se vale tentar sem o account_type
     let refusal = '';
-    let result = await insertTransactionOnce({
+    let code = '';
+    const row = {
       id: finalTransaction.id,
       description: finalTransaction.description,
       amount: finalTransaction.amount,
@@ -805,7 +712,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       current_installment: finalTransaction.currentInstallment,
       payment_method: finalTransaction.paymentMethod,
       sale_id: finalTransaction.saleId || null
-    }, message => { refusal = message; });
+    };
+    let result = await insertTransactionOnce(row, (message, c) => { refusal = message; code = c; });
+    if (result === 'refused' && code === '23505') result = await savedBefore(row);
 
     // Fallback: Se der erro de coluna inexistente, tenta salvar sem o account_type
     if (result === 'refused' && refusal.includes('account_type')) {
@@ -1034,7 +943,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateTransaction = async (t: Transaction, expected?: Pick<Transaction, 'amount' | 'status'>): Promise<boolean> => {
     const todayStr = formatISO(new Date());
-    const finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
+    let finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
     const previous = data.transactions.find((i: Transaction) => i.id === t.id);
     // `previous` acompanha a recarga da tela; o que o usuário viu ao abrir o formulário é `expected`.
     const seen = expected ?? previous;
@@ -1044,7 +953,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const clearNotes = !!previous?.paymentNotes && (finalStatus !== 'PAID' || payingNow);
     // Marcar um boleto como pago por aqui também é baixa: vale a data do clique.
     const paidNow = payingNow && isPayableBoleto(t);
-    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate, paymentNotes: clearNotes ? undefined : previous?.paymentNotes };
+    // A baixa trocou o vencimento do boleto pela data do pagamento. Ao reabrir, a conta fixa volta ao vencimento gerado.
+    const reopened = previous?.status === 'PAID' && finalStatus !== 'PAID' && isPayableBoleto(t) && t.dueDate === previous.dueDate;
+    const generatedDueDate = reopened ? await readGeneratedDueDate(t.id) : null;
+    if (generatedDueDate === undefined) {
+      addNotification('Não foi possível ler o vencimento original desta conta. Nada foi alterado: tente de novo.', 'error');
+      return false;
+    }
+    if (generatedDueDate) finalStatus = generatedDueDate < todayStr ? 'LATE' : 'PENDING';
+    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : generatedDueDate ?? t.dueDate, paymentNotes: clearNotes ? undefined : previous?.paymentNotes };
     const orphan = orphanedAttachment(previous?.attachmentUrl, ut.attachmentUrl, ut.id, data.transactions);
 
     const showUpdated = () => setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
@@ -1056,6 +973,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: ut.date,
       due_date: ut.dueDate,
       status: ut.status,
+      has_boleto: !!ut.hasBoleto,
       // null limpa o anexo removido na tela (undefined não seria enviado).
       attachment_url: ut.attachmentUrl || null,
       account_type: ut.accountType || 'VARIABLE',
