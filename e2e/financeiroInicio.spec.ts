@@ -4,7 +4,7 @@ import { MockDb, uuid } from './support/supabaseMock';
 
 /** Pedido do dono (27/11): loja Início com Financeiro e sem Boletos. Só no modo mock. */
 const mustMock = (db: MockDb | null): MockDb => { test.skip(!db, 'só no modo mock'); return db!; };
-const today = new Date().toISOString().slice(0, 10);
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const setup = (db: MockDb, plan: 'inicio' | 'crescimento') => {
   db.stores[0].plan = plan;

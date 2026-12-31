@@ -3,11 +3,16 @@ import { useAppStore } from '../../store';
 import { AttachmentLink } from '../AttachmentLink';
 import { formatDisplayDate, formatISO, getUUID } from '../../lib/utils';
 import { Transaction } from '../../types';
+import { useStore } from '../../contexts/StoreContext';
+import { useBoletoAccess } from '../../hooks/useBoletoAccess';
+import { duplicateBoletoDraft, isPayableBoleto } from '../../lib/boletoActions';
+import { BoletoAttachmentField, useBoletoUploads } from './BoletoAttachmentField';
 import {
   AlertCircle,
   Calendar,
   CheckCircle,
   Clock,
+  Copy,
   FileText,
   Plus,
   Search,
@@ -17,16 +22,19 @@ import {
 const money = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const MobileBoletos: React.FC = () => {
-  const { transactions, addTransaction, updateTransaction, splitTransactionPayment, categories, addNotification } = useAppStore();
+  const { transactions, addTransaction, payBoleto, categories, addNotification } = useAppStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'PENDING' | 'LATE' | 'PAID'>('ALL');
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState<Partial<Transaction>>({});
+  // Formulário aberto por "Duplicar": nada é gravado antes de Salvar.
+  const [isCopy, setIsCopy] = useState(false);
+  const canBoletos = useBoletoAccess();
+  const { isUploading, upload, finish } = useBoletoUploads(useStore().activeStore?.id, addNotification);
 
   const [payingTx, setPayingTx] = useState<Transaction | null>(null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
-  const [paymentMethod, setPaymentMethod] = useState('BOLETO');
-  const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
+  const [isPaying, setIsPaying] = useState(false);
 
   const supplierCategories = useMemo(
     () => categories.filter(c => c.type === 'SUPPLIER' || c.type === 'EXPENSE').sort((a, b) => a.name.localeCompare(b.name)),
@@ -35,7 +43,7 @@ export const MobileBoletos: React.FC = () => {
 
   const boletos = useMemo(() => {
     return transactions
-      .filter(t => t.hasBoleto && t.type === 'EXPENSE')
+      .filter(isPayableBoleto)
       .filter(t => !searchTerm || t.description.toLowerCase().includes(searchTerm.toLowerCase()) || (t.category || '').toLowerCase().includes(searchTerm.toLowerCase()))
       .filter(t => filterStatus === 'ALL' || t.status === filterStatus)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -59,49 +67,64 @@ export const MobileBoletos: React.FC = () => {
       description: '',
       amount: 0,
     });
+    setIsCopy(false);
     setShowForm(true);
   };
 
+  const openCopy = (tx: Transaction) => {
+    setFormData(duplicateBoletoDraft(tx));
+    setIsCopy(true);
+    setShowForm(true);
+  };
+
+  const closeForm = () => { finish(); setShowForm(false); };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUploading) return;
     if (!formData.description?.trim() || !(Number(formData.amount) > 0)) {
       addNotification('Informe descrição e valor do boleto.', 'error');
       return;
     }
     const today = formatISO(new Date());
+    const dueDate = formData.dueDate || today;
     addTransaction({
+      ...formData,
       id: getUUID(),
       description: formData.description.trim(),
       amount: Number(formData.amount),
       type: 'EXPENSE',
       category: formData.category || 'Geral',
       date: formData.date || today,
-      dueDate: formData.dueDate || today,
+      dueDate,
       status: 'PENDING',
       hasBoleto: true,
-      accountType: 'VARIABLE',
+      accountType: formData.accountType || 'VARIABLE',
     });
-    addNotification('Boleto cadastrado!', 'success');
+    finish(formData.attachmentUrl);
+    addNotification(isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!', 'success');
     setShowForm(false);
   };
 
   const openPay = (tx: Transaction) => {
     setPayingTx(tx);
     setPaymentAmount(tx.amount);
-    setPaymentMethod('BOLETO');
-    setPaymentDate(formatISO(new Date()));
   };
 
-  const confirmPay = (e: React.FormEvent) => {
+  const confirmPay = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payingTx) return;
-    if (paymentAmount > 0 && paymentAmount < payingTx.amount && splitTransactionPayment) {
-      splitTransactionPayment(payingTx.id, paymentAmount, paymentDate, paymentMethod);
-    } else {
-      updateTransaction({ ...payingTx, status: 'PAID', paymentDate, paymentMethod });
+    if (!payingTx || isPaying) return;
+    if (!(paymentAmount > 0) || paymentAmount > payingTx.amount) {
+      addNotification('Informe um valor maior que zero e até o valor em aberto.', 'error');
+      return;
     }
-    addNotification('Boleto baixado como pago!', 'success');
-    setPayingTx(null);
+    setIsPaying(true);
+    try {
+      // A data é sempre a de hoje, gravada pela store. Se não gravou, o modal continua aberto.
+      if (await payBoleto(payingTx.id, paymentAmount, 'BOLETO')) setPayingTx(null);
+    } finally {
+      setIsPaying(false);
+    }
   };
 
   const inputClass =
@@ -202,7 +225,15 @@ export const MobileBoletos: React.FC = () => {
                   </p>
                   {b.attachmentUrl && (
                     <div className="pt-1">
-                      <AttachmentLink path={b.attachmentUrl} label="Abrir boleto" />
+                      <AttachmentLink
+                        attachment={b.attachmentUrl}
+                        canAccess={canBoletos}
+                        title="Abrir boleto"
+                        onError={m => addNotification(m, 'error')}
+                        className="min-h-[44px] min-w-[44px] text-xs font-bold text-rose-300 flex items-center gap-1.5"
+                      >
+                        <FileText size={14} aria-hidden="true" /> Abrir boleto
+                      </AttachmentLink>
                     </div>
                   )}
                 </div>
@@ -220,27 +251,38 @@ export const MobileBoletos: React.FC = () => {
                 </div>
               </div>
 
+              <div className="flex gap-2">
               {b.status !== 'PAID' && (
                 <button
                   type="button"
                   onClick={() => openPay(b)}
-                  className="w-full min-h-[44px] rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-sm font-bold flex items-center justify-center gap-1.5"
+                  className="flex-1 min-h-[44px] rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-sm font-bold flex items-center justify-center gap-1.5"
                 >
                   <CheckCircle size={16} />
                   <span>Dar Baixa</span>
                 </button>
               )}
+                <button
+                  type="button"
+                  onClick={() => openCopy(b)}
+                  aria-label={`Duplicar ${b.description}`}
+                  className="flex-1 min-h-[44px] rounded-xl border border-white/15 text-slate-200 text-sm font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Copy size={16} aria-hidden="true" />
+                  <span>Duplicar</span>
+                </button>
+              </div>
             </li>
           ))}
         </ul>
       )}
 
       {showForm && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center" onClick={() => setShowForm(false)}>
-          <div role="dialog" aria-modal="true" aria-label="Novo Boleto" onClick={e => e.stopPropagation()} className="w-full max-w-md bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center" onClick={closeForm}>
+          <div role="dialog" aria-modal="true" aria-label={isCopy ? 'Duplicar Boleto' : 'Novo Boleto'} onClick={e => e.stopPropagation()} className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <h3 className="font-bold text-base text-white">Novo Boleto</h3>
-              <button type="button" onClick={() => setShowForm(false)} aria-label="Fechar" className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300">
+              <h3 className="font-bold text-base text-white">{isCopy ? 'Duplicar Boleto' : 'Novo Boleto'}</h3>
+              <button type="button" onClick={closeForm} aria-label="Fechar" className="min-w-[44px] min-h-[44px] rounded-full bg-slate-800 flex items-center justify-center text-slate-300">
                 <X size={18} />
               </button>
             </div>
@@ -264,10 +306,21 @@ export const MobileBoletos: React.FC = () => {
                 <span>Vencimento</span>
                 <input type="date" value={formData.dueDate ? formData.dueDate.slice(0, 10) : ''} onChange={e => setFormData({ ...formData, dueDate: e.target.value })} className={inputClass} />
               </label>
-              <p className="text-[11px] text-slate-400">Anexo de arquivo PDF/imagem do boleto é feito no desktop.</p>
+              {isCopy ? (
+                <BoletoAttachmentField
+                  attachment={formData.attachmentUrl}
+                  canAccess={canBoletos}
+                  isUploading={isUploading}
+                  onFile={file => upload(file, path => setFormData(prev => ({ ...prev, attachmentUrl: path })))}
+                  onRemove={() => setFormData(prev => ({ ...prev, attachmentUrl: undefined }))}
+                  onError={m => addNotification(m, 'error')}
+                />
+              ) : (
+                <p className="text-[11px] text-slate-400">Anexo de arquivo PDF/imagem do boleto é feito no desktop.</p>
+              )}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowForm(false)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
-                <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar Boleto</button>
+                <button type="button" onClick={closeForm} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
+                <button type="submit" disabled={isUploading} className="min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-60 bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar Boleto</button>
               </div>
             </form>
           </div>
@@ -289,13 +342,10 @@ export const MobileBoletos: React.FC = () => {
                 <span>Valor (R$)</span>
                 <input type="number" step="0.01" value={paymentAmount} onChange={e => setPaymentAmount(parseFloat(e.target.value) || 0)} className={inputClass} />
               </label>
-              <label className="block text-xs text-slate-300 space-y-1">
-                <span>Data do pagamento</span>
-                <input type="date" value={paymentDate.slice(0, 10)} onChange={e => setPaymentDate(e.target.value)} className={inputClass} />
-              </label>
+              <p className="text-sm text-slate-300" data-testid="payment-date-today">Data do pagamento: <strong className="text-white">hoje, {formatDisplayDate(formatISO(new Date()))}</strong></p>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setPayingTx(null)} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
-                <button type="submit" className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-emerald-600 text-white text-sm font-bold">Confirmar Pagamento</button>
+                <button type="submit" disabled={isPaying} className="min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-60 bg-emerald-600 text-white text-sm font-bold">Confirmar Pagamento</button>
               </div>
             </form>
           </div>
