@@ -382,6 +382,14 @@ export const Sales: React.FC = () => {
   const [customItemSpecs, setCustomItemSpecs] = useState('');
   const [showCustomItemModel, setShowCustomItemModel] = useState(false);
 
+  // Todo avulso começa e termina limpo: um modelo esquecido geraria uma OS que ninguém pediu.
+  const toggleCustomItemModal = (open: boolean) => {
+    setCustomItemForm({ name: '', price: '', observations: '' });
+    setCustomItemSpecs('');
+    setShowCustomItemModel(false);
+    setShowCustomItemModal(open);
+  };
+
   const confirmCustomItemModel = (_type: 'INTERNAL' | 'OUTSOURCED', specs: string) => {
     setCustomItemSpecs(specs);
     setCustomItemForm(prev => ({ ...prev, name: prev.name || parseCustomSpecs(specs)?.modelName || '' }));
@@ -414,9 +422,7 @@ export const Sales: React.FC = () => {
     };
 
     setCart(prev => [...prev, newItem]);
-    setShowCustomItemModal(false);
-    setCustomItemForm({ name: '', price: '', observations: '' });
-    setCustomItemSpecs('');
+    toggleCustomItemModal(false);
   };
 
   const categories = useMemo(() => ['Todos', ...Array.from(new Set(allCategories?.filter(c => c.type === 'PRODUCT').map(c => c.name) || []))], [allCategories]);
@@ -665,7 +671,7 @@ export const Sales: React.FC = () => {
       </Modal>
 
       {/* CUSTOM ITEM MODAL */}
-      <Modal isOpen={showCustomItemModal} onClose={() => setShowCustomItemModal(false)} title="Adicionar Item Avulso">
+      <Modal isOpen={showCustomItemModal} onClose={() => toggleCustomItemModal(false)} title="Adicionar Item Avulso">
         <div className="space-y-4">
           <div className="bg-amber-50 text-amber-800 p-3 rounded-lg text-sm border border-amber-200 flex items-center gap-2">
             <AlertCircle size={16} />
@@ -701,7 +707,7 @@ export const Sales: React.FC = () => {
             </div>
           )}
           <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => setShowCustomItemModal(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => toggleCustomItemModal(false)}>Cancelar</Button>
             <Button onClick={handleAddCustomItem}>Adicionar ao Carrinho</Button>
           </div>
         </div>
@@ -929,8 +935,8 @@ export const Sales: React.FC = () => {
               {/* ITEM AVULSO CARD */}
               <div
                 role="button" tabIndex={0} aria-label="Adicionar item avulso"
-                onKeyDown={onEnterOrSpace(() => setShowCustomItemModal(true))}
-                onClick={() => setShowCustomItemModal(true)}
+                onKeyDown={onEnterOrSpace(() => toggleCustomItemModal(true))}
+                onClick={() => toggleCustomItemModal(true)}
                 className="outline-none focus-visible:ring-2 focus-visible:ring-wine-500 bg-white dark:bg-slate-800 p-4 rounded-xl border-2 border-dashed border-wine-300 hover:bg-wine-50 dark:hover:bg-slate-700 cursor-pointer flex flex-col items-center justify-center gap-4 min-h-[200px] group transition-all"
               >
                 <div className="w-16 h-16 bg-wine-100 rounded-full flex items-center justify-center text-wine-ink dark:text-wine-600 group-hover:scale-110 transition-transform">

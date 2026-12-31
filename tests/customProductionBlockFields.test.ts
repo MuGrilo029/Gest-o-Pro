@@ -21,13 +21,13 @@ vi.mock('../lib/customProductionModels', async importOriginal => ({
 import {
   ConfigModel,
   CustomProductionConfigurator,
-  CustomProductionFlow,
   ModelAnswersDetails,
   buildModelAnswerSections,
   buildModelSnapshot,
   collectRequiredFields,
 } from '../components/CustomProductionConfigurator';
 import { buildCustomSpecs, parseCustomSpecs, resolveOrderDetailModel } from '../components/CustomProductionBoard';
+import { ServiceConfigForm } from '../components/ServiceConfigForm';
 import { DialogHost } from '../components/UI';
 
 const modelo = (over: Partial<ConfigModel> = {}): ConfigModel => ({
@@ -243,20 +243,18 @@ describe('modelo publicado: cancelar a confirmação mantém o texto digitado', 
   });
 });
 
-describe('nova produção com bloco sem categoria', () => {
-  it('só cria a ordem depois de preencher o campo obrigatório do bloco', async () => {
+describe('escolha de modelo com bloco sem categoria', () => {
+  it('só confirma depois de preencher o campo obrigatório do bloco', async () => {
     api.models = [modelo({ status: 'PUBLICADO', blocks: [blocoMedida] })];
-    const onSubmit = vi.fn().mockResolvedValue(undefined);
-    const { container } = render(React.createElement(CustomProductionFlow, { customers: [], onCancel: () => {}, onSubmit }));
+    const onConfirm = vi.fn();
+    render(React.createElement(ServiceConfigForm, { item: { name: 'Avulso' } as any, modelOnly: true, onConfirm }));
     fireEvent.click(await screen.findByRole('button', { name: /Mesa/ }));
-    const tela = within(container);
-    fireEvent.change(tela.getByLabelText('Cliente *'), { target: { value: 'Ana' } });
-    fireEvent.change(tela.getByLabelText('Item sob medida *'), { target: { value: 'Mesa de jantar' } });
-    const criar = tela.getByRole('button', { name: 'Criar ordem' }) as HTMLButtonElement;
-    expect(criar.disabled).toBe(true);
-    fireEvent.change(tela.getByLabelText('Altura *'), { target: { value: '75' } });
-    expect(criar.disabled).toBe(false);
-    fireEvent.click(criar);
-    expect(onSubmit.mock.calls[0][0].answers).toEqual({ 'f-alt': '75' });
+    const confirmar = screen.getByRole('button', { name: 'Confirmar Configuração' });
+    fireEvent.click(confirmar);
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Altura *'), { target: { value: '75' } });
+    fireEvent.click(confirmar);
+    expect(onConfirm.mock.calls[0][0]).toBe('INTERNAL');
+    expect(JSON.parse(onConfirm.mock.calls[0][1]).answers).toEqual({ 'f-alt': '75' });
   });
 });

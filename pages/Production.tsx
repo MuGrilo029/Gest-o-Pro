@@ -20,6 +20,7 @@ import {
   resolveMeasuresAndMaterial,
   uploadAttachment,
 } from '../components/CustomProductionBoard';
+import { completedOrderNotice } from '../lib/orderBalance';
 import { handleFailedOrder } from '../lib/failedOrderCleanup';
 import { supabase } from '../lib/supabase';
 import { ManagerOnly } from '../components/ManagerOnly';
@@ -38,7 +39,7 @@ const parseSpecs = (specsStr: string): FurnitureSpecs | null => {
 };
 
 // --- SUB-COMPONENT: KANBAN CARD ---
-const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionOrder) => void; onPrint: (order: ProductionOrder) => void }> = ({ order, onClick, onPrint }) => {
+const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionOrder) => void; onPrint: (order: ProductionOrder) => void; onComplete: (order: ProductionOrder) => void }> = ({ order, onClick, onPrint, onComplete }) => {
   const { updateProductionOrderStatus, deleteProductionOrder, deliveries } = useAppStore();
   const { isModuleEnabled } = useStore();
   const furnitureSpecs = parseSpecs(order.specs);
@@ -170,7 +171,7 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    updateProductionOrderStatus(order.id, 'COMPLETED');
+                    onComplete(order);
                     setShowConfirm(false);
                   }}
                   className="text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-2 py-1 rounded transition-colors"
@@ -213,6 +214,11 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
 export const Production: React.FC = () => {
   const { productionOrders, updateProductionOrderStatus, customers, addCustomer, addProductionOrder, addNotification, companySettings, refreshData } = useAppStore();
   const { isModuleEnabled, activeStore } = useStore();
+  const completeOrder = (o: ProductionOrder) => {
+    updateProductionOrderStatus(o.id, 'COMPLETED');
+    const notice = o.status !== 'COMPLETED' && completedOrderNotice(o);
+    if (notice) addNotification(notice, 'info');
+  };
   const customProductionEnabled = isModuleEnabled('custom_production');
   const [selectedOrder, setSelectedOrder] = useState<ProductionOrder | null>(null);
   const [isImageZoomed, setIsImageZoomed] = useState(false);
@@ -477,7 +483,7 @@ export const Production: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <Button
                       onClick={() => {
-                        updateProductionOrderStatus(selectedOrder.id, 'COMPLETED');
+                        completeOrder(selectedOrder);
                         setShowConfirmDetail(false);
                       }}
                       className="bg-emerald-700 hover:bg-emerald-800 text-white"
@@ -789,7 +795,7 @@ export const Production: React.FC = () => {
               </span>
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
-              {pending.map(order => <OrderCard key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
+              {pending.map(order => <OrderCard onComplete={completeOrder} key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
               {pending.length === 0 && <p className="text-center text-xs text-wine-ink dark:text-slate-300 py-4">Nenhum pedido pendente neste mês</p>}
             </div>
           </div>
@@ -805,7 +811,7 @@ export const Production: React.FC = () => {
               </span>
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
-              {inProgress.map(order => <OrderCard key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
+              {inProgress.map(order => <OrderCard onComplete={completeOrder} key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
               {inProgress.length === 0 && <p className="text-center text-xs text-blue-800 dark:text-slate-300 py-4">Nada em produção neste mês</p>}
             </div>
           </div>
@@ -821,7 +827,7 @@ export const Production: React.FC = () => {
               </span>
             </div>
             <div className="flex-1 overflow-y-auto space-y-3 custom-scrollbar pr-1">
-              {completed.map(order => <OrderCard key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
+              {completed.map(order => <OrderCard onComplete={completeOrder} key={order.id} order={order} onClick={handleOpenDetails} onPrint={handlePrintOS} />)}
               {completed.length === 0 && <p className="text-center text-xs text-emerald-800 dark:text-slate-300 py-4">Nenhum pedido concluído neste mês</p>}
             </div>
           </div>

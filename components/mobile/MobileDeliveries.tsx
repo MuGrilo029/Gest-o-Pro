@@ -5,6 +5,7 @@ import { ManagerOnly } from '../ManagerOnly';
 import { MobileActionError, useMobileAction } from './mobileAction';
 import { useStore } from '../../contexts/StoreContext';
 import { Delivery } from '../../types';
+import { deliveryBalance } from '../../lib/orderBalance';
 import { formatCurrency, formatDisplayDate } from '../../lib/utils';
 import {
   Calendar,
@@ -34,7 +35,7 @@ const STATUS_LABEL: Record<Delivery['status'], string> = {
 };
 
 export const MobileDeliveries: React.FC = () => {
-  const { deliveries, updateDeliveryStatus, updateDelivery, deleteDelivery, sales, transactions, addNotification } = useAppStore();
+  const { deliveries, updateDeliveryStatus, updateDelivery, deleteDelivery, sales, transactions, productionOrders, addNotification } = useAppStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | Delivery['status']>('ALL');
   const [detail, setDetail] = useState<Delivery | null>(null);
@@ -55,15 +56,8 @@ export const MobileDeliveries: React.FC = () => {
   const { role } = useStore();
   const canSeeBalance = role !== 'ENTREGADOR';
 
-  const pendingBalanceFor = (d: Delivery) => {
-    if (!canSeeBalance) return 0;
-    const linkedSale = d.saleId ? sales.find(s => s.id === d.saleId) : undefined;
-    if (!linkedSale) return 0;
-    const paid = transactions
-      .filter(t => t.type === 'INCOME' && t.status === 'PAID' && t.saleId === linkedSale.id)
-      .reduce((acc, t) => acc + t.amount, 0);
-    return Math.max(0, linkedSale.total - paid);
-  };
+  const pendingBalanceFor = (d: Delivery) =>
+    canSeeBalance ? deliveryBalance(d, sales, transactions, productionOrders) : 0;
 
   const handleMarkDelivered = async (d: Delivery) => {
     const balance = pendingBalanceFor(d);

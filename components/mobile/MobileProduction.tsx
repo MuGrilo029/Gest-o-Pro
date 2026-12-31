@@ -4,6 +4,7 @@ import { alertDialog, confirmDialog } from '../UI';
 import { MobileActionError, useMobileAction } from './mobileAction';
 import { ManagerOnly } from '../ManagerOnly';
 import { FurnitureSpecs, ProductionOrder } from '../../types';
+import { completedOrderNotice } from '../../lib/orderBalance';
 import { formatBrazilDateTime, getUUID } from '../../lib/utils';
 import {
   ArrowLeft,
@@ -53,6 +54,11 @@ export const MobileProduction: React.FC = () => {
     deleteProductionOrder,
     addNotification,
   } = useAppStore();
+  const completeOrder = (o: ProductionOrder) => {
+    updateProductionOrderStatus(o.id, 'COMPLETED');
+    const notice = o.status !== 'COMPLETED' && completedOrderNotice(o);
+    if (notice) addNotification(notice, 'info');
+  };
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | ProductionOrder['status']>('ALL');
@@ -249,7 +255,7 @@ export const MobileProduction: React.FC = () => {
                   {order.status === 'IN_PROGRESS' && (
                     <button
                       type="button"
-                      onClick={() => updateProductionOrderStatus(order.id, 'COMPLETED')}
+                      onClick={() => completeOrder(order)}
                       className="flex-1 min-h-[44px] min-w-[44px] px-3 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
                     >
                       <CheckCircle size={15} /> Concluir OS
@@ -307,7 +313,7 @@ export const MobileProduction: React.FC = () => {
               <button type="button" onClick={() => updateProductionOrderStatus(activeOrder.id, 'IN_PROGRESS')} className="min-h-[44px] px-2 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold flex items-center justify-center gap-1">
                 <PlayCircle size={13} /> Produção
               </button>
-              <button type="button" onClick={() => updateProductionOrderStatus(activeOrder.id, 'COMPLETED')} className="min-h-[44px] px-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1">
+              <button type="button" onClick={() => completeOrder(activeOrder)} className="min-h-[44px] px-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1">
                 <CheckCircle size={13} /> Concluída
               </button>
             </div>

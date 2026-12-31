@@ -90,6 +90,24 @@ describe('item avulso com modelo da loja', () => {
     expect(item.serviceSpecs).toBeUndefined();
   });
 
+  it.each(['Cancelar', 'Fechar'])('%s descarta o modelo: o próximo avulso não gera OS', async sair => {
+    abrirAvulso();
+    fireEvent.click(botao('Escolher modelo'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Mesa/ }));
+    fireEvent.click(botao('Confirmar Configuração'));
+    expect(screen.getByText('Mesa v2')).toBeTruthy();
+    fireEvent.click(botao(sair));
+
+    fireEvent.click(botao('Adicionar item avulso'));
+    expect(screen.queryByText('Mesa v2')).toBeNull();
+    expect((screen.getByLabelText('Descrição do Item / Serviço *') as HTMLInputElement).value).toBe('');
+    preencher('Descrição do Item / Serviço *', 'Pé de mesa');
+    preencher('Valor Unitário (R$) *', '50');
+    const item = await finalizar();
+    expect(item.serviceType).toBeUndefined();
+    expect(item.serviceSpecs).toBeUndefined();
+  });
+
   it('módulo desligado: a opção não aparece e o avulso segue simples, sem id de produto', async () => {
     state.custom = false;
     abrirAvulso();

@@ -126,7 +126,8 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
   // "Por produção" só aparece quando o módulo Produção sob medida está ativo para a loja.
   const detailed = isModuleEnabled('custom_production');
   const [init] = useState(() => draftFromSpecs(initialSpecs, detailed));
-  const [type, setType] = useState<'INTERNAL' | 'OUTSOURCED'>(init.type);
+  const [draftType, setType] = useState<'INTERNAL' | 'OUTSOURCED'>(init.type);
+  const type = modelOnly ? 'INTERNAL' : draftType;
   const [specs, setSpecs] = useState(init.specs);
   const { models: storeModels, loading: loadingModels, error: modelsError, reload: reloadModels } =
     useCustomProductionModels(detailed ? activeStore?.id : undefined);
@@ -227,6 +228,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
 
   const handleSubmit = () => {
     if (!detailed) {
+      if (modelOnly) return; // sem o módulo não há modelo para confirmar
       onConfirm('OUTSOURCED', specs || initialSpecs || '');
       return;
     }

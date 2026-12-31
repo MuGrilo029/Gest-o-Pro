@@ -15,7 +15,8 @@ vi.mock('../lib/customProductionModels', async importOriginal => ({
   saveCustomProductionModels: (_db: unknown, storeId: string, models: unknown) => api.save(storeId, models),
 }));
 
-import { CustomProductionConfigurator, CustomProductionFlow } from '../components/CustomProductionConfigurator';
+import { CustomProductionConfigurator } from '../components/CustomProductionConfigurator';
+import { ServiceConfigForm } from '../components/ServiceConfigForm';
 import { DialogHost } from '../components/UI';
 
 const modelo = (over = {}) => ({
@@ -187,8 +188,8 @@ describe('configurador com banco assíncrono', () => {
   });
 });
 
-describe('nova produção com banco assíncrono', () => {
-  const fluxo = () => React.createElement(CustomProductionFlow, { customers: [], onCancel: () => {}, onSubmit: async () => {} });
+describe('escolha de modelo com banco assíncrono', () => {
+  const fluxo = () => React.createElement(ServiceConfigForm, { item: { name: 'Avulso' } as any, modelOnly: true, onConfirm: () => {} });
 
   it('mostra carregando e lista só os publicados', async () => {
     api.load.mockResolvedValue([modelo(), modelo({ id: 'm2', name: 'Sofá', status: 'PUBLICADO' })]);
