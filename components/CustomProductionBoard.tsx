@@ -238,7 +238,8 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
       const { error } = await addProductionOrder(order);
       if (error) {
         const orphanInfo = await cleanupOrphanAttachments();
-        addNotification(`${error.message || 'Erro ao criar a ordem. Tente novamente.'}${orphanInfo}`, 'error');
+        console.error('Erro ao criar produção sob medida:', error);
+        addNotification(`Erro ao criar a ordem. Tente novamente.${orphanInfo}`, 'error');
         return;
       }
       addNotification('Produção sob medida criada a partir do modelo.', 'success');
