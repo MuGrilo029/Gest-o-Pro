@@ -4,7 +4,7 @@ import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale
 import { supabase } from './lib/supabase';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { insertOrRollback } from './lib/optimisticInsert';
-import { deliveryFromRow, deliveryToRow, ensureOrderDelivery, removePendingOrderDelivery, saveOrderStatus } from './lib/productionDelivery';
+import { deliveryFromRow, deliveryToRow, ensureOrderDelivery, readOrderStatus, removePendingOrderDelivery, saveOrderStatus } from './lib/productionDelivery';
 import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
 import { addToast } from './lib/toasts';
@@ -1525,6 +1525,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const showDelivery = (delivery: Delivery) => apply(prev => ({
       deliveries: [delivery, ...prev.deliveries.filter((d: Delivery) => d.id !== delivery.id)]
     }));
+    const hideDelivery = () => apply(prev => ({ deliveries: prev.deliveries.filter((d: Delivery) => d.id !== order.id) }));
 
     // --- AUTOMAÇÃO: CRIAR ENTREGA QUANDO CONCLUIR PRODUÇÃO (só com o módulo Entregas) ---
     // A entrega vai antes da OS: se ela falhar, a OS continua na etapa em que estava.
@@ -1544,31 +1545,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const orderError = await saveOrderStatus(order.id, status);
     if (orderError) {
       console.error('Error updating production order:', orderError);
-      let deliveryLeft = false;
-      if (ensured?.created) {
-        const undo = await removePendingOrderDelivery(order.id);
-        deliveryLeft = !!undo.error || undo.data.kept;
-        if (deliveryLeft) showDelivery(ensured.delivery);
+      // A resposta pode ter se perdido depois de gravar, ou outro aparelho já mudou a etapa: vale o que está no banco.
+      const current = await readOrderStatus(order.id);
+      if (current.error || current.data.status !== status) {
+        let next = 'Tente de novo.';
+        if (ensured?.created && current.error) {
+          showDelivery(ensured.delivery);
+          next = 'Não deu para conferir a OS, então a entrega criada foi mantida. Confira a OS e conclua de novo se precisar.';
+        } else if (ensured?.created) {
+          const undo = await removePendingOrderDelivery(order.id);
+          if (undo.error || undo.data.left) {
+            showDelivery(undo.data?.left || ensured.delivery);
+            next = 'A entrega já foi criada e será aproveitada quando você concluir de novo.';
+          } else {
+            hideDelivery();
+          }
+        }
+        addNotification(`Não foi possível mudar a etapa da OS. ${next}`, 'error');
+        return false;
       }
-      addNotification(`Não foi possível mudar a etapa da OS. ${deliveryLeft ? 'A entrega já foi criada e será aproveitada quando você concluir de novo.' : 'Tente de novo.'}`, 'error');
-      return false;
     }
 
     apply(prev => ({
       productionOrders: prev.productionOrders.map((o: ProductionOrder) => o.id === order.id ? { ...o, status } : o)
     }));
-    if (ensured) showDelivery(ensured.delivery);
+    if (ensured) {
+      showDelivery(ensured.delivery);
+      const closed = ({ DELIVERED: 'entregue', CANCELED: 'cancelada' } as Record<string, string>)[ensured.delivery.status];
+      if (closed) addNotification(`OS concluída, mas a entrega dela já está ${closed}. Nenhuma entrega nova foi criada.`, 'error');
+    }
 
     // --- REMOVER ENTREGA SE VOLTAR STATUS (só a criada ao concluir e ainda PENDING) ---
     if (status !== 'COMPLETED') {
       const { data: result, error } = await removePendingOrderDelivery(order.id);
-      if (error || result.kept) {
-        if (error) console.error('Error removing delivery of production order:', error);
-        addNotification(error
-          ? 'A OS mudou de etapa, mas não foi possível apagar a entrega pendente. Confira em Entregas.'
-          : 'A OS mudou de etapa, mas a entrega pendente continua em Entregas: só o dono ou o gerente pode apagar.', 'error');
+      if (error) {
+        console.error('Error removing delivery of production order:', error);
+        addNotification('A OS mudou de etapa, mas não foi possível apagar a entrega pendente. Confira em Entregas.', 'error');
+      } else if (result.left) {
+        showDelivery(result.left); // pode ter saído para entrega em outro aparelho
+        if (result.left.status === 'PENDING') {
+          addNotification('A OS mudou de etapa, mas a entrega pendente continua em Entregas: só o dono ou o gerente pode apagar.', 'error');
+        }
       } else {
-        apply(prev => ({ deliveries: prev.deliveries.filter((d: Delivery) => d.id !== order.id || d.status !== 'PENDING') }));
+        hideDelivery();
       }
     }
     return true;

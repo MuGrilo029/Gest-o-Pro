@@ -38,6 +38,12 @@ export const saveOrderStatus = async (orderId: string, status: string): Promise<
   return data.length ? null : { code: '42501', message: 'Nenhuma OS alterada' };
 };
 
+/** Etapa da OS no banco; null = a OS não existe mais. */
+export const readOrderStatus = async (orderId: string): Promise<Result<{ status: string | null }>> => {
+  const { data, error } = await run(() => supabase.from('production_orders').select('status').eq('id', orderId));
+  return error ? { data: null, error } : { data: { status: data[0]?.status ?? null }, error: null };
+};
+
 const findDelivery = (orderId: string) =>
   run(() => supabase.from('deliveries').select('*').eq('production_order_id', orderId).limit(1));
 
@@ -62,13 +68,14 @@ export const ensureOrderDelivery = async (delivery: Delivery & { productionOrder
 /**
  * Apaga a entrega criada ao concluir a OS, só se ainda estiver PENDING. A entrega do create_sale tem outro id
  * e não é apagada: ela existe desde a venda, com a data combinada.
- * `kept` = continua PENDING no banco (o RLS só deixa dono e gerente apagarem, e bloqueia sem erro).
+ * `left` = a entrega que continua no banco: já saiu de PENDING, ou o RLS impediu (só dono e gerente apagam, e
+ * o bloqueio não devolve erro). null = o banco confirmou que ela não existe mais.
  */
-export const removePendingOrderDelivery = async (orderId: string): Promise<Result<{ kept: boolean }>> => {
+export const removePendingOrderDelivery = async (orderId: string): Promise<Result<{ left: Delivery | null }>> => {
   const removed = await run(() => supabase.from('deliveries').delete().eq('id', orderId).eq('status', 'PENDING').select('id'));
   if (removed.error) return { data: null, error: removed.error };
-  if (removed.data.length) return { data: { kept: false }, error: null };
-  const left = await run(() => supabase.from('deliveries').select('id').eq('id', orderId).eq('status', 'PENDING'));
+  if (removed.data.length) return { data: { left: null }, error: null };
+  const left = await run(() => supabase.from('deliveries').select('*').eq('id', orderId));
   if (left.error) return { data: null, error: left.error };
-  return { data: { kept: left.data.length > 0 }, error: null };
+  return { data: { left: left.data.length ? deliveryFromRow(left.data[0]) : null }, error: null };
 };

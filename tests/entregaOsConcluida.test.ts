@@ -7,7 +7,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 type Row = Record<string, any>;
 const db = vi.hoisted(() => ({
   tables: {} as Record<string, any[]>,
-  fail: {} as Record<string, any>, // 'deliveries.insert' → { error } | { blocked: true } | { throws: true } | { conflict: linha }
+  fail: {} as Record<string, any>, // 'deliveries.insert' → { error } | { blocked: true } | { throws: true } | { conflict: linha } | { lost: true } (grava, mas a resposta se perde)
   calls: [] as string[],
   modules: true,
 }));
@@ -34,6 +34,7 @@ vi.mock('../lib/supabase', () => {
       const found = rows.filter(hit);
       if (op === 'update') found.forEach(r => Object.assign(r, payload));
       if (op === 'delete') db.tables[table] = rows.filter(r => !hit(r));
+      if (f?.lost) throw new TypeError('Failed to fetch');
       return { data: single ? found[0] ?? null : found.map(r => ({ ...r })), error: null };
     };
     const q: any = {
@@ -206,6 +207,27 @@ describe('falha ao concluir avisa e não muda a tela', () => {
     expect(noBanco()).toHaveLength(1);
   });
 
+  it('a OS foi gravada, mas a resposta se perdeu: trata como concluída e mantém a entrega', async () => {
+    await abrir();
+    db.fail['production_orders.update'] = { lost: true };
+    expect(await mudar('COMPLETED')).toBe(true);
+    expect(db.calls).not.toContain('deliveries.delete');
+    expect(store.deliveries.map(d => d.id)).toEqual(noBanco().map(d => d.id));
+    expect(noBanco()).toHaveLength(1);
+    expect(statusOs()).toEqual(['COMPLETED', 'COMPLETED']);
+    expect(avisos()).toEqual([]);
+  });
+
+  it('OS falha e a releitura também: não apaga a entrega e avisa', async () => {
+    await abrir();
+    db.fail = { 'production_orders.update': { lost: true }, 'production_orders.select': { throws: true } };
+    expect(await mudar('COMPLETED')).toBe(false);
+    expect(db.calls).not.toContain('deliveries.delete');
+    expect(noBanco()).toHaveLength(1);
+    expect(store.deliveries).toHaveLength(1);
+    expect(avisos()).toEqual([expect.stringMatching(/a entrega criada foi mantida/)]);
+  });
+
   it('OS falha numa OS de venda: a entrega da venda fica', async () => {
     db.tables.deliveries = [entrega({ sale_id: 'v-1' })];
     await abrir();
@@ -229,9 +251,28 @@ describe('voltar a OS de etapa', () => {
     await abrir();
     await mudar('COMPLETED');
     noBanco()[0].status = status; // mudou em outro aparelho
-    await mudar('IN_PROGRESS');
-    expect(noBanco()).toHaveLength(1);
+    expect(await mudar('IN_PROGRESS')).toBe(true);
+    expect(noBanco()).toMatchObject([{ id: 'os-1', status }]);
+    expect(store.deliveries).toMatchObject([{ id: 'os-1', status }]);
     expect(avisos()).toEqual([]);
+  });
+
+  it.each([
+    ['IN_ROUTE', []],
+    ['DELIVERED', [expect.stringMatching(/já está entregue/)]],
+    ['CANCELED', [expect.stringMatching(/já está cancelada/)]],
+  ])('voltar e concluir de novo com a entrega %s: não reabre nem cria outra', async (status, esperado) => {
+    await abrir();
+    await mudar('COMPLETED');
+    noBanco()[0].status = status;
+    await mudar('IN_PROGRESS');
+    expect(await mudar('COMPLETED')).toBe(true);
+    expect(db.calls.filter(c => c === 'deliveries.insert')).toHaveLength(1);
+    expect(noBanco()).toMatchObject([{ id: 'os-1', status }]);
+    expect(noBanco()).toHaveLength(1);
+    expect(store.deliveries).toMatchObject([{ id: 'os-1', status }]);
+    expect(statusOs()).toEqual(['COMPLETED', 'COMPLETED']);
+    expect(avisos()).toEqual(esperado);
   });
 
   it('entrega da venda, criada pelo create_sale, não é apagada', async () => {
