@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 vi.mock('../contexts/StoreContext', () => ({
   useStore: () => ({ activeStore: { id: 'store-1' }, isModuleEnabled: () => true }),
@@ -6,6 +8,7 @@ vi.mock('../contexts/StoreContext', () => ({
 
 import {
   ConfigModel,
+  buildModelAnswerSections,
   collectRequiredFields,
   formatModelAnswersSummary,
   isAnswerFilled,
@@ -71,16 +74,71 @@ describe('Configurador de Produção sob medida', () => {
     expect(isAnswerFilled(fCheck, ['Espuma OK', 'Estrutura OK'])).toBe(true);
   });
 
-  it('gera resumo com medidas e respostas de subcategorias', () => {
-    const summary = formatModelAnswersSummary(sampleModel, {
+  it('gera resumo com medidas e respostas de subcategorias a partir das definições do modelo', () => {
+    const customModel: ConfigModel = {
+      ...sampleModel,
+      blocks: [
+        ...sampleModel.blocks,
+        {
+          id: 'b2',
+          name: 'Acabamento',
+          categories: [
+            {
+              id: 'c2',
+              name: 'Revestimento',
+              fields: [
+                { id: 'campo-aleatorio-1', label: 'Tecido principal', type: 'text', required: false },
+              ],
+              checklist: [],
+            },
+          ],
+        },
+      ],
+    };
+    const summary = formatModelAnswersSummary(customModel, {
       'f-text': 'Sala',
       'f-num': '3',
       'f-measure': '15',
       'f-select': 'Reto',
       'f-check': ['Espuma OK', 'Estrutura OK'],
+      'campo-aleatorio-1': 'Linho cru',
     });
     expect(summary.measures).toContain('Largura do braço: 15 cm');
+    expect(summary.material).toBe('Linho cru');
     expect(summary.description).toContain('Modelo: Sofá sob medida (v2)');
     expect(summary.description).toContain('Braço - Estilo: Reto');
+  });
+
+  it('agrupa respostas e checklists por bloco, categoria e subcategoria para detalhes da OS', () => {
+    const sections = buildModelAnswerSections(sampleModel, {
+      'f-text': 'Sala',
+      'f-measure': '15',
+      'c1:check:0': true,
+      's1:check:0': false,
+    });
+    expect(sections).toHaveLength(1);
+    expect(sections[0].name).toBe('Briefing');
+    expect(sections[0].categories[0].fields).toEqual([{ id: 'f-text', label: 'Referência', value: 'Sala' }]);
+    expect(sections[0].categories[0].checklist).toEqual([{ label: 'Medidas confirmadas', checked: true }]);
+    expect(sections[0].categories[0].subcategories[0].fields).toEqual([
+      { id: 'f-measure', label: 'Largura do braço', value: '15 cm' },
+    ]);
+    expect(sections[0].categories[0].subcategories[0].checklist).toEqual([
+      { label: 'Braço aprovado', checked: false },
+    ]);
+  });
+
+  it('mantém guardas de módulo, admin, saving e reset de loja nos componentes', () => {
+    const root = path.resolve(__dirname, '..');
+    const settings = fs.readFileSync(path.join(root, 'pages/Settings.tsx'), 'utf8');
+    const board = fs.readFileSync(path.join(root, 'components/CustomProductionBoard.tsx'), 'utf8');
+    const configurator = fs.readFileSync(path.join(root, 'components/CustomProductionConfigurator.tsx'), 'utf8');
+
+    expect(settings).toContain("ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'CUSTOM_PRODUCTION'");
+    expect(settings).toContain("isModuleEnabled('custom_production')");
+    expect(board).toContain('saving={saving}');
+    expect(board).toContain("key={activeStore?.id || 'no-store'}");
+    expect(configurator).toContain('disabled={!canSubmit || saving}');
+    expect(configurator).toContain("field.type === 'checklist'");
   });
 });
