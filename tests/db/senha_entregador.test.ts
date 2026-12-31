@@ -15,6 +15,7 @@ describe('set_password: senha de entregador (decisão 75)', () => {
   let dono2: string;
   let store: string;
 
+  // Timeout explícito de 60s: o setup do PGlite + edge double estoura o padrão de 10s quando o vitest roda a suíte completa.
   beforeAll(async () => {
     t = await createTestDb();
     fn = await loadManageUsers(t);
@@ -31,7 +32,7 @@ describe('set_password: senha de entregador (decisão 75)', () => {
     await t.addMember(store, vendedor2, 'SELLER');
     await t.sql(`INSERT INTO public.store_members (store_id, user_id, role) VALUES ($1, $2, 'ENTREGADOR')`, [store, entregador]);
     await t.sql(`INSERT INTO public.store_members (store_id, user_id, role) VALUES ($1, $2, 'ENTREGADOR')`, [store, entregador2]);
-  });
+  }, 60_000);
 
   afterAll(async () => { await t.close(); });
 
