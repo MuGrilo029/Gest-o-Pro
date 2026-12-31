@@ -39,7 +39,7 @@ export const MobileBoletos: React.FC = () => {
   const payingTx = openedTx && (transactions.find(t => t.id === openedTx.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [isPaying, runPayment] = useSingleRun();
-  const [isSaving, runSave] = useSingleRun();
+  const [isSaving, runSave, isSaveBusy] = useSingleRun();
 
   const supplierCategories = useMemo(
     () => categories.filter(c => c.type === 'SUPPLIER' || c.type === 'EXPENSE').sort((a, b) => a.name.localeCompare(b.name)),
@@ -60,7 +60,9 @@ export const MobileBoletos: React.FC = () => {
     paid: boletos.filter(b => b.status === 'PAID').reduce((s, b) => s + b.amount, 0),
   }), [boletos]);
 
+  // Durante a gravação nenhum outro formulário abre: o fim dela o fecharia e perderia o que foi digitado.
   const openNew = () => {
+    if (isSaveBusy()) return;
     const today = formatISO(new Date());
     setFormData({
       type: 'EXPENSE',
@@ -77,13 +79,14 @@ export const MobileBoletos: React.FC = () => {
   };
 
   const openCopy = (tx: Transaction) => {
+    if (isSaveBusy()) return;
     setFormData(duplicateBoletoDraft(tx));
     setIsCopy(true);
     setShowForm(true);
   };
 
   // Durante a gravação não fecha: apagaria o anexo que o boleto está gravando.
-  const closeForm = () => { if (isSaving) return; finish(); setShowForm(false); };
+  const closeForm = () => { if (isSaveBusy()) return; finish(); setShowForm(false); };
   // Durante o pagamento também não: o fim dele fecharia o modal do próximo.
   const closePayment = () => { if (!isPaying) setPayingTx(null); };
 

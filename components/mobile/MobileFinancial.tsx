@@ -73,7 +73,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
   const [isPaying, runPayment] = useSingleRun();
-  const [isSaving, runSave] = useSingleRun();
+  const [isSaving, runSave, isSaveBusy] = useSingleRun();
 
   const selectedMonth = new Date().getMonth();
   const selectedYear = new Date().getFullYear();
@@ -112,7 +112,9 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
     late: filteredData.filter(t => t.status === 'LATE').reduce((s, t) => s + t.amount, 0),
   }), [filteredData]);
 
+  // Durante a gravação nenhum outro formulário abre: o fim dela o fecharia e perderia o que foi digitado.
   const openNewForm = (tx?: Transaction) => {
+    if (isSaveBusy()) return;
     setOpened(tx);
     const today = formatISO(new Date());
     if (tx) {
@@ -135,6 +137,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   };
 
   const openCopy = (tx: Transaction) => {
+    if (isSaveBusy()) return;
     setFormData(duplicateBoletoDraft(tx));
     setIsCopy(true);
     setShowDeleteConfirm(false);
@@ -142,7 +145,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   };
 
   // Durante a gravação não fecha: apagaria o anexo que o lançamento está gravando.
-  const closeForm = () => { if (isSaving) return; finish(); setShowForm(false); };
+  const closeForm = () => { if (isSaveBusy()) return; finish(); setShowForm(false); };
   // Durante o pagamento também não: o fim dele fecharia o modal do próximo.
   const closePayment = () => { if (!isPaying) setShowPaymentModal(false); };
 
@@ -183,6 +186,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
           : 'Lançamento adicionado!', 'success');
       }
       finish(tx.attachmentUrl);
+      setShowDeleteConfirm(false);
       setShowForm(false);
     });
   };
@@ -215,7 +219,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   };
 
   const handleDelete = () => {
-    if (!formData.id) return;
+    if (!formData.id || isSaveBusy()) return;
     deleteTransaction(formData.id);
     addNotification('Lançamento excluído.', 'info');
     setShowDeleteConfirm(false);
@@ -521,7 +525,8 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                   <button
                     type="button"
                     onClick={() => setShowDeleteConfirm(true)}
-                    className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm font-bold flex items-center gap-1.5"
+                    disabled={isSaving}
+                    className="disabled:opacity-50 min-h-[44px] min-w-[44px] px-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm font-bold flex items-center gap-1.5"
                   >
                     <Trash2 size={16} /> Excluir
                   </button>
@@ -656,7 +661,8 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
               <button
                 type="button"
                 onClick={handleDelete}
-                className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-rose-600 text-white text-sm font-bold"
+                disabled={isSaving}
+                className="disabled:opacity-50 min-h-[44px] min-w-[44px] px-4 rounded-xl bg-rose-600 text-white text-sm font-bold"
               >
                 Excluir
               </button>

@@ -29,11 +29,56 @@ const failedEdits = [
   ['outro aparelho pagou uma parte', /mudou em outra aba ou aparelho/i, async (_page: Page, row: any) => { row.amount = 120; }],
 ] as const;
 /** Segura as gravações desse tipo até chamar a função devolvida. */
-const holdWrites = async (page: Page, method: 'PATCH' | 'POST') => {
+const holdWrites = async (page: Page, method: 'PATCH' | 'POST' | 'DELETE') => {
   let release = () => {};
   const gate = new Promise<void>(done => { release = done; });
   await page.route('**/rest/v1/transactions*', async route => { if (route.request().method() === method) await gate; await route.fallback(); });
   return () => release();
+};
+/** Clique que chega mesmo com outra janela por cima (teclado, leitor de tela); botão travado o ignora. */
+const forceClick = (target: Locator) => target.evaluate(b => (b as HTMLElement).click());
+/** Excluir durante a gravação da edição: travado; e o fim da gravação só fecha o formulário que foi salvo. */
+const deleteWhileSaving = async (page: Page, db: MockDb, id: string, dialog: Locator, confirm: Locator, openOther: Locator) => {
+  const release = await holdWrites(page, 'PATCH');
+  await holdWrites(page, 'DELETE'); // a edição chega ao banco antes da exclusão
+  const remove = dialog.getByRole('button', { name: 'Excluir' });
+  const description = dialog.getByLabel(/descrição/i);
+  await description.fill('Conta A editada');
+  await dialog.getByRole('button', { name: /^salvar$/i }).click();
+  await expect.soft(remove).toBeDisabled({ timeout: 2000 });
+  await forceClick(remove);
+  if (await confirm.isVisible()) await confirm.click(); // sem a trava, a exclusão passava
+  await forceClick(openOther);
+  if (await description.inputValue() === 'Conta B') await description.fill('Conta B digitada');
+  const typed = await description.inputValue();
+  expect.soft(typed, 'outro formulário não abre durante a gravação').toBe('Conta A editada');
+  release();
+  await expect(page.getByText(/lançamento atualizado/i)).toHaveCount(1);
+  if (typed === 'Conta B digitada') await expect(description, 'o segundo formulário não pode fechar').toHaveValue(typed);
+  await expect(dialog).toHaveCount(0);
+  expect(one(db, id)?.description).toBe('Conta A editada');
+  // Depois da gravação, o outro abre e continua aberto.
+  await openOther.click();
+  await expect(description).toHaveValue('Conta B');
+  await description.fill('Conta B digitada');
+  await expect(remove).toBeEnabled();
+  await expect(description).toHaveValue('Conta B digitada');
+};
+/** Gravação recusada com a confirmação de exclusão já aberta: trava só enquanto grava e depois exclui. */
+const deleteAfterRefusedSave = async (page: Page, db: MockDb, id: string, dialog: Locator, confirm: Locator) => {
+  await refuseWrites(page, 'PATCH');
+  const release = await holdWrites(page, 'PATCH');
+  await dialog.getByRole('button', { name: 'Excluir' }).click();
+  await expect(confirm).toBeEnabled();
+  await dialog.locator('form').evaluate(f => (f as HTMLFormElement).requestSubmit());
+  await expect(confirm).toBeDisabled();
+  release();
+  await expect(page.getByText(/erro ao atualizar transação/i)).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: 'Excluir' })).toBeEnabled();
+  expect(one(db, id)).toBeTruthy();
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => one(db, id)).toBeUndefined();
 };
 /** Segura o envio de anexos até chamar a função devolvida. */
 const holdUploads = async (page: Page) => {
@@ -254,6 +299,30 @@ test.describe('boletos no desktop', () => {
       await expect(page.getByText(warning)).toBeVisible();
       await expect(page.getByText(/lançamento atualizado/i)).toHaveCount(0);
       expect(one(mock, b.id)).toEqual(saved);
+    });
+  }
+
+  for (const screen of ['Boletos', 'Contas a Pagar'] as const) {
+    const start = async (page: Page, mock: MockDb) => {
+      const extra = { has_boleto: screen === 'Boletos' };
+      const a = seed(mock, { description: 'Conta A', ...extra });
+      seed(mock, { description: 'Conta B', ...extra });
+      await login(page, 'owner');
+      await open(page, screen);
+      await line(page, 'Conta A').click();
+      return { id: a.id, dialog: page.getByRole('dialog', { name: 'Editar Lançamento' }), confirm: page.getByRole('dialog', { name: 'Confirmar Exclusão' }).getByRole('button', { name: 'Confirmar Exclusão' }) };
+    };
+
+    test(`${screen}: Excluir trava enquanto a edição grava e outro formulário não é fechado`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      const { id, dialog, confirm } = await start(page, mock);
+      await deleteWhileSaving(page, mock, id, dialog, confirm, line(page, 'Conta B'));
+    });
+
+    test(`${screen}: gravação recusada devolve o Excluir`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      const { id, dialog, confirm } = await start(page, mock);
+      await deleteAfterRefusedSave(page, mock, id, dialog, confirm);
     });
   }
 
@@ -818,6 +887,26 @@ test.describe('boletos no celular', () => {
       expect(one(mock, b.id)).toEqual(saved);
     });
   }
+
+  const editA = async (page: Page, mock: MockDb) => {
+    const a = seed(mock, { description: 'Conta A', has_boleto: false });
+    seed(mock, { description: 'Conta B', has_boleto: false });
+    await open(page, /contas a pagar/i);
+    await item(page, 'Conta A').getByRole('button', { name: /conta a/i }).first().click();
+    return { id: a.id, dialog: page.getByRole('dialog', { name: 'Editar Lançamento' }), confirm: page.getByRole('dialog', { name: 'Confirmar Exclusão' }).getByRole('button', { name: 'Excluir' }) };
+  };
+
+  test('Contas a Pagar: Excluir trava enquanto a edição grava e outro formulário não é fechado', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const { id, dialog, confirm } = await editA(page, mock);
+    await deleteWhileSaving(page, mock, id, dialog, confirm, item(page, 'Conta B').getByRole('button', { name: /conta b/i }).first());
+  });
+
+  test('Contas a Pagar: gravação recusada devolve o Excluir', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const { id, dialog, confirm } = await editA(page, mock);
+    await deleteAfterRefusedSave(page, mock, id, dialog, confirm);
+  });
 
   test('editar em Contas a Pagar mantém anexo, fornecedor e forma de pagamento', async ({ page, db }) => {
     const mock = mustMock(db);

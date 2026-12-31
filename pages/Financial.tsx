@@ -23,7 +23,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   const { transactions, addTransaction, updateTransaction, deleteTransaction, splitTransactionPayment, payBoleto, categories, categoryGroups, addCategory, addCategoryGroup, navigateTo, addNotification, setEditingSaleId } = useAppStore();
   const [showForm, setShowForm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isSaving, runSave] = useSingleRun();
+  const [isSaving, runSave, isSaveBusy] = useSingleRun();
   // Formulário aberto por "Duplicar": nada é gravado antes de Salvar.
   const [isCopy, setIsCopy] = useState(false);
   // O lançamento como estava ao abrir o formulário: se o banco já mudou, a edição é recusada.
@@ -331,7 +331,9 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   }, [transactions, isBoletoView, totals]);
 
   // --- CRUD HANDLERS ---
+  // Durante a gravação nenhum outro formulário abre: o fim dela o fecharia e perderia o que foi digitado.
   const handleOpenModal = (transaction?: Transaction) => {
+    if (isSaveBusy()) return;
     setOpened(transaction);
     if (transaction) {
       setFormData({ ...transaction });
@@ -353,13 +355,14 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   };
 
   const handleDuplicate = (t: Transaction) => {
+    if (isSaveBusy()) return;
     setFormData(duplicateBoletoDraft(t));
     setIsCopy(true);
     setShowForm(true);
   };
 
   // Durante a gravação não fecha: apagaria o anexo que o lançamento está gravando.
-  const closeForm = () => { if (isSaving) return; finish(); setShowForm(false); };
+  const closeForm = () => { if (isSaveBusy()) return; finish(); setShowForm(false); };
   // Durante o pagamento também não: o fim dele fecharia o modal do próximo boleto.
   const closePayment = () => { if (!isPaying) setShowPaymentModal(false); };
 
@@ -402,6 +405,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
           : 'Novo lançamento adicionado!', 'success');
       }
       finish(transactionData.attachmentUrl);
+      setShowDeleteConfirm(false);
       setShowForm(false);
     });
   };
@@ -414,7 +418,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   };
 
   const handleConfirmDelete = () => {
-    if (formData.id) {
+    if (formData.id && !isSaveBusy()) {
       deleteTransaction(formData.id);
       addNotification('Lançamento excluído.', 'info');
       setShowDeleteConfirm(false);
@@ -1414,7 +1418,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
           <div className="md:col-span-2 flex justify-between items-center mt-4 pt-4 border-t border-wine-100 dark:border-slate-700">
             {formData.id && (
-              <Button type="button" variant="danger" onClick={() => setShowDeleteConfirm(true)}>
+              <Button type="button" variant="danger" onClick={() => setShowDeleteConfirm(true)} disabled={isSaving} className="disabled:opacity-50">
                 <Trash2 size={18} /> Excluir
               </Button>
             )}
@@ -1441,7 +1445,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             <Button type="button" variant="outline" onClick={() => setShowDeleteConfirm(false)}>
               Cancelar
             </Button>
-            <Button type="button" variant="danger" onClick={handleConfirmDelete}>
+            <Button type="button" variant="danger" onClick={handleConfirmDelete} disabled={isSaving} className="disabled:opacity-50">
               Confirmar Exclusão
             </Button>
           </div>

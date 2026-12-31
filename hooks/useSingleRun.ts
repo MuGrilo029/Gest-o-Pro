@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 /**
  * Uma gravação por vez: chamadas feitas enquanto a primeira não termina são ignoradas.
  * A trava é um ref porque o estado só muda no próximo render, tarde demais para dois cliques seguidos.
+ * `isBusy()` lê essa trava na hora, para os outros botões que não podem agir durante a gravação.
  */
 export const useSingleRun = () => {
   const running = useRef(false);
@@ -20,5 +21,7 @@ export const useSingleRun = () => {
     }
   };
 
-  return [isRunning, run] as const;
+  const isBusy = () => running.current;
+
+  return [isRunning, run, isBusy] as const;
 };
