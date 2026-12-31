@@ -25,6 +25,20 @@ import { handleFailedOrder } from '../lib/failedOrderCleanup';
 import { supabase } from '../lib/supabase';
 import { ManagerOnly } from '../components/ManagerOnly';
 
+/**
+ * Dia da OS (YYYY-MM-DD) no horário de Brasília; vazio se a data for inválida.
+ * Até 01/08/2026 a OS manual era gravada só com a data, e o banco (timestamptz) a devolve como meia-noite UTC:
+ * nesse caso vale o dia escrito. O limite, com folga para a publicação, evita confundir com uma OS criada às 21h em ponto.
+ */
+const orderDay = (date: string): string => {
+  if (!date) return '';
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const legacyDateOnly = date < '2026-09-01' && /T00:00:00(\.0+)?(Z|\+00(:?00)?)$/.test(date);
+  if (dateOnly || legacyDateOnly) return date.slice(0, 10);
+  const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime()) ? '' : formatISO(parsed);
+};
+
 // Helper to safely parse specs
 const parseSpecs = (specsStr: string): FurnitureSpecs | null => {
   try {
@@ -250,32 +264,21 @@ export const Production: React.FC = () => {
   const [timeRange, setTimeRange] = useState<TimeRange>('MONTH');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(() => Number(formatISO(new Date()).slice(5, 7)) - 1);
+  const [selectedYear, setSelectedYear] = useState(() => Number(formatISO(new Date()).slice(0, 4)));
 
+  // Dias comparados como texto YYYY-MM-DD, no horário de Brasília.
   const isInRange = (dateString: string) => {
-    if (!dateString) return false;
-    const d = new Date(dateString);
-    const dateToCheck = new Date(d.valueOf() + d.getTimezoneOffset() * 60 * 1000);
-    dateToCheck.setHours(0, 0, 0, 0);
+    const day = orderDay(dateString);
+    if (!day) return false;
+    const today = formatISO(new Date());
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    if (timeRange === 'CUSTOM') {
-      if (customStart && dateToCheck < new Date(customStart)) return false;
-      if (customEnd && dateToCheck > new Date(customEnd)) return false;
-      return true;
-    }
-    if (timeRange === 'TODAY') return dateToCheck.getTime() === today.getTime();
-    if (timeRange === 'WEEK') {
-      const weekAgo = new Date(today);
-      weekAgo.setDate(today.getDate() - 7);
-      return dateToCheck >= weekAgo && dateToCheck <= today;
-    }
-    if (timeRange === 'MONTH') return dateToCheck.getMonth() === selectedMonth && dateToCheck.getFullYear() === selectedYear;
-    if (timeRange === 'YEAR') return dateToCheck.getFullYear() === selectedYear;
-    return true;
+    if (timeRange === 'CUSTOM') return (!customStart || day >= customStart) && (!customEnd || day <= customEnd);
+    if (timeRange === 'TODAY') return day === today;
+    if (timeRange === 'WEEK') return day >= formatISO(new Date(Date.now() - 7 * 86400000)) && day <= today;
+    const [year, month] = day.split('-').map(Number);
+    if (timeRange === 'MONTH') return month - 1 === selectedMonth && year === selectedYear;
+    return year === selectedYear;
   };
 
   // --- FILTRAGEM ---
