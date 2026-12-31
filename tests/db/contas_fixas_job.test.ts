@@ -86,10 +86,25 @@ describe('job', () => {
     await x.t.db.exec(`CREATE FUNCTION public.zz_para() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.stores = 2 THEN RAISE EXCEPTION 'interrompido'; END IF; RETURN NEW; END $$;
       CREATE TRIGGER zz_para BEFORE UPDATE ON recurring_bill_runs FOR EACH ROW EXECUTE FUNCTION public.zz_para();`);
     try { await expect(x.job()).rejects.toThrow(/interrompido/); }
-    finally { await x.t.db.exec('DROP TRIGGER zz_para ON recurring_bill_runs; DROP FUNCTION public.zz_para();'); }
+    // A conexão do pg_cron fecha e solta a trava; aqui a sessão é a mesma.
+    finally { await x.t.db.exec('DROP TRIGGER zz_para ON recurring_bill_runs; DROP FUNCTION public.zz_para(); SELECT pg_advisory_unlock_all();'); }
     expect([await x.txCount(first), await x.txCount(last)]).toEqual([12, 0]);
     expect((await x.t.sql<any>('SELECT * FROM recurring_bill_runs ORDER BY id DESC LIMIT 1'))[0]).toMatchObject({ stores: 1, finished_at: null });
     expect(await x.job()).toMatchObject({ stores: 1, bills_created: 12 });
+  });
+  it('segura a trava enquanto roda e a solta no fim', async () => {
+    await x.create(owner, { p_start_month: '2028-01-01' });
+    await x.setDay('2028-01-01');
+    const locks = () => x.t.sql<any>(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory'`);
+    await x.t.db.exec(`CREATE TABLE zz_travas (n integer);
+      CREATE FUNCTION public.zz_ve() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        INSERT INTO public.zz_travas SELECT count(*) FROM pg_catalog.pg_locks WHERE locktype = 'advisory'; RETURN NEW; END $$;
+      CREATE TRIGGER zz_ve AFTER UPDATE ON recurring_bill_runs FOR EACH ROW EXECUTE FUNCTION public.zz_ve();`);
+    try {
+      await x.job();
+      expect((await x.t.sql<any>('SELECT min(n) n FROM zz_travas'))[0].n).toBe(1);
+    } finally { await x.t.db.exec('DROP TRIGGER zz_ve ON recurring_bill_runs; DROP FUNCTION public.zz_ve(); DROP TABLE zz_travas;'); }
+    expect(await locks()).toEqual([]);
   });
   it('consulta de saúde do documento do item 11: avisa sem execução, atrasada ou com falha', async () => {
     const q = readFileSync(new URL('../../docs/contas-fixas-alerta-job.md', import.meta.url), 'utf8').match(/```sql\r?\n([\s\S]*?)```/)![1];
@@ -106,7 +121,7 @@ describe('job', () => {
   it('a 099 não agenda nada; a 099b agenda às 03:15 UTC', async () => {
     const jobs = () => x.t.sql<any>(`SELECT schedule, command FROM cron.job WHERE command LIKE '%recurring%'`);
     expect(await jobs()).toEqual([]);
-    await x.t.db.exec(readFileSync(new URL('../../database/migrations/pendentes/099b_agendar_contas_fixas.sql', import.meta.url), 'utf8'));
+    await x.t.db.exec(readFileSync(new URL('../../database/manual/099b_agendar_contas_fixas.sql.desligado', import.meta.url), 'utf8'));
     expect(await jobs()).toEqual([{ schedule: '15 3 * * *', command: 'CALL public.generate_due_recurring_bills()' }]);
     await x.t.sql(`SELECT cron.unschedule('contas-fixas-diario')`);
   });
@@ -194,7 +209,8 @@ describe('isolamento e permissões', () => {
     }
     for (const who of [null, 'service'] as const)
       for (const [fn, args] of calls(bill)) expect(await x.rpcFails(who, fn, args), fn).toMatch(/permission denied/);
-    for (const tab of ['recurring_bills', 'recurring_bill_months']) expect(await x.t.fails(null, `SELECT * FROM ${tab}`)).toMatch(/permission denied/);
+    for (const who of [null, 'service'] as const)
+      for (const tab of ['recurring_bills', 'recurring_bill_months']) expect(await x.t.fails(who, `SELECT * FROM ${tab}`)).toMatch(/permission denied/);
     expect(await x.t.as(manager, 'SELECT id FROM recurring_bills')).toEqual([{ id: bill.id }]);
     expect((await x.update(manager, bill, '2027-12-01')).updated).toBe(1);
   });

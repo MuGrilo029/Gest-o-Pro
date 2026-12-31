@@ -7,10 +7,10 @@
 --
 -- recurring_bills        a regra. Escrita só pelas funções abaixo.
 -- recurring_bill_months  qual conta pertence a qual mês. A chave (regra, mês) impede duplicar. transaction_id nulo significa
---                        só "excluída pelo lojista": a linha fica e a conta não volta.
+--                        só "excluída pelo lojista": a linha fica e a conta não volta (deleted_transaction_id guarda qual era).
 -- recurring_bill_runs    registro das execuções do job. Sem acesso de usuários.
 --
--- Não cria nem altera nenhum lançamento existente e NÃO agenda o job (ver 099b_agendar_contas_fixas.sql).
+-- Não cria nem altera nenhum lançamento existente e NÃO agenda o job (ver database/manual/099b_agendar_contas_fixas.sql.desligado).
 -- Não há opção de teste: o "hoje" vem sempre de _recurring_today(), que os testes substituem no banco de teste.
 -- Requer 066, 081, 089 e 095. Idempotente.
 --
@@ -20,6 +20,7 @@
 -- >>> REVERTER
 -- BEGIN;
 -- DROP TRIGGER IF EXISTS transactions_recurring_unlink ON public.transactions;
+-- DROP TRIGGER IF EXISTS transactions_recurring_audit_delete ON public.transactions;
 -- DROP TRIGGER IF EXISTS categories_recurring_rename ON public.categories;
 -- DROP PROCEDURE IF EXISTS public.generate_due_recurring_bills();
 -- DROP FUNCTION IF EXISTS public._generate_store_recurring_bills(uuid);
@@ -50,6 +51,8 @@
 -- DROP TABLE IF EXISTS public.recurring_bill_runs;
 -- DROP FUNCTION IF EXISTS public.tg_recurring_unlink();
 -- DROP FUNCTION IF EXISTS public.tg_recurring_category_rename();
+-- DROP FUNCTION IF EXISTS public.tg_recurring_audit_delete();
+-- DROP FUNCTION IF EXISTS public._recurring_audit(uuid, text, integer, jsonb);  -- o que já foi gravado em admin_audit_logs fica
 -- ALTER TABLE public.transactions DROP CONSTRAINT IF EXISTS transactions_store_id_id_key;
 -- CREATE OR REPLACE FUNCTION public._store_delete_tables()
 -- RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
@@ -99,6 +102,7 @@ CREATE TABLE IF NOT EXISTS public.recurring_bill_months (
   month                 date        NOT NULL CHECK (EXTRACT(day FROM month) = 1),
   store_id              uuid        NOT NULL,
   transaction_id        uuid,
+  deleted_transaction_id uuid,                -- conta excluída direto em transactions: usado na auditoria
   generated_amount      numeric(12,2) NOT NULL,
   generated_due_date    date        NOT NULL,
   generated_description text        NOT NULL,
@@ -112,6 +116,8 @@ CREATE TABLE IF NOT EXISTS public.recurring_bill_months (
     REFERENCES public.transactions (store_id, id) ON DELETE NO ACTION ON UPDATE NO ACTION
 );
 CREATE INDEX IF NOT EXISTS idx_recurring_bill_months_transaction ON public.recurring_bill_months (store_id, transaction_id);
+CREATE INDEX IF NOT EXISTS idx_recurring_bill_months_deleted ON public.recurring_bill_months (store_id, deleted_transaction_id)
+  WHERE deleted_transaction_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_recurring_bill_months_bill ON public.recurring_bill_months (store_id, recurring_bill_id);
 
 CREATE TABLE IF NOT EXISTS public.recurring_bill_runs (
@@ -128,7 +134,8 @@ CREATE TABLE IF NOT EXISTS public.recurring_bill_runs (
 ALTER TABLE public.recurring_bills ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_bill_months ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_bill_runs ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.recurring_bills, public.recurring_bill_months FROM PUBLIC, anon, authenticated;
+-- service_role também não: nenhuma função do servidor usa essas tabelas (tudo passa pelas funções abaixo).
+REVOKE ALL ON public.recurring_bills, public.recurring_bill_months FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON public.recurring_bill_runs FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.recurring_bills, public.recurring_bill_months TO authenticated;
 
@@ -345,6 +352,15 @@ BEGIN
   RETURN p_from;
 END $$;
 
+-- Auditoria, na mesma transação da ação (sem log, sem ação). admin_id = quem fez, mesmo sem ser admin da plataforma.
+CREATE OR REPLACE FUNCTION public._recurring_audit(p_store uuid, p_action text, p_count integer, p_ids jsonb)
+RETURNS void LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  PERFORM public._recurring_internal_only();
+  INSERT INTO public.admin_audit_logs (admin_id, store_id, action, details)
+  VALUES (auth.uid(), p_store, p_action, jsonb_build_object('count', p_count) || p_ids);
+END $$;
+
 -- 5) Criação das contas ----------------------------------------------------------------------------------------------
 -- Um só comando: a conta só nasce para o mês realmente inserido. Quem chama já travou a loja e a regra.
 CREATE OR REPLACE FUNCTION public._recurring_create_months(p_bill uuid, p_months date[])
@@ -439,6 +455,11 @@ BEGIN
       RAISE EXCEPTION 'ID_EM_USO: não foi possível salvar. Abra o cadastro de novo.' USING ERRCODE = 'P0001';
     END IF;
     PERFORM public._generate_recurring_bill(p_id);
+    IF public.is_platform_admin() THEN
+      PERFORM public._recurring_audit(v_store, 'recurring_bill_create', count(*)::integer,
+                jsonb_build_object('bill_ids', jsonb_build_array(p_id), 'transaction_ids', COALESCE(jsonb_agg(m.transaction_id), '[]'::jsonb)))
+         FROM public.recurring_bill_months m WHERE m.recurring_bill_id = p_id;
+    END IF;
   END IF;
   RETURN jsonb_build_object('bill', public._recurring_bill_json(r), 'replayed', v_replayed, 'created',
     (SELECT count(*) FROM public.recurring_bill_months m WHERE m.recurring_bill_id = p_id AND m.transaction_id IS NOT NULL));
@@ -530,7 +551,7 @@ BEGIN
   UPDATE public.recurring_bills b
      SET description = btrim(p_description), category = p_category, amount = p_amount, due_day = p_due_day,
          has_boleto = p_has_boleto, version = b.version + 1, last_request_id = p_request_id, updated_by = auth.uid(), updated_at = now()
-   WHERE b.id = p_id
+   WHERE b.id = p_id AND b.store_id = v_store
   RETURNING * INTO r;
 
   -- Conta e valores gerados juntos: sem isso, a próxima edição não reconheceria a conta como intacta.
@@ -550,6 +571,13 @@ BEGIN
   GET DIAGNOSTICS v_updated = ROW_COUNT;
 
   v_created := v_created + public._generate_recurring_bill(p_id);
+  IF public.is_platform_admin() THEN
+    -- created_at = now(): só os meses criados nesta chamada.
+    PERFORM public._recurring_audit(v_store, 'recurring_bill_update', v_updated + v_created,
+      jsonb_build_object('bill_ids', jsonb_build_array(p_id), 'transaction_ids', COALESCE(to_jsonb(v_ids), '[]'::jsonb),
+        'created_transaction_ids', (SELECT COALESCE(jsonb_agg(m.transaction_id), '[]'::jsonb) FROM public.recurring_bill_months m
+                                     WHERE m.recurring_bill_id = p_id AND m.created_at = now())));
+  END IF;
   RETURN jsonb_build_object('bill', public._recurring_bill_json(r), 'replayed', false, 'effective_month', v_start,
     'shifted', v_start <> p_from_month, 'updated', v_updated, 'created', v_created,
     'next_year', (SELECT count(*) FROM public._recurring_missing_months(p_id, r.start_month, r.end_month, v_year + 1)),
@@ -562,6 +590,7 @@ DECLARE
   v_store uuid := public._recurring_require('end', false);
   v_ids uuid[];
   v_removed integer;
+  v_created integer;
   v_kept jsonb;
   r public.recurring_bills;
 BEGIN
@@ -577,7 +606,7 @@ BEGIN
 
   UPDATE public.recurring_bills b
      SET end_month = p_end_month, version = b.version + 1, last_request_id = p_request_id, updated_by = auth.uid(), updated_at = now()
-   WHERE b.id = p_id
+   WHERE b.id = p_id AND b.store_id = v_store
   RETURNING * INTO r;
 
   -- Comandos separados: em um só CTE, o gatilho de transactions mexeria na mesma linha (erro 27000).
@@ -593,9 +622,14 @@ BEGIN
   DELETE FROM public.recurring_bill_months m WHERE m.recurring_bill_id = p_id AND m.transaction_id = ANY (v_ids);
   DELETE FROM public.transactions t WHERE t.store_id = v_store AND t.id = ANY (v_ids);
   GET DIAGNOSTICS v_removed = ROW_COUNT;
+  v_created := public._generate_recurring_bill(p_id);
+  PERFORM public._recurring_audit(v_store, 'recurring_bill_end', v_removed,
+    jsonb_build_object('bill_ids', jsonb_build_array(p_id), 'transaction_ids', COALESCE(to_jsonb(v_ids), '[]'::jsonb),
+      'created_transaction_ids', (SELECT COALESCE(jsonb_agg(m.transaction_id), '[]'::jsonb) FROM public.recurring_bill_months m
+                                   WHERE m.recurring_bill_id = p_id AND m.created_at = now())));
 
   RETURN jsonb_build_object('bill', public._recurring_bill_json(r), 'replayed', false, 'removed', v_removed,
-    'created', public._generate_recurring_bill(p_id),
+    'created', v_created,
     'next_year', (SELECT count(*) FROM public._recurring_missing_months(p_id, r.start_month, r.end_month,
                                                                        EXTRACT(year FROM public._recurring_today())::integer + 1)),
     'kept', v_kept);
@@ -611,6 +645,8 @@ DECLARE
   v_id uuid;
   v_created integer := 0;
   v_failed integer := 0;
+  v_n integer;
+  v_done uuid[] := '{}';
 BEGIN
   v_ids := ARRAY(
     SELECT b.id FROM public.recurring_bills b
@@ -619,12 +655,20 @@ BEGIN
      ORDER BY b.created_at, b.id LIMIT 26);
   FOREACH v_id IN ARRAY v_ids[1:25] LOOP
     BEGIN
-      v_created := v_created + public._generate_recurring_bill(v_id);
+      v_n := public._generate_recurring_bill(v_id);
+      v_created := v_created + v_n;
+      IF v_n > 0 THEN v_done := v_done || v_id; END IF;
     EXCEPTION WHEN others THEN
       v_failed := v_failed + 1;
       RAISE WARNING 'contas fixas: regra % falhou (%)', v_id, SQLSTATE;
     END;
   END LOOP;
+  IF v_created > 0 AND public.is_platform_admin() THEN
+    PERFORM public._recurring_audit(v_store, 'recurring_bill_generate', v_created,
+      jsonb_build_object('bill_ids', to_jsonb(v_done), 'transaction_ids',
+        (SELECT COALESCE(jsonb_agg(m.transaction_id), '[]'::jsonb) FROM public.recurring_bill_months m
+          WHERE m.recurring_bill_id = ANY (v_done) AND m.created_at = now())));
+  END IF;
   RETURN jsonb_build_object('created', v_created, 'processed', LEAST(cardinality(v_ids), 25), 'failed', v_failed,
     -- Sem avanço, não pede outra chamada: evita repetir para sempre quando todas falham.
     'more', cardinality(v_ids) > 25 AND v_created > 0);
@@ -643,6 +687,11 @@ BEGIN
     RAISE EXCEPTION 'MES_FORA_DO_PERIODO: a conta deste mês não pode ser criada.' USING ERRCODE = 'P0001';
   END IF;
   v_created := public._recurring_create_months(p_id, ARRAY[p_month]);
+  IF v_created > 0 AND public.is_platform_admin() THEN
+    PERFORM public._recurring_audit(v_store, 'recurring_bill_month_create', v_created,
+      jsonb_build_object('bill_ids', jsonb_build_array(p_id), 'transaction_ids',
+        (SELECT jsonb_build_array(m.transaction_id) FROM public.recurring_bill_months m WHERE m.recurring_bill_id = p_id AND m.month = p_month)));
+  END IF;
   RETURN (SELECT jsonb_build_object('status', CASE WHEN v_created = 1 THEN 'created' ELSE 'already_handled' END,
                                     'month', m.month, 'transaction_id', m.transaction_id)
             FROM public.recurring_bill_months m WHERE m.recurring_bill_id = p_id AND m.month = p_month);
@@ -690,7 +739,8 @@ BEGIN
 END $$;
 
 -- Todas as lojas, com COMMIT por loja. Sem SECURITY DEFINER e sem SET: o Postgres não aceita COMMIT com eles.
--- Por isso, todo nome aqui é qualificado.
+-- Por isso, todo nome aqui é qualificado. A trava de sessão atravessa os COMMITs: uma segunda execução sai sem fazer nada.
+-- Se a execução quebrar, a trava cai quando a conexão fecha (a do pg_cron fecha ao fim do job).
 CREATE OR REPLACE PROCEDURE public.generate_due_recurring_bills()
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -701,6 +751,10 @@ DECLARE
 BEGIN
   IF session_user <> 'postgres' THEN
     RAISE EXCEPTION 'SEM_PERMISSAO: só o agendador gera as contas de todas as lojas.' USING ERRCODE = '42501';
+  END IF;
+  IF NOT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtextextended('generate_due_recurring_bills', 0)) THEN
+    RAISE NOTICE 'contas fixas: outra execução em andamento';
+    RETURN;
   END IF;
   INSERT INTO public.recurring_bill_runs (run_date) VALUES (public._recurring_today()) RETURNING id INTO v_run;
   COMMIT;
@@ -722,6 +776,7 @@ BEGIN
   END LOOP;
   UPDATE public.recurring_bill_runs r SET finished_at = pg_catalog.clock_timestamp() WHERE r.id = v_run;
   COMMIT;
+  PERFORM pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended('generate_due_recurring_bills', 0));
 END $$;
 
 -- 8) Gatilhos --------------------------------------------------------------------------------------------------------
@@ -729,7 +784,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.tg_recurring_unlink()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  UPDATE public.recurring_bill_months m SET transaction_id = NULL
+  UPDATE public.recurring_bill_months m SET transaction_id = NULL, deleted_transaction_id = OLD.id
    WHERE m.store_id = OLD.store_id AND m.transaction_id = OLD.id;
   RETURN OLD;
 END $$;
@@ -737,19 +792,43 @@ DROP TRIGGER IF EXISTS transactions_recurring_unlink ON public.transactions;
 CREATE TRIGGER transactions_recurring_unlink BEFORE DELETE ON public.transactions
   FOR EACH ROW EXECUTE FUNCTION public.tg_recurring_unlink();
 
--- Categoria renomeada. A tela troca o nome em todos os lançamentos da loja que usam o texto antigo, sem filtrar o tipo:
--- os valores gerados acompanham, para a conta seguir intacta. Nomes podem se repetir na loja (sem unicidade no banco):
--- a regra só muda se não sobrar outra categoria de despesa ou de fornecedor com o nome antigo.
-CREATE OR REPLACE FUNCTION public.tg_recurring_category_rename()
+-- Registra a exclusão em lote (2 ou mais contas fixas no mesmo comando) e qualquer exclusão feita por admin da plataforma.
+-- Encerrar e excluir loja apagam antes as linhas dos meses: não passam por aqui (cada um tem o próprio registro).
+CREATE OR REPLACE FUNCTION public.tg_recurring_audit_delete()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  UPDATE public.recurring_bills b SET category = NEW.name, version = b.version + 1, updated_at = now()
-   WHERE b.store_id = OLD.store_id AND b.category = OLD.name
-     AND NOT EXISTS (SELECT 1 FROM public.categories c
-                      WHERE c.store_id = OLD.store_id AND c.name = OLD.name AND c.id <> OLD.id
-                        AND c.type IN ('EXPENSE', 'SUPPLIER'));
+  PERFORM public._recurring_audit(m.store_id, 'recurring_bill_accounts_delete', count(*)::integer,
+            jsonb_build_object('bill_ids', jsonb_agg(DISTINCT m.recurring_bill_id), 'transaction_ids', jsonb_agg(o.id)))
+     FROM old_rows o
+     JOIN public.recurring_bill_months m ON m.store_id = o.store_id AND m.deleted_transaction_id = o.id
+    GROUP BY m.store_id
+   HAVING count(*) > 1 OR public.is_platform_admin();
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS transactions_recurring_audit_delete ON public.transactions;
+CREATE TRIGGER transactions_recurring_audit_delete AFTER DELETE ON public.transactions
+  REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION public.tg_recurring_audit_delete();
+
+-- Categoria renomeada. A tela troca o nome em todos os lançamentos da loja que usam o texto antigo, sem filtrar o tipo:
+-- a regra e os valores gerados sempre acompanham, mesmo que outra categoria da loja mantenha o nome antigo (nomes podem
+-- se repetir: sem unicidade no banco).
+CREATE OR REPLACE FUNCTION public.tg_recurring_category_rename()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_bills uuid[];
+BEGIN
+  WITH u AS (
+    UPDATE public.recurring_bills b SET category = NEW.name, version = b.version + 1, updated_at = now()
+     WHERE b.store_id = OLD.store_id AND b.category = OLD.name
+    RETURNING b.id
+  )
+  SELECT array_agg(u.id) INTO v_bills FROM u;
   UPDATE public.recurring_bill_months m SET generated_category = NEW.name
    WHERE m.store_id = OLD.store_id AND m.generated_category = OLD.name;
+  IF v_bills IS NOT NULL AND public.is_platform_admin() THEN
+    PERFORM public._recurring_audit(OLD.store_id, 'recurring_bill_category_rename', cardinality(v_bills),
+      jsonb_build_object('bill_ids', to_jsonb(v_bills)));
+  END IF;
   RETURN NULL;
 END $$;
 DROP TRIGGER IF EXISTS categories_recurring_rename ON public.categories;
@@ -790,7 +869,8 @@ REVOKE ALL ON FUNCTION
   public._recurring_bill_json(public.recurring_bills), public._recurring_bill_plan(uuid, text, date, uuid),
   public._recurring_update_start(public.recurring_bills, date, uuid), public._recurring_create_months(uuid, date[]),
   public._generate_recurring_bill(uuid), public._generate_store_recurring_bills(uuid),
-  public.tg_recurring_unlink(), public.tg_recurring_category_rename(),
+  public.tg_recurring_unlink(), public.tg_recurring_category_rename(), public.tg_recurring_audit_delete(),
+  public._recurring_audit(uuid, text, integer, jsonb),
   public.create_recurring_bill(uuid, text, text, numeric, integer, boolean, date, date),
   public.preview_recurring_bill_change(uuid, text, date, uuid),
   public.update_recurring_bill(uuid, uuid, integer, date, text, text, numeric, integer, boolean, uuid),

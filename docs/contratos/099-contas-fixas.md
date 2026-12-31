@@ -8,13 +8,13 @@ Para o front. Desenho: versão 3.4. Chamadas por `supabase.rpc(nome, { parâmetr
 - Datas em texto `AAAA-MM-DD`. Meses sempre no dia 1 (`2027-01-01`).
 - O "hoje" é o de Brasília, calculado no banco.
 - Todas devolvem um objeto JSON. Erro vem em `error.message` no formato `CODIGO: texto em português`. Use o código, não o texto.
-- Renomear categoria atualiza a regra no banco (e a `version`), salvo se outra categoria de despesa ou fornecedor da loja mantiver o nome antigo.
+- Renomear categoria sempre atualiza a regra no banco (e a `version`) e o `generated_category`, mesmo se outra categoria da loja mantiver o nome antigo.
 - `bill` é a regra atualizada: `id, description, category, amount, due_day, has_boleto, start_month, end_month, version, last_request_id, created_at, updated_at`.
 
 ## Leitura direta (SELECT)
 
 - `recurring_bills`: as regras da loja ativa.
-- `recurring_bill_months`: `recurring_bill_id, month, transaction_id, generated_amount, generated_due_date, generated_description, generated_category, generated_has_boleto, created_at`.
+- `recurring_bill_months`: `recurring_bill_id, month, transaction_id, generated_amount, generated_due_date, generated_description, generated_category, generated_has_boleto, created_at, deleted_transaction_id` (este é só da auditoria; a tela não usa).
   - Linha com `transaction_id` nulo: conta **excluída** pelo lojista.
   - Mês dentro do período e sem linha: **não gerada** (até o mês atual) ou ainda não criada (ano seguinte).
   - `generated_due_date` é o vencimento a restaurar ao reabrir um boleto pago.

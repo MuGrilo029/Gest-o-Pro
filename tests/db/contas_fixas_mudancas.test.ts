@@ -277,20 +277,80 @@ describe('renomear categoria', () => {
     expect(await ruleCategory(theirs.bill.id)).toEqual({ category: 'Fixas', version: 1 });
     expect((await x.update(owner, { ...bill, version: 2 }, '2027-06-01', { p_category: 'Custos' })).updated).toBe(7);
   });
-  it.each(['EXPENSE', 'SUPPLIER'])('outra categoria %s com o mesmo nome: a regra fica, e as contas seguem intactas', async type => {
+  it.each(['EXPENSE', 'SUPPLIER', 'PRODUCT'])('outra categoria %s com o mesmo nome: a regra acompanha e as contas seguem intactas', async type => {
     await category('Fixas', type);
     const renamed = await category('Fixas', 'EXPENSE');
     const { bill } = await yearly();
     await rename(renamed, 'Fixas', 'Custos');
-    expect(await ruleCategory(bill.id)).toEqual({ category: 'Fixas', version: 1 });
+    expect(await ruleCategory(bill.id)).toEqual({ category: 'Custos', version: 2 });
     const p = await x.preview(owner, bill, 'UPDATE', '2027-06-01');
     expect(p).toMatchObject({ updated: 7, kept: [] });
   });
-  it('homônima de produto não segura a regra', async () => {
-    await category('Fixas', 'PRODUCT');
-    const renamed = await category('Fixas', 'EXPENSE');
+});
+
+describe('auditoria', () => {
+  const logs = () => x.t.sql<{ action: string; admin_id: string; details: any }>(
+    `SELECT action, admin_id, details FROM admin_audit_logs WHERE store_id = $1 AND action LIKE 'recurring%' ORDER BY created_at, action`, [s]);
+  const actions = async () => (await logs()).map(l => l.action);
+  const platformAdmin = async () => {
+    const admin = await x.t.createUser(`adm-${id()}@teste.local`, { platformAdmin: true });
+    await x.t.addMember(s, admin, 'OWNER');
+    return admin;
+  };
+
+  it('encerrar grava loja, usuário, contagem e ids; repetir não grava de novo', async () => {
+    const { bill, acc } = await yearly();
+    expect(await logs()).toEqual([]);
+    const args = x.endArgs(bill, '2027-08-01');
+    await x.rpc(owner, 'end_recurring_bill', args);
+    await x.rpc(owner, 'end_recurring_bill', args);
+    const [l, ...rest] = await logs();
+    expect(rest).toEqual([]);
+    expect(l).toMatchObject({ action: 'recurring_bill_end', admin_id: owner, details: { count: 4, bill_ids: [bill.id] } });
+    expect([...l.details.transaction_ids].sort()).toEqual(acc.slice(8).map(a => a.id).sort());
+  });
+  it('excluir várias contas num comando grava um registro; uma só, ou lançamento comum, não', async () => {
+    const { bill, acc } = await yearly();
+    await own('DELETE FROM transactions WHERE id = $1', [acc[0].id]);
+    await own(`INSERT INTO transactions (description, amount, type, category, due_date, status, store_id) VALUES ('a', 1, 'EXPENSE', 'b', '2027-02-10', 'PAID', $1), ('c', 1, 'EXPENSE', 'b', '2027-02-10', 'PAID', $1)`, [s]);
+    await own(`DELETE FROM transactions WHERE category = 'b'`);
+    expect(await logs()).toEqual([]);
+    const ids = acc.slice(5, 8).map(a => a.id);
+    await own('DELETE FROM transactions WHERE id = ANY ($1)', [ids]);
+    const [l, ...rest] = await logs();
+    expect(rest).toEqual([]);
+    expect(l).toMatchObject({ action: 'recurring_bill_accounts_delete', admin_id: owner, details: { count: 3, bill_ids: [bill.id] } });
+    expect([...l.details.transaction_ids].sort()).toEqual([...ids].sort());
+  });
+  it('admin da plataforma: cadastrar, editar, excluir uma conta, renomear categoria e encerrar ficam registrados', async () => {
+    await x.t.sql(`INSERT INTO categories (name, type, store_id) VALUES ('Fixas', 'EXPENSE', $1)`, [s]);
+    const admin = await platformAdmin();
+    const { bill } = await x.create(admin, { p_start_month: '2027-06-01' });
+    const u = await x.update(admin, bill, '2027-06-01');
+    const [first] = await x.accounts(bill.id);
+    await x.t.as(admin, 'DELETE FROM transactions WHERE id = $1', [first.id]);
+    await x.t.as(admin, `UPDATE categories SET name = 'Custos' WHERE name = 'Fixas'`);
+    await x.t.as(admin, `UPDATE transactions SET category = 'Custos' WHERE category = 'Fixas'`);
+    await x.end(admin, { ...u.bill, version: u.bill.version + 1 }, '2027-08-01');
+    const all = await logs();
+    expect(all.map(l => [l.action, l.details.count])).toEqual([['recurring_bill_create', 7], ['recurring_bill_update', 7],
+      ['recurring_bill_accounts_delete', 1], ['recurring_bill_category_rename', 1], ['recurring_bill_end', 4]]);
+    expect(all.every(l => l.admin_id === admin)).toBe(true);
+    expect(all[0].details.transaction_ids).toHaveLength(7);
+  });
+  it('admin da plataforma: gerar o que falta e criar um mês ficam registrados', async () => {
     const { bill } = await yearly();
-    await rename(renamed, 'Fixas', 'Custos');
-    expect((await ruleCategory(bill.id)).category).toBe('Custos');
+    const admin = await platformAdmin();
+    await x.t.sql(`DELETE FROM recurring_bill_months WHERE recurring_bill_id = $1 AND month IN ('2027-04-01', '2027-09-01')`, [bill.id]);
+    await x.rpc(admin, 'generate_my_recurring_bills');
+    await x.rpc(admin, 'create_recurring_bill_month', { p_id: bill.id, p_month: '2027-04-01' });
+    await x.rpc(admin, 'generate_my_recurring_bills');   // nada a criar: não grava
+    expect((await logs()).map(l => [l.action, l.details.count, l.details.transaction_ids.length]))
+      .toEqual([['recurring_bill_generate', 1, 1], ['recurring_bill_month_create', 1, 1]]);
+  });
+  it('dono cadastrando e editando não grava', async () => {
+    const { bill } = await yearly();
+    await x.update(owner, bill, '2027-06-01');
+    expect(await actions()).toEqual([]);
   });
 });
