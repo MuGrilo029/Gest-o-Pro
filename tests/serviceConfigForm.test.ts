@@ -159,3 +159,107 @@ describe('troca de modelo', () => {
     expect(hasAnswerValues({ 'c1:check:0': true })).toBe(true);
   });
 });
+
+const confirmButtonDisabled = (html: string) => {
+  const idx = html.indexOf('Confirmar Configuração');
+  expect(idx).toBeGreaterThan(-1);
+  const start = html.lastIndexOf('<button', idx);
+  return html.slice(start, idx).includes('disabled');
+};
+
+const legacyWithoutSnapshot = JSON.stringify({
+  custom: true,
+  modelId: 'm-gone',
+  modelName: 'Mesa antiga',
+  modelVersion: 2,
+  description: 'Modelo: Mesa antiga (v2)',
+  measures: 'Largura: 80 cm',
+  answers: { 'f-ref': 'Freijó' },
+  observations: 'Entregar até sexta',
+});
+
+describe('gate do módulo Produção sob medida', () => {
+  it('módulo desligado: não mostra "Por produção" nem o seletor Interno/Terceirizado', () => {
+    storeState.detailed = false;
+    storeState.publishedModels = [];
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: undefined, onConfirm: () => {} })
+    );
+    expect(html).not.toContain('Por produção');
+    expect(html).not.toContain('Terceirizado');
+    expect(html).not.toContain('Escolha um modelo da loja');
+    expect(html).toContain('Observações (Opcional)');
+  });
+
+  it('módulo ligado: mostra "Por produção" e "Terceirizado"', () => {
+    storeState.detailed = true;
+    storeState.publishedModels = [];
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: undefined, onConfirm: () => {} })
+    );
+    expect(html).toContain('Por produção');
+    expect(html).toContain('Terceirizado');
+  });
+
+  it('módulo desligado: JSON legado (custom com modelId) aparece no textarea, sem perder dados', () => {
+    storeState.detailed = false;
+    storeState.publishedModels = [];
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: reopenedQuoteSpecs, onConfirm: () => {} })
+    );
+    expect(html).toContain('m-draft');
+    expect(html).toContain('Carvalho europeu');
+  });
+
+  it('módulo desligado: JSON legado sem modelId também aparece no textarea', () => {
+    storeState.detailed = false;
+    storeState.publishedModels = [];
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: legacyWithoutSnapshot, onConfirm: () => {} })
+    );
+    expect(html).toContain('Mesa antiga');
+    expect(html).toContain('Entregar até sexta');
+  });
+
+  it('módulo desligado: texto de terceirização simples continua no textarea', () => {
+    storeState.detailed = false;
+    storeState.publishedModels = [];
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: 'Vidro temperado 8mm', onConfirm: () => {} })
+    );
+    expect(html).toContain('Vidro temperado 8mm');
+  });
+});
+
+describe('orçamento legado com módulo ligado e sem modelo publicado', () => {
+  it('pode ser reconfirmado sem alterações (botão não fica travado)', () => {
+    storeState.detailed = true;
+    storeState.publishedModels = [];
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: legacyWithoutSnapshot, onConfirm: () => {} })
+    );
+    expect(html).toContain('Dados do modelo anterior');
+    expect(html).toContain('Mesa antiga');
+    expect(confirmButtonDisabled(html)).toBe(false);
+  });
+
+  it('sem JSON salvo e sem modelo, o botão continua travado', () => {
+    storeState.detailed = true;
+    storeState.publishedModels = [];
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: undefined, onConfirm: () => {} })
+    );
+    expect(confirmButtonDisabled(html)).toBe(true);
+  });
+
+  it('legado custom sem modelId, com módulo ligado, mostra o resumo e pode ser reconfirmado', () => {
+    storeState.detailed = true;
+    storeState.publishedModels = [];
+    const legacyNoModel = JSON.stringify({ custom: true, description: 'Painel sob medida', measures: '2 x 3 m' });
+    const html = renderToString(
+      React.createElement(ServiceConfigForm, { item, initialSpecs: legacyNoModel, onConfirm: () => {} })
+    );
+    expect(html).toContain('Painel sob medida');
+    expect(confirmButtonDisabled(html)).toBe(false);
+  });
+});
