@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Product } from '../types';
-import { Button, Badge, alertDialog } from './UI';
+import { Button, Badge, alertDialog, confirmDialog } from './UI';
 import { Upload, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { useStore } from '../contexts/StoreContext';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
@@ -9,6 +9,7 @@ import {
   ConfigModel,
   CustomProductionAnswers,
   ModelFieldsRenderer,
+  buildModelSnapshot,
   collectRequiredFields,
   isAnswerFilled,
 } from './CustomProductionConfigurator';
@@ -28,80 +29,154 @@ interface ServiceConfigFormProps {
   onConfirm: (type: 'INTERNAL' | 'OUTSOURCED', specs: string) => void;
 }
 
+export interface ServiceFormDraft {
+  type: 'INTERNAL' | 'OUTSOURCED';
+  specs: string;
+  selectedModelId: string;
+  /** Snapshot gravado no orçamento: mostra o modelo mesmo quando ele não está mais publicado (ex.: editado para rascunho). */
+  snapshotModel: ConfigModel | null;
+  answers: CustomProductionAnswers;
+  visualReference: string;
+  observations: string;
+  legacyCustomSpecs: LegacyCustomSpecs | null;
+}
+
+const isModelSnapshot = (value: unknown): value is ConfigModel =>
+  !!value && typeof value === 'object' && Array.isArray((value as ConfigModel).blocks);
+
+/** Estado inicial do formulário a partir do JSON já salvo no serviço. Função pura: sem efeitos colaterais. */
+export const draftFromSpecs = (initialSpecs: string | undefined, detailed: boolean): ServiceFormDraft => {
+  const blank: ServiceFormDraft = {
+    type: detailed ? 'INTERNAL' : 'OUTSOURCED',
+    specs: '',
+    selectedModelId: '',
+    snapshotModel: null,
+    answers: {},
+    visualReference: '',
+    observations: '',
+    legacyCustomSpecs: null,
+  };
+  if (!initialSpecs) return blank;
+  try {
+    const parsed = JSON.parse(initialSpecs);
+    if (typeof parsed === 'object' && parsed !== null) {
+      if (detailed && parsed.custom && parsed.modelId) {
+        const hasSnapshot = isModelSnapshot(parsed.modelSnapshot);
+        return {
+          ...blank,
+          type: 'INTERNAL',
+          selectedModelId: String(parsed.modelId),
+          snapshotModel: hasSnapshot ? parsed.modelSnapshot : null,
+          // Sem snapshot (orçamento antigo) mostra o resumo salvo se o modelo sair da lista.
+          legacyCustomSpecs: hasSnapshot ? null : {
+            description: parsed.description,
+            measures: parsed.measures,
+            material: parsed.material,
+            modelName: parsed.modelName,
+            observations: parsed.observations,
+            visualReference: parsed.visualReference,
+          },
+          answers: parsed.answers || {},
+          visualReference: parsed.visualReference || '',
+          observations: parsed.observations || '',
+        };
+      }
+      if (detailed && parsed.custom) {
+        return {
+          ...blank,
+          type: 'INTERNAL',
+          legacyCustomSpecs: {
+            description: parsed.description,
+            measures: parsed.measures,
+            material: parsed.material,
+            modelName: parsed.modelName,
+            observations: parsed.observations,
+            visualReference: parsed.visualReference,
+          },
+          observations: parsed.observations || '',
+          visualReference: parsed.visualReference || '',
+        };
+      }
+      if (detailed) {
+        return {
+          ...blank,
+          type: 'INTERNAL',
+          observations: parsed.observations || '',
+          visualReference: parsed.visualReference || '',
+        };
+      }
+      return blank;
+    }
+    return { ...blank, specs: initialSpecs, type: 'OUTSOURCED' };
+  } catch {
+    return { ...blank, specs: initialSpecs, type: 'OUTSOURCED' };
+  }
+};
+
+/** Há alguma resposta preenchida? Usado para pedir confirmação antes de trocar de modelo. */
+export const hasAnswerValues = (answers: CustomProductionAnswers): boolean =>
+  Object.values(answers).some(v => v !== undefined && v !== '' && v !== false && !(Array.isArray(v) && v.length === 0));
+
 export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, initialSpecs, onConfirm }) => {
   const { isModuleEnabled, activeStore } = useStore();
   // "Por produção" só aparece quando o módulo Produção sob medida está ativo para a loja.
   const detailed = isModuleEnabled('custom_production');
-  const [type, setType] = useState<'INTERNAL' | 'OUTSOURCED'>(detailed ? 'INTERNAL' : 'OUTSOURCED');
-  const [specs, setSpecs] = useState('');
+  const [init] = useState(() => draftFromSpecs(initialSpecs, detailed));
+  const [type, setType] = useState<'INTERNAL' | 'OUTSOURCED'>(init.type);
+  const [specs, setSpecs] = useState(init.specs);
   const [models, setModels] = useState<ConfigModel[]>(() =>
     (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(m => m.status === 'PUBLICADO')
   );
-  const [selectedModelId, setSelectedModelId] = useState('');
-  const [answers, setAnswers] = useState<CustomProductionAnswers>({});
-  const [visualReference, setVisualReference] = useState('');
-  const [observations, setObservations] = useState('');
-  const [legacyCustomSpecs, setLegacyCustomSpecs] = useState<LegacyCustomSpecs | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState(init.selectedModelId);
+  const [snapshotModel, setSnapshotModel] = useState<ConfigModel | null>(init.snapshotModel);
+  const [answers, setAnswers] = useState<CustomProductionAnswers>(init.answers);
+  const [visualReference, setVisualReference] = useState(init.visualReference);
+  const [observations, setObservations] = useState(init.observations);
+  const [legacyCustomSpecs, setLegacyCustomSpecs] = useState<LegacyCustomSpecs | null>(init.legacyCustomSpecs);
   const [isUploading, setIsUploading] = useState(false);
 
+  // Efeito de troca de loja. Roda também na montagem, antes do efeito do initialSpecs, que reaplica o rascunho.
   useEffect(() => {
     setModels(
       (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(m => m.status === 'PUBLICADO')
     );
     setSelectedModelId('');
+    setSnapshotModel(null);
     setAnswers({});
     setVisualReference('');
     setObservations('');
     setLegacyCustomSpecs(null);
   }, [activeStore?.id]);
 
+  // Sempre aplica o rascunho do serviço atual, inclusive vazio: nada de dados do serviço anterior.
   useEffect(() => {
-    if (!detailed) {
-      setType('OUTSOURCED');
-    }
-    if (initialSpecs) {
-      try {
-        const parsed = JSON.parse(initialSpecs);
-        if (typeof parsed === 'object' && parsed !== null) {
-          if (detailed && parsed.custom && parsed.modelId) {
-            setLegacyCustomSpecs(null);
-            setSelectedModelId(String(parsed.modelId));
-            setAnswers(parsed.answers || {});
-            setVisualReference(parsed.visualReference || '');
-            setObservations(parsed.observations || '');
-            setType('INTERNAL');
-          } else if (detailed && parsed.custom) {
-            setLegacyCustomSpecs({
-              description: parsed.description,
-              measures: parsed.measures,
-              material: parsed.material,
-              modelName: parsed.modelName,
-              observations: parsed.observations,
-              visualReference: parsed.visualReference,
-            });
-            setObservations(parsed.observations || '');
-            setVisualReference(parsed.visualReference || '');
-            setType('INTERNAL');
-          } else if (detailed) {
-            setLegacyCustomSpecs(null);
-            setObservations(parsed.observations || '');
-            setVisualReference(parsed.visualReference || '');
-            setType('INTERNAL');
-          }
-        } else {
-          setLegacyCustomSpecs(null);
-          setSpecs(initialSpecs);
-          setType('OUTSOURCED');
-        }
-      } catch {
-        setLegacyCustomSpecs(null);
-        setSpecs(initialSpecs);
-        setType('OUTSOURCED');
-      }
-    }
+    const draft = draftFromSpecs(initialSpecs, detailed);
+    setType(draft.type);
+    setSpecs(draft.specs);
+    setSelectedModelId(draft.selectedModelId);
+    setSnapshotModel(draft.snapshotModel);
+    setAnswers(draft.answers);
+    setVisualReference(draft.visualReference);
+    setObservations(draft.observations);
+    setLegacyCustomSpecs(draft.legacyCustomSpecs);
   }, [initialSpecs, detailed]);
 
-  const selectedModel = models.find(m => m.id === selectedModelId);
+  // Modelo publicado da loja tem prioridade; senão usa o snapshot salvo no orçamento.
+  const liveModel = models.find(m => m.id === selectedModelId);
+  const selectedModel = liveModel ?? (snapshotModel && snapshotModel.id === selectedModelId ? snapshotModel : undefined);
+
+  const chooseModel = async (modelId: string) => {
+    if (hasAnswerValues(answers)) {
+      const ok = await confirmDialog('Trocar de modelo apaga as respostas já preenchidas. Deseja continuar?', {
+        title: 'Trocar modelo',
+        confirmLabel: 'Trocar',
+      });
+      if (!ok) return;
+    }
+    setSelectedModelId(modelId);
+    setSnapshotModel(null);
+    setAnswers({});
+  };
   const requiredFields = useMemo(() => collectRequiredFields(selectedModel), [selectedModel]);
   const canConfirmInternal =
     !!selectedModel &&
@@ -144,6 +219,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
           modelId: selectedModel.id,
           modelName: selectedModel.name,
           modelVersion: selectedModel.version,
+          modelSnapshot: buildModelSnapshot(selectedModel, answers),
           answers,
           visualReference: visualReference || undefined,
           observations: observations.trim() || undefined,
@@ -233,10 +309,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedModelId(m.id);
-                      setAnswers({});
-                    }}
+                    onClick={() => chooseModel(m.id)}
                     className="text-left p-3.5 rounded-lg border border-wine-100 dark:border-slate-600 hover:border-wine-600 hover:bg-wine-50 dark:hover:bg-slate-700 transition-colors"
                   >
                     <div className="flex items-center justify-between">

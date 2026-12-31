@@ -184,11 +184,11 @@ export const buildModelSnapshot = (
   model: ConfigModel,
   answers: CustomProductionAnswers
 ): ConfigModel => {
+  // Copia a definição inteira do campo (obrigatoriedade, opções, unidade, limites): o snapshot precisa
+  // reabrir o formulário e validar sem depender do modelo vivo.
   const snapshotField = (field: ConfigField): ConfigField => ({
-    id: field.id,
-    label: field.label,
-    type: field.type,
-    ...(field.unit ? { unit: field.unit } : {}),
+    ...field,
+    ...(field.options ? { options: [...field.options] } : {}),
     ...(field.checklistItems ? { checklistItems: [...field.checklistItems] } : {}),
   });
 
