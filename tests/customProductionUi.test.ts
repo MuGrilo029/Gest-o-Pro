@@ -35,6 +35,7 @@ import {
   parseCustomSpecs,
   resolveFallbackDescription,
   resolveOrderDetailModel,
+  shouldShowModelAnswers,
 } from '../components/CustomProductionBoard';
 import {
   applyModelEdit,
@@ -269,6 +270,30 @@ describe('Configurador de Produção sob medida', () => {
     expect(fallback).toContain('Referência: Sala');
     expect(fallback).toContain('Dimensões - Checklist: ✓ Medidas confirmadas');
     expect(fallback).toContain('Dimensões / Braço - Checklist: ○ Braço aprovado');
+  });
+
+  it('snapshot sem respostas não mostra seções vazias e cai na descrição gravada', () => {
+    // Modelo só com campos: sem respostas, o snapshot não tem categorias nem blocos
+    const fieldsOnly: ConfigModel = {
+      ...sampleModel,
+      blocks: [
+        {
+          id: 'b1',
+          name: 'Briefing',
+          categories: [{ id: 'c1', name: 'Dados', fields: [{ id: 'f-text', label: 'Referência', type: 'text', required: false }], checklist: [] }],
+        },
+      ],
+    };
+    const emptySpec = buildCustomSpecs(fieldsOnly, {});
+    const parsed = parseCustomSpecs(JSON.stringify(emptySpec));
+    expect(parsed?.modelSnapshot?.blocks).toEqual([]);
+    expect(shouldShowModelAnswers(parsed?.modelSnapshot, parsed?.answers)).toBe(false);
+    expect(resolveFallbackDescription(parsed)).toBe(emptySpec.description);
+    expect(emptySpec.description).toContain('Modelo: Sofá sob medida (v2)');
+
+    const filled = buildCustomSpecs(fieldsOnly, { 'f-text': 'Sala' });
+    const filledParsed = parseCustomSpecs(JSON.stringify(filled));
+    expect(shouldShowModelAnswers(filledParsed?.modelSnapshot, filledParsed?.answers)).toBe(true);
   });
 
   it('OS sem snapshot não usa o modelo vivo quando a versão mudou e cai na descrição gravada', () => {

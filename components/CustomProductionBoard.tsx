@@ -13,8 +13,15 @@ import {
   CustomProductionFlow,
   ModelAnswersDetails,
   buildModelSnapshot,
+  buildModelAnswerSections,
   formatModelAnswersSummary,
 } from './CustomProductionConfigurator';
+
+/** Há seções de respostas para exibir? Snapshot sem respostas não tem nada para mostrar. */
+export const shouldShowModelAnswers = (
+  model: ConfigModel | undefined,
+  answers: CustomProductionAnswers | undefined
+): boolean => buildModelAnswerSections(model, answers).length > 0;
 
 // --- Produção sob medida ---
 // Usa a mesma tabela de OS (production_orders). Os detalhes sob medida ficam em `specs` (JSON com custom: true).
@@ -332,6 +339,8 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
     const storeModels = loadCustomProductionModels(activeStore?.id) as ConfigModel[];
     return resolveOrderDetailModel(selectedSpec, storeModels);
   }, [selectedSpec, activeStore?.id]);
+  // Snapshot vazio (sem respostas) não gera seções: cai na descrição gravada.
+  const showModelAnswers = shouldShowModelAnswers(selectedModel, selectedSpec?.answers);
 
   return (
     <div className="space-y-6">
@@ -385,7 +394,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
             <p><span className="font-semibold">Prazo:</span> {selected.deadline ? new Date(selected.deadline + 'T00:00:00').toLocaleDateString('pt-BR') : 'não informado'}</p>
             {selectedSpec?.material && <p><span className="font-semibold">Material:</span> {selectedSpec.material}</p>}
             {selectedSpec?.measures && <p><span className="font-semibold">Medidas:</span> {selectedSpec.measures}</p>}
-            {selectedModel && selectedSpec?.answers ? (
+            {selectedModel && selectedSpec?.answers && showModelAnswers ? (
               <ModelAnswersDetails model={selectedModel} answers={selectedSpec.answers} />
             ) : (
               <p className="whitespace-pre-wrap"><span className="font-semibold">Descrição:</span> {resolveFallbackDescription(selectedSpec)}</p>
