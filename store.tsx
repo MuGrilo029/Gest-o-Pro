@@ -834,6 +834,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Lançamentos com baixa em andamento: clique duplo não paga duas vezes.
   const payingBoletos = useRef(new Set<string>());
 
+  /**
+   * Parciais sem confirmação: por conta, o id da parte paga e o saldo antes dela. A próxima baixa confere essa parte
+   * antes de gravar e, se ela não chegou ao banco, reaproveita o id: uma chegada atrasada conflita em vez de duplicar.
+   */
+  const partialInDoubt = useRef(new Map<string, { paidId: string; before: number }>());
+
+  /** undefined = não há parcial pendente; 'unread' = não deu para conferir. `reduced`: o saldo já não é o de antes da parcial. */
+  const readPartialInDoubt = async (id: string) => {
+    const doubt = partialInDoubt.current.get(id);
+    if (!doubt) return undefined;
+    const [part, current] = await Promise.all([readTransactionRow(doubt.paidId), readTransactionRow(id)]);
+    if (part === undefined || current === undefined) return 'unread' as const;
+    return { ...doubt, part, current, reduced: !isStillOpen(current, doubt.before) };
+  };
+
+  const formatReais = (value: number) => `R$ ${Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
   /** Avisa por que a baixa não foi confirmada e, se o banco pode estar diferente da tela, recarrega. */
   const boletoNotPaid = async (result: Exclude<WriteResult, 'ok'>, name = 'boleto'): Promise<false> => {
     if (result !== 'refused') await refreshData(true);
@@ -864,17 +881,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addNotification(`Este ${name} já está pago.`, 'info');
       return false;
     }
-    const remaining = Math.round((original.amount - paid) * 100) / 100;
-    if (remaining < 0) {
-      addNotification(`O valor passa do saldo do ${name} (R$ ${original.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`, 'error');
-      return false;
-    }
     if (payingBoletos.current.has(id)) return false;
     payingBoletos.current.add(id);
     let notesSaved = true;
+    // A data do boleto é a do clique, então não conta como mudança. Sem a coluna, não há observação para comparar.
+    const isThisPayment = (row: Record<string, any>) => sameMoney(row.amount, paid) && row.payment_method === method
+      && (boleto || row.due_date === paidOn) && (!('payment_notes' in row) || (row.payment_notes ?? null) === notes);
 
     try {
-      if (remaining === 0) {
+      const doubt = await readPartialInDoubt(id);
+      if (doubt === 'unread') return await boletoNotPaid('unknown', name);
+      const part = doubt?.part;
+      if (doubt && part) {
+        const partValue = formatReais(part.amount);
+        const same = isThisPayment(part);
+        if (doubt.reduced) {
+          partialInDoubt.current.delete(id);
+          await refreshData(true);
+          if (same && isStillOpen(doubt.current, doubt.before - part.amount)) {
+            addNotification(`A baixa anterior de ${partValue} já estava gravada. Nada foi pago agora.`, 'info');
+            return true;
+          }
+          addNotification(`A baixa anterior de ${partValue} já estava gravada. Nada foi pago agora: confira o saldo antes de pagar de novo.`, 'error');
+          return false;
+        }
+        if (!same) {
+          await refreshData(true);
+          addNotification(`Uma baixa anterior de ${partValue} deste ${name} foi gravada, mas o saldo não foi reduzido. Nada foi pago agora: repita com os mesmos dados para concluir, ou exclua o lançamento pago de ${partValue}.`, 'error');
+          return false;
+        }
+      }
+
+      // Diferença menor que 1 centavo é baixa total. O arredondamento só tira o ruído da subtração.
+      const diff = Math.round((original.amount - amount) * 1e6) / 1e6;
+      const remaining = Math.round((original.amount - paid) * 100) / 100;
+      if (diff <= -0.01) {
+        addNotification(`O valor passa do saldo do ${name} (R$ ${original.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`, 'error');
+        return false;
+      }
+      if (diff < 0.01 || remaining <= 0) {
         const newDate = boleto ? { due_date: paidOn } : {};
         // A linha é reaproveitada: sem texto, o nulo só vai para limpar uma observação anterior.
         const written = await writeWithNotes(notes || original.paymentNotes ? notes : undefined, (notesField, onRefused) =>
@@ -896,8 +941,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!isStillOpen(current, original.amount)) return await boletoNotPaid('changed', name);
 
         // Parcial: a parte paga vira outra linha com a data do pagamento e a observação; o saldo fica no vencimento original.
-        const paidTrans: Transaction = { ...original, id: getUUID(), amount: paid, status: 'PAID', dueDate: paidOn, paymentMethod: method };
-        const inserted = await writeWithNotes(notes ?? undefined, (notesField, onRefused) => insertTransactionOnce({
+        const paidTrans: Transaction = { ...original, id: doubt?.paidId ?? getUUID(), amount: paid, status: 'PAID', dueDate: part?.due_date ?? paidOn, paymentMethod: method };
+        partialInDoubt.current.set(id, { paidId: paidTrans.id, before: original.amount });
+        // A parte paga já está no banco com estes mesmos dados: só falta reduzir o saldo.
+        const inserted = part ? { result: 'ok' as const, notesSaved: !notes || 'payment_notes' in part } : await writeWithNotes(notes ?? undefined, (notesField, onRefused) => insertTransactionOnce({
           id: paidTrans.id,
           description: paidTrans.description,
           amount: paidTrans.amount,
@@ -915,7 +962,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           sale_id: paidTrans.saleId || null,
           ...notesField
         }, onRefused));
-        if (inserted.result !== 'ok') return await boletoNotPaid(inserted.result, name);
+        if (inserted.result !== 'ok') {
+          // Recusa na primeira vez garante que nada foi gravado; depois de uma dúvida, pode ser a anterior que chegou.
+          if (inserted.result === 'refused' && !doubt) partialInDoubt.current.delete(id);
+          return await boletoNotPaid(inserted.result === 'refused' && doubt ? 'unknown' : inserted.result, name);
+        }
+        if (doubt && !part) {
+          // Com o id reaproveitado, o "já existe" pode ser a tentativa anterior, com outros dados.
+          const written = await readTransactionRow(paidTrans.id);
+          if (!written || !isThisPayment(written)) return await boletoNotPaid('unknown', name);
+        }
         notesSaved = inserted.notesSaved;
         paidTrans.paymentNotes = (notesSaved && notes) || undefined;
 
@@ -924,10 +980,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           row => !isPaidRow(row) && sameMoney(row.amount, remaining));
         if (reduced !== 'ok') {
           // A linha paga só sai se o saldo comprovadamente não foi reduzido; na dúvida ela fica, para a dívida não sumir.
-          const undone = reduced !== 'unknown' && await removeTransactionRow(paidTrans.id);
+          // Ao retomar, "mudou" pode ser a redução da tentativa anterior chegando agora: a linha paga também fica.
+          const undone = reduced !== 'unknown' && !(part && reduced === 'changed') && await removeTransactionRow(paidTrans.id);
+          if (undone) partialInDoubt.current.delete(id);
           return await boletoNotPaid(undone ? reduced : 'unknown', name);
         }
 
+        partialInDoubt.current.delete(id);
         setData((prev: any) => ({
           ...prev,
           transactions: [
@@ -970,13 +1029,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const todayStr = formatISO(new Date());
     const finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
     const previous = data.transactions.find((i: Transaction) => i.id === t.id);
-    // Marcar um boleto como pago por aqui também é baixa: vale a data do clique.
     // `previous` acompanha a recarga da tela; o que o usuário viu ao abrir o formulário é `expected`.
     const seen = expected ?? previous;
-    const paidNow = finalStatus === 'PAID' && !!seen && seen.status !== 'PAID' && isPayableBoleto(t);
-    // A edição não envia a observação do pagamento: vale a que está gravada. Só voltar para em aberto a apaga.
-    const reopened = finalStatus !== 'PAID' && !!previous?.paymentNotes;
-    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate, paymentNotes: reopened ? undefined : previous?.paymentNotes };
+    const payingNow = finalStatus === 'PAID' && !!seen && seen.status !== 'PAID';
+    // A edição não envia a observação do pagamento: vale a que está gravada. Voltar para em aberto a apaga, e pagar por aqui
+    // também: o texto que estava na linha em aberto é de outra baixa.
+    const clearNotes = !!previous?.paymentNotes && (finalStatus !== 'PAID' || payingNow);
+    // Marcar um boleto como pago por aqui também é baixa: vale a data do clique.
+    const paidNow = payingNow && isPayableBoleto(t);
+    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate, paymentNotes: clearNotes ? undefined : previous?.paymentNotes };
     const orphan = orphanedAttachment(previous?.attachmentUrl, ut.attachmentUrl, ut.id, data.transactions);
 
     const showUpdated = () => setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
@@ -994,8 +1055,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       installments_total: ut.installmentsTotal,
       current_installment: ut.currentInstallment,
       payment_method: ut.paymentMethod,
-      ...(reopened ? { payment_notes: null } : {})
+      ...(clearNotes ? { payment_notes: null } : {})
     };
+
+    // Uma parcial sem confirmação pode já ter gravado a parte paga: quitar o valor cheio por cima pagaria duas vezes.
+    if (payingNow) {
+      const name = isPayableBoleto(t) ? 'boleto' : 'lançamento';
+      const doubt = await readPartialInDoubt(ut.id);
+      if (doubt === 'unread') return await boletoNotPaid('unknown', name);
+      if (doubt?.part && !doubt.reduced) {
+        const partValue = formatReais(doubt.part.amount);
+        await refreshData(true);
+        addNotification(`Uma baixa anterior de ${partValue} deste ${name} foi gravada, mas o saldo não foi reduzido. Nada foi pago agora: repita a baixa parcial com os mesmos dados para concluir, ou exclua o lançamento pago de ${partValue}.`, 'error');
+        return false;
+      }
+      if (doubt?.reduced) {
+        partialInDoubt.current.delete(ut.id);
+        if (!isStillOpen(doubt.current, seen.amount)) return await boletoNotPaid('changed', name);
+      }
+    }
 
     // Baixa de boleto: a tela só mostra como pago depois que o banco confirma.
     if (paidNow) {
@@ -1033,7 +1111,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         has_boleto: ut.hasBoleto,
         attachment_url: ut.attachmentUrl || null,
         installments_total: ut.installmentsTotal,
-        current_installment: ut.currentInstallment
+        current_installment: ut.currentInstallment,
+        ...(clearNotes ? { payment_notes: null } : {})
       }, { expected: condition, onRefused });
       if (result === 'ok') addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
     }

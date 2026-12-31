@@ -12,7 +12,7 @@ const db = vi.hoisted(() => ({
   // http500/http504: resposta de erro sem código, sem gravar
   fail: {} as Record<string, ('ok' | 'error' | 'blocked' | 'throws' | 'offline' | 'lost' | 'http500' | 'http504' | 'semColuna' | '*')[]>,
   // Outro aparelho age logo antes desta operação (uma vez).
-  before: {} as Record<string, () => void | Promise<void>>,
+  before: {} as Record<string, (payload?: any) => void | Promise<void>>,
   calls: [] as string[],
   // Banco sem a migração 098: recusa qualquer gravação que cite payment_notes ('PGRST204' ou '42703').
   semObs: '' as '' | 'PGRST204' | '42703',
@@ -29,7 +29,7 @@ vi.mock('../lib/supabase', () => {
       if (op !== 'select') db.calls.push(key);
       const other = db.before[key];
       delete db.before[key];
-      await other?.();
+      await other?.(payload);
       const queue = db.fail[key] ?? [];
       const mode = queue[1] === '*' ? queue[0] : queue.shift();
       const semRede = { data: null, error: { code: '', message: 'TypeError: Failed to fetch' }, status: 0 };
@@ -733,6 +733,150 @@ describe('observação do pagamento', () => {
       await act(async () => { r = await Promise.all([1, 2].map(() => store.splitTransactionPayment('b1', 40, 'PIX', 'obs', '2026-03-05'))); });
       expect(r).toEqual([true, false]);
       expect(db.rows.map(x => x.amount)).toEqual([60, 40]);
+    });
+  });
+
+  describe.each([['boleto', {}], ['conta a pagar', { has_boleto: false }], ['conta a receber', { type: 'INCOME', has_boleto: false }]] as const)('tentar de novo a parcial sem resposta: %s', (_n, over) => {
+    const baixar = async (valor: number, { metodo = 'PIX', texto = 'obs' } = {}) => {
+      let ok: boolean | undefined;
+      await act(async () => { ok = await store.splitTransactionPayment('b1', valor, metodo, texto, '2026-03-05'); });
+      return ok;
+    };
+    const pagas = () => db.rows.filter(r => r.status === 'PAID').map(r => r.amount);
+    // O insert grava, a resposta se perde e a segunda tentativa fica sem rede.
+    const semResposta = async () => {
+      await abrir(boleto(over));
+      db.fail['transactions.insert'] = ['lost', 'offline'];
+      expect(await baixar(40)).toBe(false);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(100);
+    };
+
+    it('a mesma baixa termina a anterior, sem segunda linha paga', async () => {
+      await semResposta();
+      expect(await baixar(40)).toBe(true);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(60);
+      expect(store.transactions.map(t => [t.amount, t.status, t.paymentNotes])).toEqual([[40, 'PAID', 'obs'], [60, naTela('b1').status, undefined]]);
+    });
+
+    it.each([['valor', 50, {}], ['valor para o total', 100, {}], ['forma', 40, { metodo: 'DINHEIRO' }], ['observação', 40, { texto: 'outra' }]] as const)('mudou %s: não grava e manda conferir', async (_c, valor, mudou) => {
+      await semResposta();
+      db.calls = [];
+      expect(await baixar(valor, mudou)).toBe(false);
+      expect(await baixar(valor, mudou)).toBe(false);
+      expect(db.calls).toEqual([]);
+      expect(erros().at(-1)).toContain('R$ 40,00');
+      expect(await baixar(40)).toBe(true); // com os dados originais, conclui
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(60);
+    });
+
+    it.each([['mesmos dados', 40, true], ['outro valor', 30, false], ['o saldo todo', 60, false]] as const)('a primeira já tinha reduzido o saldo (%s): nada é pago de novo', async (_c, valor, fecha) => {
+      await abrir(boleto(over));
+      db.fail['transactions.update'] = ['lost', 'offline'];
+      db.fail['transactions.select'] = ['ok', 'offline'];
+      expect(await baixar(40)).toBe(false);
+      expect(linha('b1').amount).toBe(60);
+      db.calls = [];
+      expect(await baixar(valor)).toBe(fecha);
+      expect(db.calls).toEqual([]);
+      expect(pagas()).toEqual([40]);
+      // Depois do aviso, uma baixa nova é possível.
+      expect(await baixar(20)).toBe(true);
+      expect(pagas()).toEqual([40, 20]);
+      expect(linha('b1').amount).toBe(40);
+    });
+
+    it('a primeira não chegou: outra tentativa, até com outro valor, grava uma linha só', async () => {
+      await abrir(boleto(over));
+      db.fail['transactions.insert'] = ['offline', 'offline'];
+      expect(await baixar(40)).toBe(false);
+      expect(await baixar(50)).toBe(true);
+      expect(pagas()).toEqual([50]);
+      expect(linha('b1').amount).toBe(50);
+    });
+
+    it('a primeira chega atrasada, no meio da segunda com outro valor: não reduz o saldo pelo valor errado', async () => {
+      await abrir(boleto(over));
+      db.fail['transactions.insert'] = ['offline', 'offline', 'offline'];
+      expect(await baixar(40)).toBe(false);
+      db.before['transactions.insert'] = p => { db.rows.push({ ...p, amount: 40 }); };
+      expect(await baixar(50)).toBe(false);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(100);
+      expect(await baixar(40)).toBe(true);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(60);
+    });
+
+    it('a redução anterior chega no meio da retomada: a parte paga não é apagada', async () => {
+      await semResposta();
+      db.before['transactions.update'] = () => { linha('b1').amount = 60; };
+      expect(await baixar(40)).toBe(false);
+      expect(pagas()).toEqual([40]);
+      expect(await baixar(40)).toBe(true);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(60);
+    });
+
+    it('sem conseguir conferir a anterior, não grava', async () => {
+      await semResposta();
+      db.calls = [];
+      db.fail['transactions.select'] = ['offline', 'offline'];
+      expect(await baixar(40)).toBe(false);
+      expect(db.calls).toEqual([]);
+    });
+
+    it('excluir a parte paga libera uma baixa nova', async () => {
+      await semResposta();
+      await act(async () => { await store.deleteTransaction(db.rows.find(r => r.id !== 'b1')!.id); });
+      expect(await baixar(70)).toBe(true);
+      expect(pagas()).toEqual([70]);
+      expect(linha('b1').amount).toBe(30);
+    });
+
+    it('marcar como pago com um clique não quita o valor cheio por cima da parte paga', async () => {
+      await semResposta();
+      let ok: boolean | undefined;
+      await act(async () => { ok = await store.updateTransaction({ ...naTela('b1'), status: 'PAID' }, naTela('b1')); });
+      expect(ok).toBe(false);
+      expect(pagas()).toEqual([40]);
+    });
+
+    it.each([[33.335, 33.335], [33.335, 33.34], [33.335, 33.33]])('saldo de %s pago com %s é baixa total', async (saldo, valor) => {
+      await abrir(boleto({ ...over, amount: saldo }));
+      expect(await baixar(valor)).toBe(true);
+      expect(db.rows).toMatchObject([{ status: 'PAID', amount: saldo }]);
+    });
+
+    it.each([[33.335, 33.35], [100, 100.01]])('saldo de %s com %s passa do saldo e é recusado', async (saldo, valor) => {
+      await abrir(boleto({ ...over, amount: saldo }));
+      expect(await baixar(valor)).toBe(false);
+      expect(db.calls).toEqual([]);
+    });
+
+    it('um centavo a menos ainda é parcial', async () => {
+      await abrir(boleto(over));
+      expect(await baixar(99.99)).toBe(true);
+      expect(linha('b1')).toMatchObject({ amount: 0.01, status: 'PENDING' });
+    });
+
+    it('um clique em conta aberta com observação antiga limpa o texto', async () => {
+      await abrir(boleto({ ...over, payment_notes: 'antiga' }));
+      await act(async () => { await store.updateTransaction({ ...naTela('b1'), status: 'PAID' }, naTela('b1')); });
+      expect(linha('b1')).toMatchObject({ status: 'PAID', payment_notes: null });
+      expect(naTela('b1').paymentNotes).toBeUndefined();
+    });
+
+    it('um clique com o banco sem a coluna não cita payment_notes', async () => {
+      await abrir(boleto(over));
+      db.semObs = 'PGRST204';
+      let ok: boolean | undefined;
+      await act(async () => { ok = await store.updateTransaction({ ...naTela('b1'), status: 'PAID' }, naTela('b1')); });
+      expect(ok).toBe(true);
+      expect(db.calls).toEqual(['transactions.update']);
+      expect(linha('b1')).not.toHaveProperty('payment_notes');
     });
   });
 
