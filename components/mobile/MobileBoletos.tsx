@@ -32,9 +32,12 @@ export const MobileBoletos: React.FC = () => {
   const canBoletos = useBoletoAccess();
   const { isUploading, upload, finish } = useBoletoUploads(useStore().activeStore?.id, addNotification);
 
-  const [payingTx, setPayingTx] = useState<Transaction | null>(null);
+  const [openedTx, setPayingTx] = useState<Transaction | null>(null);
+  // Sempre a versão atual: se o boleto mudou em outro aparelho, o modal mostra o saldo novo e fecha se já foi pago.
+  const payingTx = openedTx && (transactions.find(t => t.id === openedTx.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [isPaying, setIsPaying] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const supplierCategories = useMemo(
     () => categories.filter(c => c.type === 'SUPPLIER' || c.type === 'EXPENSE').sort((a, b) => a.name.localeCompare(b.name)),
@@ -79,16 +82,17 @@ export const MobileBoletos: React.FC = () => {
 
   const closeForm = () => { finish(); setShowForm(false); };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isUploading) return;
+    if (isUploading || isSaving) return;
     if (!formData.description?.trim() || !(Number(formData.amount) > 0)) {
       addNotification('Informe descrição e valor do boleto.', 'error');
       return;
     }
     const today = formatISO(new Date());
     const dueDate = formData.dueDate || today;
-    addTransaction({
+    setIsSaving(true);
+    const saved = await addTransaction({
       ...formData,
       id: getUUID(),
       description: formData.description.trim(),
@@ -101,7 +105,9 @@ export const MobileBoletos: React.FC = () => {
       hasBoleto: true,
       accountType: formData.accountType || 'VARIABLE',
     });
+    setIsSaving(false);
     finish(formData.attachmentUrl);
+    if (!saved) return; // a store já avisou; o formulário fica aberto
     addNotification(isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!', 'success');
     setShowForm(false);
   };
@@ -320,14 +326,14 @@ export const MobileBoletos: React.FC = () => {
               )}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={closeForm} className="min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
-                <button type="submit" disabled={isUploading} className="min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-60 bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar Boleto</button>
+                <button type="submit" disabled={isUploading || isSaving} className="min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-60 bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold">Salvar Boleto</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {payingTx && (
+      {payingTx && payingTx.status !== 'PAID' && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center" onClick={() => setPayingTx(null)}>
           <div role="dialog" aria-modal="true" aria-label="Pagar Boleto" onClick={e => e.stopPropagation()} className="w-full max-w-md bg-[#182234] border-t border-white/10 rounded-t-3xl p-5 space-y-4 text-slate-100">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">

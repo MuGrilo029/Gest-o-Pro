@@ -664,6 +664,20 @@ const eqFilters = (url: URL) => {
   return out;
 };
 
+/** Lê or=(col.is.null,col.not.ilike.valor): basta uma condição valer. Operador que o mock não conhece não filtra. */
+const matchesOr = (url: URL, row: Row): boolean => url.searchParams.getAll('or').every(group =>
+  group.slice(1, -1).split(',').some(cond => {
+    const [col, ...rest] = cond.split('.');
+    const negate = rest[0] === 'not';
+    const [op, ...value] = negate ? rest.slice(1) : rest;
+    const cell = row[col] ?? null;
+    if (op === 'is' && value[0] === 'null') return (cell === null) !== negate;
+    if (op !== 'eq' && op !== 'ilike') return true;
+    if (cell === null) return false; // como no SQL: comparação com NULL nunca é verdadeira
+    const [a, b] = [String(cell), value.join('.')];
+    return (op === 'eq' ? a === b : a.toLowerCase() === b.toLowerCase()) !== negate;
+  }));
+
 /** Lê os filtros coluna=in.(a,b); valor com vírgula ou parêntese vem entre aspas. Lista vazia não casa com nada. */
 const inFilters = (url: URL) => {
   const out: [string, string[]][] = [];
@@ -782,7 +796,7 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       const table = path.slice('/rest/v1/'.length);
       const rows = db.table(table);
       const filters = eqFilters(url);
-      const match = (r: Row) => filters.every(([k, v]) => String(r[k]) === v);
+      const match = (r: Row) => filters.every(([k, v]) => String(r[k]) === v) && matchesOr(url, r);
       const wantsObject = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
 
       if (table === 'stores' && method === 'GET') {

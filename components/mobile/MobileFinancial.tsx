@@ -62,11 +62,14 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const { isUploading, upload, finish } = useBoletoUploads(activeStore?.id, addNotification);
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [openedTx, setSelectedTx] = useState<Transaction | null>(null);
+  // Sempre a versão atual: se o boleto mudou em outro aparelho, o modal mostra o saldo novo e fecha se já foi pago.
+  const selectedTx = openedTx && (transactions.find(t => t.id === openedTx.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
   const [isPaying, setIsPaying] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const selectedMonth = new Date().getMonth();
   const selectedYear = new Date().getFullYear();
@@ -135,9 +138,9 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
 
   const closeForm = () => { finish(); setShowForm(false); };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isUploading) return;
+    if (isUploading || isSaving) return;
     if (!formData.description?.trim() || !(Number(formData.amount) > 0)) {
       addNotification('Informe descrição e valor maior que zero.', 'error');
       return;
@@ -161,7 +164,11 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       updateTransaction(tx);
       addNotification('Lançamento atualizado!', 'success');
     } else {
-      addTransaction(tx);
+      setIsSaving(true);
+      const saved = await addTransaction(tx);
+      setIsSaving(false);
+      finish(tx.attachmentUrl);
+      if (!saved) return; // a store já avisou; o formulário fica aberto
       addNotification(isCopy
         ? `Cópia salva com vencimento em ${formatDisplayDate(tx.dueDate)}.${hideBoleto ? '' : ' Ela está na tela Boletos.'}`
         : 'Lançamento adicionado!', 'success');
@@ -520,7 +527,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                   </button>
                   <button
                     type="submit"
-                    disabled={isUploading}
+                    disabled={isUploading || isSaving}
                     className="min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-60 bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold"
                   >
                     Salvar
@@ -533,7 +540,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       )}
 
       {/* Modal Baixa */}
-      {showPaymentModal && selectedTx && (
+      {showPaymentModal && selectedTx && selectedTx.status !== 'PAID' && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center"
           onClick={() => setShowPaymentModal(false)}

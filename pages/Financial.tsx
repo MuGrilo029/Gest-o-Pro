@@ -27,7 +27,9 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   const [isCopy, setIsCopy] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [openedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  // Sempre a versão atual: se o boleto mudou em outro aparelho, o modal mostra o saldo novo e fecha se já foi pago.
+  const selectedTransaction = openedTransaction && (transactions.find(t => t.id === openedTransaction.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
@@ -399,7 +401,10 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
         updateTransaction(transactionData as Transaction);
         addNotification('Lançamento atualizado com sucesso!', 'success');
       } else {
-        addTransaction(transactionData as Transaction);
+        const saved = await addTransaction(transactionData as Transaction);
+        // Depois da tentativa o anexo não é mais descartável: sem resposta do banco, o lançamento pode ter sido gravado com ele.
+        discardUploads(transactionData.attachmentUrl);
+        if (!saved) return; // a store já avisou; o formulário fica aberto
         addNotification(isCopy
           ? `Cópia salva com vencimento em ${formatDisplayDate(transactionData.dueDate!)}.${isPayable && !hideBoleto ? ' Ela está na tela Boletos.' : ''}`
           : 'Novo lançamento adicionado!', 'success');
@@ -1033,7 +1038,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
       {/* MODAL PAGAMENTO PARCIAL */}
       <Modal
-        isOpen={showPaymentModal}
+        isOpen={showPaymentModal && !!selectedTransaction && selectedTransaction.status !== 'PAID'}
         onClose={() => setShowPaymentModal(false)}
         title="Registrar Pagamento"
       >

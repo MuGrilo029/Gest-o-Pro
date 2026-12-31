@@ -19,9 +19,9 @@ const rowsOf = (db: MockDb, description: string) => db.table('transactions').fil
 const one = (db: MockDb, id: string) => db.table('transactions').find(t => t.id === id)!;
 /** Prints para a revisão: só com E2E_SHOTS=<pasta>. */
 const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` }); };
-/** O banco recusa qualquer UPDATE em transactions. */
-const refuseUpdates = (page: Page) => page.route('**/rest/v1/transactions*', route =>
-  route.request().method() === 'PATCH' ? route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"falha simulada"}' }) : route.fallback());
+/** O banco recusa as gravações desse tipo em transactions. */
+const refuseWrites = (page: Page, method: 'PATCH' | 'POST') => page.route('**/rest/v1/transactions*', route =>
+  route.request().method() === method ? route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"code":"42501","message":"falha simulada"}' }) : route.fallback());
 const SUCCESS = /pagamento de r\$ .* registrado/i;
 
 test.describe('boletos no desktop', () => {
@@ -106,7 +106,7 @@ test.describe('boletos no desktop', () => {
   test('banco recusa o pagamento: sem aviso de sucesso e o modal continua aberto', async ({ page, db }) => {
     const mock = mustMock(db);
     const b = seed(mock, {});
-    await refuseUpdates(page);
+    await refuseWrites(page, 'PATCH');
     await login(page, 'owner');
     await open(page, 'Boletos');
     await line(page, 'Boleto E2E').getByTitle('Adicionar Pagamento').click();
@@ -115,6 +115,38 @@ test.describe('boletos no desktop', () => {
     await expect(payModal(page)).toBeVisible();
     await expect(page.getByText(SUCCESS)).toHaveCount(0);
     expect(one(mock, b.id).status).toBe('PENDING');
+  });
+
+  test('boleto pago em outro aparelho: avisa, não paga de novo e fecha o modal', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const b = seed(mock, {});
+    await login(page, 'owner');
+    await open(page, 'Boletos');
+    await line(page, 'Boleto E2E').getByTitle('Adicionar Pagamento').click();
+    await expect(payModal(page)).toBeVisible();
+    Object.assign(one(mock, b.id), { status: 'PAID', due_date: plus(spDay(), -1), payment_method: 'DINHEIRO' });
+    await payModal(page).getByRole('button', { name: /confirmar pagamento/i }).click();
+    await expect(page.getByText(/mudou em outra aba ou aparelho/i)).toBeVisible();
+    await expect(payModal(page)).toHaveCount(0);
+    await expect(page.getByText(SUCCESS)).toHaveCount(0);
+    expect(one(mock, b.id)).toMatchObject({ due_date: plus(spDay(), -1), payment_method: 'DINHEIRO' });
+    expect(rowsOf(mock, 'Boleto E2E')).toHaveLength(1);
+  });
+
+  test('banco recusa a cópia: sem aviso de salva, nada na lista e o formulário continua aberto', async ({ page, db }) => {
+    const mock = mustMock(db);
+    seed(mock, {});
+    const total = mock.table('transactions').length;
+    await refuseWrites(page, 'POST');
+    await login(page, 'owner');
+    await open(page, 'Boletos');
+    await line(page, 'Boleto E2E').getByTitle('Duplicar').click();
+    await copyModal(page).getByRole('button', { name: /^salvar$/i }).click();
+    await expect(page.getByText('Erro ao salvar transação.')).toBeVisible();
+    await expect(copyModal(page)).toBeVisible();
+    await expect(copyModal(page).getByLabel(/descrição/i)).toHaveValue('Boleto E2E');
+    await expect(page.getByText(/cópia salva/i)).toHaveCount(0);
+    expect(mock.table('transactions')).toHaveLength(total);
   });
 
   test('boleto em aberto não vira pago pela edição; conta comum mantém a data editável', async ({ page, db }) => {
@@ -329,7 +361,7 @@ test.describe('boletos no celular', () => {
   test('banco recusa o pagamento: sem aviso de sucesso e o modal continua aberto', async ({ page, db }) => {
     const mock = mustMock(db);
     const b = seed(mock, {});
-    await refuseUpdates(page);
+    await refuseWrites(page, 'PATCH');
     await open(page, /^boletos$/i);
     await item(page, 'Boleto E2E').getByRole('button', { name: /dar baixa/i }).click();
     await payDialog(page).getByRole('button', { name: /confirmar pagamento/i }).click();
@@ -337,6 +369,36 @@ test.describe('boletos no celular', () => {
     await expect(payDialog(page)).toBeVisible();
     await expect(page.getByText(SUCCESS)).toHaveCount(0);
     expect(one(mock, b.id).status).toBe('PENDING');
+  });
+
+  test('boleto pago em outro aparelho: avisa, não paga de novo e fecha o modal', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const b = seed(mock, {});
+    await open(page, /^boletos$/i);
+    await item(page, 'Boleto E2E').getByRole('button', { name: /dar baixa/i }).click();
+    await expect(payDialog(page)).toBeVisible();
+    Object.assign(one(mock, b.id), { status: 'PAID', due_date: plus(spDay(), -1), payment_method: 'DINHEIRO' });
+    await payDialog(page).getByRole('button', { name: /confirmar pagamento/i }).click();
+    await expect(page.getByText(/mudou em outra aba ou aparelho/i)).toBeVisible();
+    await expect(payDialog(page)).toHaveCount(0);
+    await expect(page.getByText(SUCCESS)).toHaveCount(0);
+    expect(one(mock, b.id)).toMatchObject({ due_date: plus(spDay(), -1), payment_method: 'DINHEIRO' });
+    expect(rowsOf(mock, 'Boleto E2E')).toHaveLength(1);
+  });
+
+  test('banco recusa a cópia: sem aviso de salva, nada na lista e o formulário continua aberto', async ({ page, db }) => {
+    const mock = mustMock(db);
+    seed(mock, {});
+    const total = mock.table('transactions').length;
+    await refuseWrites(page, 'POST');
+    await open(page, /^boletos$/i);
+    await item(page, 'Boleto E2E').getByRole('button', { name: /duplicar/i }).click();
+    await copyDialog(page).getByRole('button', { name: /salvar boleto/i }).click();
+    await expect(page.getByText('Erro ao salvar transação.')).toBeVisible();
+    await expect(copyDialog(page)).toBeVisible();
+    await expect(copyDialog(page).getByLabel(/descrição/i)).toHaveValue('Boleto E2E');
+    await expect(page.getByText(/cópia salva/i)).toHaveCount(0);
+    expect(mock.table('transactions')).toHaveLength(total);
   });
 
   test('duplicar boleto pago: preenchido, edita valor e data, preserva os dados e monta a sequência', async ({ page, db }) => {
