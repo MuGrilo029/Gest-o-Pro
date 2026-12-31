@@ -12,6 +12,7 @@ import {
   CustomProductionAnswers,
   CustomProductionFlow,
   ModelAnswersDetails,
+  buildModelSnapshot,
   formatModelAnswersSummary,
 } from './CustomProductionConfigurator';
 
@@ -28,8 +29,43 @@ export interface CustomSpecs {
   modelId?: string;
   modelName?: string;
   modelVersion?: number;
+  modelSnapshot?: ConfigModel;
   answers?: CustomProductionAnswers;
 }
+
+export const buildCustomSpecs = (model: ConfigModel, answers: CustomProductionAnswers): CustomSpecs => {
+  const modelSnapshot = buildModelSnapshot(model, answers);
+  const summary = formatModelAnswersSummary(modelSnapshot, answers);
+  return {
+    custom: true,
+    modelId: model.id,
+    modelName: model.name,
+    modelVersion: model.version,
+    modelSnapshot,
+    answers,
+    description: summary.description,
+    measures: summary.measures,
+    material: summary.material,
+  };
+};
+
+export const resolveOrderDetailModel = (
+  spec: CustomSpecs | null,
+  storeModels: ConfigModel[]
+): ConfigModel | undefined => {
+  if (!spec) return undefined;
+  if (spec.modelSnapshot) return spec.modelSnapshot;
+  if (!spec.modelId) return undefined;
+  return storeModels.find(m => m.id === spec.modelId);
+};
+
+export const resolveFallbackDescription = (spec: CustomSpecs | null): string => {
+  if (!spec) return '-';
+  if (spec.modelSnapshot && spec.answers) {
+    return formatModelAnswersSummary(spec.modelSnapshot, spec.answers).description;
+  }
+  return spec.description || '-';
+};
 
 export const parseCustomSpecs = (specs: string): CustomSpecs | null => {
   try {
@@ -281,10 +317,11 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
 
   const selectedSpec = selected ? parseCustomSpecs(selected.specs) : null;
   const selectedModel = useMemo(() => {
-    if (!selectedSpec?.modelId) return undefined;
+    if (!selectedSpec) return undefined;
+    if (selectedSpec.modelSnapshot) return selectedSpec.modelSnapshot;
     const storeModels = loadCustomProductionModels(activeStore?.id) as ConfigModel[];
-    return storeModels.find(m => m.id === selectedSpec.modelId);
-  }, [selectedSpec?.modelId, activeStore?.id]);
+    return resolveOrderDetailModel(selectedSpec, storeModels);
+  }, [selectedSpec, activeStore?.id]);
 
   return (
     <div className="space-y-6">
@@ -341,7 +378,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
             {selectedModel && selectedSpec?.answers ? (
               <ModelAnswersDetails model={selectedModel} answers={selectedSpec.answers} />
             ) : (
-              <p className="whitespace-pre-wrap"><span className="font-semibold">Descrição:</span> {selectedSpec?.description || '-'}</p>
+              <p className="whitespace-pre-wrap"><span className="font-semibold">Descrição:</span> {resolveFallbackDescription(selectedSpec)}</p>
             )}
             <p><span className="font-semibold">Total:</span> {money(selected.totalValue)} · <span className="font-semibold">Sinal:</span> {money(selected.downPayment)} · <span className="font-semibold">Saldo:</span> {money((selected.totalValue || 0) - (selected.downPayment || 0))}</p>
             {(selected.attachments?.length || 0) > 0 && (

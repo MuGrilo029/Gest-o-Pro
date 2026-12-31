@@ -23,8 +23,11 @@ import {
   CustomProductionField,
   CustomProductionFieldType,
   CustomProductionModel,
+  applyModelEdit,
   loadCustomProductionModels,
+  moveItem,
   newCustomProductionId,
+  publishModel,
   saveCustomProductionModels,
 } from '../lib/customProductionModels';
 
@@ -89,11 +92,11 @@ export const collectRequiredFields = (model?: ConfigModel): ConfigField[] => {
 export const isAnswerFilled = (field: ConfigField, value: string | boolean | string[] | undefined): boolean => {
   if (field.type === 'checklist') {
     const items = field.checklistItems && field.checklistItems.length > 0 ? field.checklistItems : [field.label];
-    if (Array.isArray(value)) return value.length === items.length;
+    if (Array.isArray(value)) return items.every(item => value.includes(item));
     return value === true;
   }
-  if (Array.isArray(value)) return value.length > 0;
-  return String(value || '').trim().length > 0;
+  if (typeof value !== 'string') return false;
+  return value.trim().length > 0;
 };
 
 const MATERIAL_LABEL_TERMS = ['material', 'cor', 'tecido', 'acabamento'];
@@ -177,6 +180,69 @@ export const buildModelAnswerSections = (
   return blocks;
 };
 
+export const buildModelSnapshot = (
+  model: ConfigModel,
+  answers: CustomProductionAnswers
+): ConfigModel => {
+  const snapshotField = (field: ConfigField): ConfigField => ({
+    id: field.id,
+    label: field.label,
+    type: field.type,
+    ...(field.unit ? { unit: field.unit } : {}),
+    ...(field.checklistItems ? { checklistItems: [...field.checklistItems] } : {}),
+  });
+
+  const blocks: ConfigBlock[] = [];
+  for (const block of model.blocks) {
+    const categories: ConfigCategory[] = [];
+    for (const category of block.categories) {
+      const fields = category.fields
+        .filter(field => formatAnswerValue(field, answers[field.id]).length > 0)
+        .map(snapshotField);
+      const checklist = [...category.checklist];
+      const subcategories: CustomProductionSubcategory[] = [];
+
+      for (const sub of category.subcategories || []) {
+        const subFields = sub.fields
+          .filter(field => formatAnswerValue(field, answers[field.id]).length > 0)
+          .map(snapshotField);
+        const subChecklist = [...sub.checklist];
+        if (subFields.length > 0 || subChecklist.length > 0) {
+          subcategories.push({
+            id: sub.id,
+            name: sub.name,
+            fields: subFields,
+            checklist: subChecklist,
+          });
+        }
+      }
+
+      if (fields.length > 0 || checklist.length > 0 || subcategories.length > 0) {
+        categories.push({
+          id: category.id,
+          name: category.name,
+          fields,
+          checklist,
+          subcategories,
+        });
+      }
+    }
+
+    if (categories.length > 0) {
+      blocks.push({ id: block.id, name: block.name, categories });
+    }
+  }
+
+  return {
+    id: model.id,
+    name: model.name,
+    description: model.description,
+    version: model.version,
+    status: model.status,
+    blocks,
+  };
+};
+
 export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomProductionAnswers) => {
   const lines: string[] = [];
   const measures: string[] = [];
@@ -202,15 +268,25 @@ export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomPro
     lines.push(`${prefix ? `${prefix} - ` : ''}${field.label}: ${formatted}`);
   };
 
+  const formatChecklistLine = (items: string[], idPrefix: string, labelPrefix: string) => {
+    if (items.length === 0) return;
+    const formattedItems = items.map(
+      (item, idx) => `${answers[`${idPrefix}:check:${idx}`] === true ? '✓' : '○'} ${item}`
+    );
+    lines.push(`${labelPrefix} - Checklist: ${formattedItems.join(', ')}`);
+  };
+
   for (const block of model.blocks) {
     for (const category of block.categories) {
       for (const field of category.fields) {
         processField(field);
       }
+      formatChecklistLine(category.checklist, category.id, category.name);
       for (const sub of category.subcategories || []) {
         for (const field of sub.fields) {
           processField(field, sub.name);
         }
+        formatChecklistLine(sub.checklist, sub.id, `${category.name} / ${sub.name}`);
       }
     }
   }
@@ -567,14 +643,26 @@ export const CustomProductionConfigurator: React.FC = () => {
 
   const activeSubcategory = category?.subcategories?.find(sub => sub.id === selectedSubcategoryId) || null;
 
-  const persist = (next: ConfigModel[]) => {
+  const persist = (next: ConfigModel[]): boolean => {
+    const saved = saveCustomProductionModels(activeStore?.id, next as CustomProductionModel[]);
+    if (!saved) {
+      alertDialog('Selecione uma loja antes de salvar os modelos.');
+      return false;
+    }
     setModels(next);
-    saveCustomProductionModels(activeStore?.id, next as CustomProductionModel[]);
+    return true;
   };
 
-  const updateModel = (fn: (current: ConfigModel) => ConfigModel) => {
+  const updateModel = async (fn: (current: ConfigModel) => ConfigModel) => {
     if (!model) return;
-    persist(models.map(item => (item.id === model.id ? fn(item) : item)));
+    if (model.status === 'PUBLICADO') {
+      const ok = await confirmDialog(
+        `Este modelo está publicado (v${model.version}). Editá-lo fará com que ele volte para Rascunho (v${model.version + 1}) antes de salvar. Deseja continuar?`,
+        { title: 'Editar modelo publicado', confirmLabel: 'Continuar' }
+      );
+      if (!ok) return;
+    }
+    persist(models.map(item => (item.id === model.id ? applyModelEdit(item, fn) : item)));
   };
 
   const handleCreateModel = (e: React.FormEvent) => {
@@ -589,7 +677,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       status: 'RASCUNHO',
       blocks: [],
     };
-    persist([...models, created]);
+    if (!persist([...models, created])) return;
     setSelectedId(created.id);
     setSelectedCategoryId('');
     setSelectedSubcategoryId(null);
@@ -605,7 +693,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       version: 1,
       status: 'RASCUNHO',
     };
-    persist([...models, cloned]);
+    if (!persist([...models, cloned])) return;
     setSelectedId(cloned.id);
     setSelectedCategoryId(cloned.blocks[0]?.categories[0]?.id || '');
     setSelectedSubcategoryId(null);
@@ -615,7 +703,7 @@ export const CustomProductionConfigurator: React.FC = () => {
     const ok = await confirmDialog(`Excluir o modelo "${target.name}"? Pedidos antigos mantêm suas respostas salvas.`, { title: 'Excluir modelo' });
     if (!ok) return;
     const next = models.filter(m => m.id !== target.id);
-    persist(next);
+    if (!persist(next)) return;
     setSelectedId(next[0]?.id || '');
     setSelectedCategoryId(next[0]?.blocks[0]?.categories[0]?.id || '');
     setSelectedSubcategoryId(null);
@@ -640,11 +728,9 @@ export const CustomProductionConfigurator: React.FC = () => {
 
   const moveBlock = (index: number, direction: -1 | 1) => {
     if (!model) return;
-    const next = [...model.blocks];
     const target = index + direction;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    updateModel(current => ({ ...current, blocks: next, status: 'RASCUNHO' }));
+    if (target < 0 || target >= model.blocks.length) return;
+    updateModel(current => ({ ...current, blocks: moveItem(current.blocks, index, target) }));
   };
 
   const handleAddCategory = (blockId: string) => {
@@ -772,26 +858,17 @@ export const CustomProductionConfigurator: React.FC = () => {
 
   const handlePublish = () => {
     if (!model) return;
-    const totalFields = model.blocks.reduce(
-      (sum, b) =>
-        sum +
-        b.categories.reduce(
-          (cSum, c) =>
-            cSum + c.fields.length + c.checklist.length + (c.subcategories || []).reduce((sSum, s) => sSum + s.fields.length + s.checklist.length, 0),
-          0
-        ),
-      0
-    );
-    if (model.blocks.length === 0 || totalFields === 0) {
-      alertDialog('Adicione pelo menos um bloco com categoria e campo ou checklist antes de publicar.');
+    if (model.status === 'PUBLICADO') {
+      alertDialog(`O modelo "${model.name}" já está publicado na versão ${model.version}.`);
       return;
     }
-    updateModel(current => ({
-      ...current,
-      status: 'PUBLICADO',
-      version: current.status === 'PUBLICADO' ? current.version + 1 : current.version,
-    }));
-    alertDialog(`Modelo "${model.name}" publicado com sucesso!`);
+    const result = publishModel(model);
+    if ('problems' in result) {
+      alertDialog(result.problems[0]);
+      return;
+    }
+    if (!persist(models.map(item => (item.id === model.id ? result.model : item)))) return;
+    alertDialog(`Modelo "${result.model.name}" publicado com sucesso!`);
   };
 
   return (
