@@ -563,8 +563,9 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                 <input
                   type="number"
                   step="0.01"
+                  max={selectedTx.amount}
                   value={paymentAmount}
-                  onChange={e => setPaymentAmount(parseFloat(e.target.value) || 0)}
+                  onChange={e => setPaymentAmount(Math.min(parseFloat(e.target.value) || 0, selectedTx.amount))}
                   className={inputClass}
                 />
               </label>

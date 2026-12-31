@@ -340,7 +340,7 @@ export const MobileBoletos: React.FC = () => {
             <form onSubmit={confirmPay} className="space-y-3">
               <label className="block text-xs text-slate-300 space-y-1">
                 <span>Valor (R$)</span>
-                <input type="number" step="0.01" value={paymentAmount} onChange={e => setPaymentAmount(parseFloat(e.target.value) || 0)} className={inputClass} />
+                <input type="number" step="0.01" max={payingTx.amount} value={paymentAmount} onChange={e => setPaymentAmount(Math.min(parseFloat(e.target.value) || 0, payingTx.amount))} className={inputClass} />
               </label>
               <p className="text-sm text-slate-300" data-testid="payment-date-today">Data do pagamento: <strong className="text-white">hoje, {formatDisplayDate(formatISO(new Date()))}</strong></p>
               <div className="flex justify-end gap-2 pt-2">

@@ -179,6 +179,20 @@ test.describe('boletos no desktop', () => {
     expect(mock.removedFiles).toEqual([]);
   });
 
+  test('duplicar uma parcela fixa cria só um boleto, não a série', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const due = plus(spDay(), 4);
+    const total = mock.table('transactions').length;
+    const b = seed(mock, { description: 'Parcela (2/5)', due_date: due, account_type: 'FIXED', installments_total: 5, current_installment: 2 });
+    await login(page, 'owner');
+    await open(page, 'Boletos');
+    await line(page, 'Parcela (2/5)').getByTitle('Duplicar').click();
+    await copyModal(page).getByRole('button', { name: /^salvar$/i }).click();
+    await expect(line(page, 'Parcela')).toHaveCount(2);
+    await expect.poll(() => mock.table('transactions').length).toBe(total + 2);
+    expect(rowsOf(mock, 'Parcela (2/5)').find(t => t.id !== b.id)).toMatchObject({ due_date: plus(due, 30), account_type: 'FIXED', current_installment: 2, installments_total: 5 });
+  });
+
   test('duplicar um boleto pago e cancelar: nada é criado e o arquivo do original fica', async ({ page, db }) => {
     const mock = mustMock(db);
     const attachment = `${mock.stores[0].id}/original.pdf`;
@@ -276,18 +290,18 @@ test.describe('boletos no celular', () => {
     });
   }
 
-  test('parcial de boleto; valor zero ou maior que o saldo não paga', async ({ page, db }) => {
+  test('parcial de boleto; valor zero não paga e o campo para no saldo', async ({ page, db }) => {
     const mock = mustMock(db);
     const due = plus(spDay(), 9);
     const b = seed(mock, { due_date: due });
     await open(page, /^boletos$/i);
     await item(page, 'Boleto E2E').getByRole('button', { name: /dar baixa/i }).click();
-    for (const bad of ['0', '301']) {
-      await payDialog(page).getByLabel(/valor/i).fill(bad);
-      await payDialog(page).getByRole('button', { name: /confirmar pagamento/i }).click();
-      await expect(page.getByText(/informe um valor maior que zero/i).first()).toBeVisible();
-      expect(one(mock, b.id)).toMatchObject({ amount: 300, status: 'PENDING' });
-    }
+    await payDialog(page).getByLabel(/valor/i).fill('301');
+    await expect(payDialog(page).getByLabel(/valor/i)).toHaveValue('300');
+    await payDialog(page).getByLabel(/valor/i).fill('0');
+    await payDialog(page).getByRole('button', { name: /confirmar pagamento/i }).click();
+    await expect(page.getByText(/informe um valor maior que zero/i)).toBeVisible();
+    expect(one(mock, b.id)).toMatchObject({ amount: 300, status: 'PENDING' });
     await payDialog(page).getByLabel(/valor/i).fill('120');
     await payDialog(page).getByRole('button', { name: /confirmar pagamento/i }).click();
     await expect(page.getByText(SUCCESS)).toHaveCount(1);
@@ -360,6 +374,24 @@ test.describe('boletos no celular', () => {
     await expect.poll(() => rowsOf(mock, 'Boleto E2E').length).toBe(3);
     expect(one(mock, b.id)).toEqual(before);
     expect(mock.removedFiles).toEqual([]);
+  });
+
+  test('duplicar uma parcela fixa cria só um boleto, em Boletos e em Contas a Pagar', async ({ page, db }) => {
+    const mock = mustMock(db);
+    const due = spDay();
+    const total = mock.table('transactions').length;
+    seed(mock, { ...{ description: 'Parcela (2/5)', due_date: due, account_type: 'FIXED', installments_total: 5, current_installment: 2 }, status: 'PAID' });
+    await open(page, /^boletos$/i);
+    await item(page, 'Parcela (2/5)').getByRole('button', { name: /duplicar/i }).click();
+    await copyDialog(page).getByRole('button', { name: /salvar boleto/i }).click();
+    await expect(item(page, 'Parcela')).toHaveCount(2);
+    await back(page);
+    await go(page, /contas a pagar/i);
+    await item(page, 'Parcela (2/5)').getByRole('button', { name: /duplicar/i }).click();
+    await copyDialog(page).getByRole('button', { name: /^salvar$/i }).click();
+    await expect(copyDialog(page)).toHaveCount(0);
+    await expect.poll(() => mock.table('transactions').length).toBe(total + 3);
+    for (const row of rowsOf(mock, 'Parcela (2/5)')) expect(row).toMatchObject({ current_installment: 2, installments_total: 5 });
   });
 
   test('trocar o anexo da cópia e cancelar não cria nada nem apaga o arquivo do original', async ({ page, db }) => {
