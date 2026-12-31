@@ -5,7 +5,7 @@ import { useHideBoleto } from '../../hooks/useHideBoleto';
 import { formatDisplayDate, formatISO, getUUID, isInRange as utilsIsInRange } from '../../lib/utils';
 import { Transaction } from '../../types';
 import { useBoletoAccess } from '../../hooks/useBoletoAccess';
-import { duplicateBoletoDraft, isPayableBoleto } from '../../lib/boletoActions';
+import { PAYMENT_NOTES_MAX, duplicateBoletoDraft, isPayableBoleto, paymentNotesLabel } from '../../lib/boletoActions';
 import { useBoletoUploads } from '../../hooks/useBoletoUploads';
 import { useSingleRun } from '../../hooks/useSingleRun';
 import { BoletoAttachmentField } from './BoletoAttachmentField';
@@ -71,6 +71,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const selectedTx = openedTx && (transactions.find(t => t.id === openedTx.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState('PIX');
+  const [paymentNotes, setPaymentNotes] = useState('');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
   const [isPaying, runPayment] = useSingleRun();
   const [isSaving, runSave, isSaveBusy] = useSingleRun();
@@ -196,6 +197,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
     setPaymentAmount(tx.amount);
     setPaymentMethod(tx.paymentMethod || 'PIX');
     setPaymentDate(formatISO(new Date()));
+    setPaymentNotes('');
     setShowPaymentModal(true);
   };
 
@@ -209,9 +211,9 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
     await runPayment(async () => {
       if (isPayableBoleto(selectedTx)) {
         // A data é sempre a de hoje, gravada pela store. Se não gravou, o modal continua aberto.
-        if (!await payBoleto(selectedTx.id, paymentAmount, paymentMethod)) return;
+        if (!await payBoleto(selectedTx.id, paymentAmount, paymentMethod, paymentNotes)) return;
       } else {
-        await splitTransactionPayment(selectedTx.id, paymentAmount, paymentMethod, '', paymentDate);
+        if (!await splitTransactionPayment(selectedTx.id, paymentAmount, paymentMethod, paymentNotes, paymentDate)) return;
       }
       setShowPaymentModal(false);
       setSelectedTx(null);
@@ -405,6 +407,10 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                 </div>
               </div>
 
+              {tx.status === 'PAID' && tx.paymentNotes && (
+                <p className="text-xs text-slate-300 truncate">{paymentNotesLabel(tx)}: {tx.paymentNotes}</p>
+              )}
+
               {(tx.status !== 'PAID' || isPayableBoleto(tx)) && (
               <div className="flex gap-2">
               {tx.status !== 'PAID' && (
@@ -520,6 +526,13 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                 />
               )}
 
+              {formData.id && opened?.status === 'PAID' && opened.paymentNotes && (
+                <div className="text-xs text-slate-300 space-y-1">
+                  <p>{paymentNotesLabel(opened)}</p>
+                  <p className="text-sm text-white whitespace-pre-wrap break-words">{opened.paymentNotes}</p>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
                 {formData.id && (
                   <button
@@ -614,6 +627,10 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                   />
                 </label>
               )}
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Observações</span>
+                <input type="text" value={paymentNotes} onChange={e => setPaymentNotes(e.target.value)} maxLength={PAYMENT_NOTES_MAX} placeholder="Ex: Pago via app" className={inputClass} />
+              </label>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"

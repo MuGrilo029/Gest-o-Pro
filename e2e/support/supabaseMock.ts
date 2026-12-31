@@ -83,6 +83,8 @@ export class MockDb {
   stores: MockStore[] = [];
   members: MockMember[] = [];
   tables: Record<string, Row[]> = {};
+  /** Colunas que o banco ainda não tem (migração não aplicada): gravar nelas é recusado como no PostgREST. */
+  missingColumns: Record<string, string[]> = {};
   overrides: { storeId: string; module: string; enabled: boolean }[] = [];
   termsAccepted: { userId: string; version: string }[] = [];
   /** create_store: pedidos já atendidos (chave de repetição → resposta). */
@@ -825,6 +827,10 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
         const found = rows.filter(match);
         if (wantsObject) return found.length ? json(route, 200, found[0]) : json(route, 406, { code: 'PGRST116', message: 'no rows' });
         return json(route, 200, found, { 'content-range': `0-${Math.max(found.length - 1, 0)}/${found.length}` });
+      }
+      if (method === 'POST' || method === 'PATCH') {
+        const missing = (db.missingColumns[table] ?? []).find(c => (Array.isArray(body) ? body : [body]).some((r: Row) => r && c in r));
+        if (missing) return json(route, 400, { code: 'PGRST204', message: `Could not find the '${missing}' column of '${table}' in the schema cache` });
       }
       if (method === 'POST') {
         const list = (Array.isArray(body) ? body : [body]).map((r: Row) => ({ id: r.id || uuid(), ...r }));

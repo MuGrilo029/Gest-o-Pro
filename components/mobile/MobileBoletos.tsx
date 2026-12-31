@@ -5,7 +5,7 @@ import { formatDisplayDate, formatISO, getUUID } from '../../lib/utils';
 import { Transaction } from '../../types';
 import { useStore } from '../../contexts/StoreContext';
 import { useBoletoAccess } from '../../hooks/useBoletoAccess';
-import { duplicateBoletoDraft, isPayableBoleto } from '../../lib/boletoActions';
+import { PAYMENT_NOTES_MAX, duplicateBoletoDraft, isPayableBoleto, paymentNotesLabel } from '../../lib/boletoActions';
 import { useBoletoUploads } from '../../hooks/useBoletoUploads';
 import { useSingleRun } from '../../hooks/useSingleRun';
 import { BoletoAttachmentField } from './BoletoAttachmentField';
@@ -38,6 +38,7 @@ export const MobileBoletos: React.FC = () => {
   // Sempre a versão atual: se o boleto mudou em outro aparelho, o modal mostra o saldo novo e fecha se já foi pago.
   const payingTx = openedTx && (transactions.find(t => t.id === openedTx.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [paymentNotes, setPaymentNotes] = useState('');
   const [isPaying, runPayment] = useSingleRun();
   const [isSaving, runSave, isSaveBusy] = useSingleRun();
 
@@ -123,6 +124,7 @@ export const MobileBoletos: React.FC = () => {
   const openPay = (tx: Transaction) => {
     setPayingTx(tx);
     setPaymentAmount(tx.amount);
+    setPaymentNotes('');
   };
 
   const confirmPay = async (e: React.FormEvent) => {
@@ -134,7 +136,7 @@ export const MobileBoletos: React.FC = () => {
     }
     await runPayment(async () => {
       // A data é sempre a de hoje, gravada pela store. Se não gravou, o modal continua aberto.
-      if (await payBoleto(payingTx.id, paymentAmount, 'BOLETO')) setPayingTx(null);
+      if (await payBoleto(payingTx.id, paymentAmount, 'BOLETO', paymentNotes)) setPayingTx(null);
     });
   };
 
@@ -262,6 +264,10 @@ export const MobileBoletos: React.FC = () => {
                 </div>
               </div>
 
+              {b.status === 'PAID' && b.paymentNotes && (
+                <p className="text-xs text-slate-300 break-words">{paymentNotesLabel(b)}: {b.paymentNotes}</p>
+              )}
+
               <div className="flex gap-2">
               {b.status !== 'PAID' && (
                 <button
@@ -355,6 +361,10 @@ export const MobileBoletos: React.FC = () => {
                 <input type="number" step="0.01" max={payingTx.amount} value={paymentAmount} onChange={e => setPaymentAmount(Math.min(parseFloat(e.target.value) || 0, payingTx.amount))} className={inputClass} />
               </label>
               <p className="text-sm text-slate-300" data-testid="payment-date-today">Data do pagamento: <strong className="text-white">hoje, {formatDisplayDate(formatISO(new Date()))}</strong></p>
+              <label className="block text-xs text-slate-300 space-y-1">
+                <span>Observações</span>
+                <input type="text" value={paymentNotes} onChange={e => setPaymentNotes(e.target.value)} maxLength={PAYMENT_NOTES_MAX} placeholder="Ex: Pago via app" className={inputClass} />
+              </label>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={closePayment} disabled={isPaying} className="disabled:opacity-60 min-h-[44px] min-w-[44px] px-4 rounded-xl border border-white/15 text-slate-200 text-sm font-semibold">Cancelar</button>
                 <button type="submit" disabled={isPaying} className="min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-60 bg-emerald-600 text-white text-sm font-bold">Confirmar Pagamento</button>

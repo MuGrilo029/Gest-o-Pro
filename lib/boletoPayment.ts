@@ -48,13 +48,15 @@ export const isStillOpen = (row: Row | null, amountRead: number): boolean => !!r
 const hasFields = (row: Row, fields: Row): boolean => Object.entries(fields).every(([key, value]) =>
   value === undefined || (typeof value === 'number' ? sameMoney(row[key], value) : (row[key] ?? null) === value));
 
+type OnRefused = (message: string, code: string) => void;
+
 interface UpdateOptions {
   /** Valor e situação que o banco precisa ter. "Atrasado" é calculado na tela, então só importa se está pago ou não. */
   expected?: { amount: number; paid: boolean };
   /** Reconhece a linha já alterada por esta chamada, para resposta perdida não parecer mudança de outro aparelho. */
   isApplied?: (row: Row) => boolean;
-  /** Recebe a mensagem do banco quando ele recusa. */
-  onRefused?: (message: string) => void;
+  /** Recebe a mensagem e o código do banco quando ele recusa. */
+  onRefused?: OnRefused;
 }
 
 /** Altera um lançamento e confirma. Com `expected`, só grava se ele continua como foi lido. */
@@ -69,7 +71,7 @@ export const updateTransactionRow = async (id: string, fields: Row, { expected, 
   if (first !== 'unknown' && first.code !== NO_REASON) {
     if (first.rows.length) return 'ok';
     if (first.code) {
-      onRefused?.(first.message ?? '');
+      onRefused?.(first.message ?? '', first.code);
       return 'refused';
     }
     // Zero linhas: o lançamento mudou, ou o RLS barrou (nesse caso a linha continua igual).
@@ -87,19 +89,19 @@ export const updateTransactionRow = async (id: string, fields: Row, { expected, 
 };
 
 /** Altera o boleto só se ele continua em aberto e com o valor lido. */
-export const updateOpenBoleto = (id: string, amountRead: number, fields: Row, isApplied: (row: Row) => boolean): Promise<WriteResult> =>
-  updateTransactionRow(id, fields, { expected: { amount: amountRead, paid: false }, isApplied });
+export const updateOpenBoleto = (id: string, amountRead: number, fields: Row, isApplied: (row: Row) => boolean, onRefused?: OnRefused): Promise<WriteResult> =>
+  updateTransactionRow(id, fields, { expected: { amount: amountRead, paid: false }, isApplied, onRefused });
 
 /**
  * Insere uma vez só: na segunda tentativa, id repetido quer dizer que a primeira gravou. Uma lista entra inteira ou não entra.
- * `onRefused` recebe a mensagem do banco quando ele recusa.
+ * `onRefused` recebe a mensagem e o código do banco quando ele recusa.
  */
-export const insertTransactionOnce = async (row: Row | Row[], onRefused?: (message: string) => void): Promise<WriteResult> => {
+export const insertTransactionOnce = async (row: Row | Row[], onRefused?: OnRefused): Promise<WriteResult> => {
   const attempt = () => run(supabase.from('transactions').insert(row));
   const first = await attempt();
   if (first !== 'unknown' && first.code !== NO_REASON) {
     if (!first.code) return 'ok';
-    onRefused?.(first.message ?? '');
+    onRefused?.(first.message ?? '', first.code);
     return 'refused';
   }
   const second = await attempt();
@@ -113,4 +115,24 @@ export const removeTransactionRow = async (id: string): Promise<boolean> => {
   const res = await run(supabase.from('transactions').delete().eq('id', id).select('id'));
   if (res !== 'unknown' && res.rows.length) return true;
   return (await readTransactionRow(id)) === null;
+};
+
+/** O banco ainda não tem a coluna da observação? PGRST204 vem do PostgREST e 42703 do Postgres. */
+const isMissingNotesColumn = (message: string, code: string): boolean =>
+  (code === 'PGRST204' || code === '42703') && message.includes('payment_notes');
+
+/**
+ * Grava a baixa com a observação. Só quando o banco recusa por não ter a coluna, repete uma vez sem ela:
+ * essa recusa garante que nada foi gravado. Resultado desconhecido nunca é repetido aqui.
+ * `notes` undefined = nada a enviar.
+ */
+export const writeWithNotes = async (
+  notes: string | null | undefined,
+  write: (notesField: { payment_notes?: string | null }, onRefused: OnRefused) => Promise<WriteResult>,
+): Promise<{ result: WriteResult; notesSaved: boolean }> => {
+  if (notes === undefined) return { result: await write({}, () => {}), notesSaved: true };
+  let missing = false;
+  const result = await write({ payment_notes: notes }, (message, code) => { missing = isMissingNotesColumn(message, code); });
+  if (result !== 'refused' || !missing) return { result, notesSaved: true };
+  return { result: await write({}, () => {}), notesSaved: !notes };
 };

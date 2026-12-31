@@ -13,6 +13,14 @@ export const addDaysISO = (iso: string, days: number): string => {
 /** Boleto a pagar: a baixa dele grava a data do clique em dueDate. */
 export const isPayableBoleto = (t: Pick<Transaction, 'hasBoleto' | 'type'>): boolean => !!t.hasBoleto && t.type === 'EXPENSE';
 
+/** Limite da observação da baixa, igual ao da coluna (098): com mais que isso o banco recusaria o pagamento inteiro. */
+export const PAYMENT_NOTES_MAX = 500;
+
+/** Sem espaços nas pontas e dentro do limite, contado em caracteres como no banco. Vazio vira nulo. */
+export const cleanPaymentNotes = (text?: string): string | null => [...(text ?? '').trim()].slice(0, PAYMENT_NOTES_MAX).join('').trim() || null;
+
+export const paymentNotesLabel = (t: Pick<Transaction, 'type'>): string => t.type === 'INCOME' ? 'Observação do recebimento' : 'Observação do pagamento';
+
 /** Tira o "(2/5)" que a série põe no fim da descrição. Só sai se for o número desta parcela. */
 const withoutInstallmentSuffix = ({ description, currentInstallment, installmentsTotal }: Transaction): string => {
   const suffix = ` (${currentInstallment}/${installmentsTotal})`;
@@ -24,8 +32,8 @@ const withoutInstallmentSuffix = ({ description, currentInstallment, installment
  * Em boleto pago, dueDate é a data do pagamento: os 30 dias contam a partir dela.
  */
 export const duplicateBoletoDraft = (t: Transaction): Partial<Transaction> => {
-  // saleId fica de fora: a cópia não pertence à venda do original.
-  const { id: _id, saleId: _saleId, currentInstallment, ...copy } = t;
+  // saleId e a observação do pagamento ficam de fora: a cópia não pertence à venda nem à baixa do original.
+  const { id: _id, saleId: _saleId, paymentNotes: _paymentNotes, currentInstallment, ...copy } = t;
   const today = formatISO(new Date());
   return {
     ...copy,

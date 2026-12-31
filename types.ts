@@ -20,6 +20,8 @@ export interface Transaction {
   currentInstallment?: number;
   saleId?: string;
   paymentMethod?: string;
+  /** Observação escrita na baixa: pertence ao lançamento pago, nunca ao saldo nem à cópia. */
+  paymentNotes?: string;
 }
 
 export interface ProductVariant {

@@ -14,6 +14,8 @@ const db = vi.hoisted(() => ({
   // Outro aparelho age logo antes desta operação (uma vez).
   before: {} as Record<string, () => void | Promise<void>>,
   calls: [] as string[],
+  // Banco sem a migração 098: recusa qualquer gravação que cite payment_notes ('PGRST204' ou '42703').
+  semObs: '' as '' | 'PGRST204' | '42703',
   removed: [] as string[],
 }));
 
@@ -35,6 +37,7 @@ vi.mock('../lib/supabase', () => {
       if (mode === 'offline') return semRede;
       if (mode === 'error') return { data: null, error: { code: '42501', message: 'recusado' }, status: 403 };
       if (mode === 'semColuna') return { data: null, error: { code: 'PGRST204', message: "Could not find the 'account_type' column" }, status: 400 };
+      if (db.semObs && op !== 'select' && [payload].flat().some((p: Row) => p && 'payment_notes' in p)) return { data: null, error: { code: db.semObs, message: "Could not find the 'payment_notes' column" }, status: 400 };
       if (mode === 'http500' || mode === 'http504') return { data: null, error: { message: 'falha' }, status: Number(mode.slice(4)) };
       if (mode === 'blocked') return { data: [], error: null };
       const hit = (r: Row) => filters.every(([k, v]) => r[k] === v) && (paid === null || (String(r.status ?? '').toLowerCase() === 'paid') === paid);
@@ -102,7 +105,7 @@ const naTela = (id: string) => store.transactions.find(t => t.id === id)!;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   agora('2026-03-10T15:00:00Z');
-  db.fail = {}; db.before = {}; db.calls = []; db.removed = [];
+  db.fail = {}; db.before = {}; db.calls = []; db.removed = []; db.semObs = '';
   getToasts().forEach(t => removeToast(t.id));
   for (const m of ['error', 'log', 'warn'] as const) vi.spyOn(console, m).mockImplementation(() => {});
 });
@@ -622,4 +625,168 @@ it.each([null, 0, 1])('conta fixa de mês anterior (installments_total %s) não 
   await abrir(boleto({ account_type: 'FIXED', due_date: '2026-02-10', installments_total: total }));
   await act(async () => { await new Promise(r => setTimeout(r, 0)); });
   expect(db.calls).toEqual([]);
+});
+
+describe('observação do pagamento', () => {
+  const aviso = 'A observação não foi salva';
+  // Boleto e conta comum usam o mesmo modal e a mesma gravação.
+  describe.each([['boleto', {}], ['conta a pagar', { has_boleto: false }], ['conta a receber', { type: 'INCOME', has_boleto: false }]] as const)('%s', (_n, over) => {
+    const baixar = async (valor: number, texto: string) => {
+      let ok: boolean | undefined;
+      await act(async () => { ok = await store.splitTransactionPayment('b1', valor, 'PIX', texto, '2026-03-05'); });
+      return ok;
+    };
+
+    it('total: grava sem espaços nas pontas e continua lá após recarregar', async () => {
+      await abrir(boleto(over));
+      expect(await baixar(100, '  Pago via app ')).toBe(true);
+      expect(db.rows).toHaveLength(1);
+      expect(db.rows[0]).toMatchObject({ status: 'PAID', payment_notes: 'Pago via app' });
+      expect(naTela('b1').paymentNotes).toBe('Pago via app');
+      await act(async () => { await store.refreshData(true); });
+      expect(naTela('b1').paymentNotes).toBe('Pago via app');
+      expect(erros()).toEqual([]);
+    });
+
+    it.each([100, 40])('baixa de %s com texto acima do limite: corta em 500 e o pagamento passa', async valor => {
+      await abrir(boleto(over));
+      expect(await baixar(valor, ` ${'😀'.repeat(600)} `)).toBe(true);
+      expect(db.rows.find(r => r.status === 'PAID')!.payment_notes).toBe('😀'.repeat(500));
+    });
+
+    it('duas baixas: cada parte com o seu texto e o saldo sem nenhum', async () => {
+      await abrir(boleto(over));
+      expect(await baixar(40, '1ª parte')).toBe(true);
+      expect(linha('b1')).toMatchObject({ amount: 60, status: 'PENDING' });
+      expect(linha('b1').payment_notes ?? null).toBeNull();
+      expect(naTela('b1').paymentNotes).toBeUndefined();
+      expect(await baixar(60, 'final')).toBe(true);
+      expect(db.rows.map(r => [r.amount, r.status, r.payment_notes])).toEqual([[60, 'PAID', 'final'], [40, 'PAID', '1ª parte']]);
+      expect(store.transactions.map(t => [t.amount, t.paymentNotes])).toEqual([[40, '1ª parte'], [60, 'final']]);
+    });
+
+    it('texto vazio fica nulo, inclusive no lugar de uma observação anterior', async () => {
+      await abrir(boleto({ ...over, payment_notes: 'antiga' }));
+      expect(await baixar(100, '   ')).toBe(true);
+      expect(linha('b1').payment_notes).toBeNull();
+      expect(naTela('b1').paymentNotes).toBeUndefined();
+    });
+
+    it.each([[100, 'PGRST204'], [40, 'PGRST204'], [100, '42703'], [40, '42703']] as const)('banco sem a coluna, baixa de %s (%s): paga uma vez e avisa', async (valor, codigo) => {
+      await abrir(boleto(over));
+      db.semObs = codigo;
+      expect(await baixar(valor, 'obs')).toBe(true);
+      expect(db.rows.filter(r => r.status === 'PAID').map(r => r.amount)).toEqual([valor]);
+      expect(db.rows.reduce((soma, r) => soma + r.amount, 0)).toBe(100);
+      expect(db.rows.some(r => 'payment_notes' in r)).toBe(false);
+      expect(store.transactions.every(t => !t.paymentNotes)).toBe(true);
+      expect(db.calls).toEqual(valor === 100 ? ['transactions.update', 'transactions.update'] : ['transactions.insert', 'transactions.insert', 'transactions.update']);
+      expect(erros()).toEqual([expect.stringContaining(aviso)]);
+    });
+
+    it.each([100, 40])('banco sem a coluna e sem texto, baixa de %s: nem tenta gravar a observação', async valor => {
+      await abrir(boleto(over));
+      db.semObs = 'PGRST204';
+      expect(await baixar(valor, '')).toBe(true);
+      expect(db.calls).toHaveLength(valor === 100 ? 1 : 2);
+      expect(erros()).toEqual([]);
+    });
+
+    it.each([[100, 'update'], [40, 'insert'], [40, 'update']] as const)('baixa de %s recusada no %s por outro motivo: não repete sem a observação e nada fica pago', async (valor, passo) => {
+      await abrir(boleto(over));
+      db.fail[`transactions.${passo}`] = ['error', '*'];
+      expect(await baixar(valor, 'obs')).toBe(false);
+      expect(db.calls.filter(c => c === `transactions.${passo}`)).toHaveLength(1);
+      expect(db.rows).toEqual([boleto(over)]);
+      expect(erros()).toEqual([expect.stringContaining('continua em aberto')]);
+    });
+
+    it.each([100, 40])('baixa de %s sem resposta do banco: não afirma nada e pede para conferir', async valor => {
+      await abrir(boleto(over));
+      db.fail[valor === 100 ? 'transactions.update' : 'transactions.insert'] = ['offline', '*'];
+      expect(await baixar(valor, 'obs')).toBe(false);
+      expect(db.rows).toEqual([boleto(over)]);
+      expect(erros()).toEqual([expect.stringContaining('Confira')]);
+    });
+
+    it.each([[100, 'update'], [40, 'insert'], [40, 'update']] as const)('baixa de %s gravada com a resposta do %s perdida: paga uma vez, com a observação', async (valor, passo) => {
+      await abrir(boleto(over));
+      db.fail[`transactions.${passo}`] = ['lost'];
+      expect(await baixar(valor, 'obs')).toBe(true);
+      expect(db.rows.filter(r => r.status === 'PAID').map(r => [r.amount, r.payment_notes])).toEqual([[valor, 'obs']]);
+      expect(erros()).toEqual([]);
+    });
+
+    it.each([100, 40])('baixa de %s: resposta perdida e depois coluna ausente não é repetida sem a observação', async valor => {
+      await abrir(boleto(over));
+      db.semObs = 'PGRST204';
+      db.fail[valor === 100 ? 'transactions.update' : 'transactions.insert'] = ['offline'];
+      expect(await baixar(valor, 'obs')).toBe(false);
+      expect(db.calls).toHaveLength(2);
+      expect(db.rows).toEqual([boleto(over)]);
+      expect(erros()).toEqual([expect.stringContaining('Confira')]);
+    });
+
+    it('clique duplo na baixa parcial paga uma vez só', async () => {
+      await abrir(boleto(over));
+      let r: boolean[] = [];
+      await act(async () => { r = await Promise.all([1, 2].map(() => store.splitTransactionPayment('b1', 40, 'PIX', 'obs', '2026-03-05'))); });
+      expect(r).toEqual([true, false]);
+      expect(db.rows.map(x => x.amount)).toEqual([60, 40]);
+    });
+  });
+
+  const pago = (over: Row = {}) => boleto({ status: 'PAID', payment_notes: 'obs', ...over });
+
+  it('editar um pago mantém a observação, mesmo que o formulário a perca', async () => {
+    await abrir(pago());
+    await act(async () => { await store.updateTransaction({ ...naTela('b1'), description: 'Novo', paymentNotes: undefined }, naTela('b1')); });
+    expect(linha('b1')).toMatchObject({ description: 'Novo', payment_notes: 'obs' });
+    expect(naTela('b1').paymentNotes).toBe('obs');
+  });
+
+  it('voltar para em aberto apaga a observação', async () => {
+    await abrir(pago({ has_boleto: false }));
+    await act(async () => { await store.updateTransaction({ ...naTela('b1'), status: 'PENDING' }, naTela('b1')); });
+    expect(linha('b1')).toMatchObject({ status: 'PENDING', payment_notes: null });
+    expect(naTela('b1').paymentNotes).toBeUndefined();
+  });
+
+  it('reabrir e duplicar com o banco sem a coluna funcionam', async () => {
+    await abrir(boleto({ status: 'PAID', has_boleto: false }));
+    db.semObs = 'PGRST204';
+    let ok: boolean[] = [];
+    await act(async () => { ok = [await store.updateTransaction({ ...naTela('b1'), status: 'PENDING' }, naTela('b1')), await store.addTransaction({ ...duplicateBoletoDraft(naTela('b1')), id: 'copia' } as Transaction)]; });
+    expect(ok).toEqual([true, true]);
+    expect(linha('b1').status).toBe('PENDING');
+    expect(linha('copia').status).toBe('PENDING');
+    expect(erros()).toEqual([]);
+  });
+
+  it('editar com o banco sem a coluna não cita payment_notes', async () => {
+    await abrir(boleto({ status: 'PAID' }));
+    db.semObs = 'PGRST204';
+    let ok: boolean | undefined;
+    await act(async () => { ok = await store.updateTransaction({ ...naTela('b1'), description: 'Novo' }, naTela('b1')); });
+    expect(ok).toBe(true);
+    expect(db.calls).toEqual(['transactions.update']);
+  });
+
+  it('parcial de conta comum grava os mesmos campos de antes, sem fornecedor nem anexo', async () => {
+    await abrir(boleto({ has_boleto: false, supplier_id: 'f1', attachment_url: 'loja/x.pdf' }));
+    await act(async () => { await store.splitTransactionPayment('b1', 40, 'PIX', '', '2026-03-05'); });
+    const parte = db.rows.find(r => r.id !== 'b1')!;
+    expect(parte).toMatchObject({ amount: 40, due_date: '2026-03-05' });
+    expect(parte).not.toHaveProperty('supplier_id');
+    expect(parte).not.toHaveProperty('attachment_url');
+  });
+
+  it('duplicar e copiar não levam a observação', async () => {
+    await abrir(pago());
+    expect(duplicateBoletoDraft(naTela('b1'))).not.toHaveProperty('paymentNotes');
+    await act(async () => { await store.addTransaction({ ...naTela('b1'), id: 'copia' }); });
+    expect(linha('copia')).not.toHaveProperty('payment_notes');
+    expect(naTela('copia').paymentNotes).toBeUndefined();
+    expect(linha('b1').payment_notes).toBe('obs');
+  });
 });

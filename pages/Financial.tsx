@@ -14,7 +14,7 @@ import { Plus, CheckCircle, Trash2, Filter, X, Calendar, DollarSign, AlertCircle
 import { parseISO, formatISO, formatDisplayDate, getUUID, isInRange as utilsIsInRange } from '../lib/utils';
 import { Transaction, Sale } from '../types';
 import { SaleSummaryModal } from '../components/SaleSummaryModal';
-import { duplicateBoletoDraft, isPayableBoleto } from '../lib/boletoActions';
+import { PAYMENT_NOTES_MAX, duplicateBoletoDraft, isPayableBoleto, paymentNotesLabel } from '../lib/boletoActions';
 import { enderecoParaImpressao } from '../lib/receiptAddress';
 
 const isBoleto = (t?: Partial<Transaction> | null): boolean => !!t && isPayableBoleto(t as Transaction);
@@ -871,7 +871,12 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   className={`hover:bg-wine-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer group ${urgency.isUrgent ? 'bg-amber-50/50 dark:bg-amber-900/10' : ''}`}
                   onClick={() => handleOpenModal(t)}
                 >
-                  <td className="py-3 px-4 font-medium text-wine-900 dark:text-wine-100">{t.description}</td>
+                  <td className="py-3 px-4 font-medium text-wine-900 dark:text-wine-100">
+                    {t.description}
+                    {t.status === 'PAID' && t.paymentNotes && (
+                      <p className="max-w-xs truncate text-xs font-normal text-wine-ink dark:text-slate-400">{paymentNotesLabel(t)}: {t.paymentNotes}</p>
+                    )}
+                  </td>
                   <td className="py-3 px-4 text-wine-ink dark:text-slate-400">{t.category}</td>
                   <td className="py-3 px-4 font-bold text-wine-700 dark:text-wine-300">
                     {t.paymentMethod || '-'}
@@ -900,6 +905,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                           setSelectedTransaction(t);
                           setPaymentAmount(t.amount);
                           setPaymentDate(formatISO(new Date()));
+                          setPaymentNotes('');
                           setShowPaymentModal(true);
                         }}
                         className="p-1 text-wine-ink hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
@@ -1078,6 +1084,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             <Input
               label="Observações"
               placeholder="Ex: Pago via app"
+              maxLength={PAYMENT_NOTES_MAX}
               value={paymentNotes}
               onChange={e => setPaymentNotes(e.target.value)}
             />
@@ -1096,13 +1103,13 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   // Se não gravou, o modal continua aberto para tentar de novo.
                   if (!await payBoleto(selectedTransaction.id, paymentAmount, paymentMethod, paymentNotes)) return;
                 } else {
-                  await splitTransactionPayment(
+                  if (!await splitTransactionPayment(
                     selectedTransaction.id,
                     paymentAmount,
                     paymentMethod,
                     paymentNotes,
                     paymentDate
-                  );
+                  )) return;
                 }
                 setShowPaymentModal(false);
                 setPaymentAmount(0);
@@ -1413,6 +1420,13 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   </p>
                 </div>
               )}
+            </div>
+          )}
+
+          {formData.id && opened?.status === 'PAID' && opened.paymentNotes && (
+            <div className="md:col-span-2 text-sm text-wine-900 dark:text-white">
+              <p className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">{paymentNotesLabel(opened)}</p>
+              <p className="whitespace-pre-wrap break-words">{opened.paymentNotes}</p>
             </div>
           )}
 

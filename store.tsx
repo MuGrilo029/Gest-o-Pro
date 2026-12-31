@@ -10,8 +10,8 @@ import { useStore } from './contexts/StoreContext';
 import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
 import { orphanedAttachment, removeUnusedBoletoFile } from './lib/boletoStorage';
-import { isPayableBoleto } from './lib/boletoActions';
-import { WriteResult, insertTransactionOnce, isPaidRow, isStillOpen, readTransactionRow, removeTransactionRow, sameMoney, updateOpenBoleto, updateTransactionRow } from './lib/boletoPayment';
+import { cleanPaymentNotes, isPayableBoleto } from './lib/boletoActions';
+import { WriteResult, insertTransactionOnce, isPaidRow, isStillOpen, readTransactionRow, removeTransactionRow, sameMoney, updateOpenBoleto, updateTransactionRow, writeWithNotes } from './lib/boletoPayment';
 import { LOAD_LIMITS } from './lib/loadLimits';
 
 interface AppState {
@@ -48,7 +48,7 @@ interface AppState {
    */
   updateTransaction: (t: Transaction, expected?: Pick<Transaction, 'amount' | 'status'>) => Promise<boolean>;
   deleteTransaction: (id: string) => void;
-  splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<void>;
+  splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<boolean>;
   /** Baixa de boleto (total ou parcial) com a data de hoje em Brasília. false = pagamento não confirmado (o motivo já foi avisado). */
   payBoleto: (id: string, amount: number, method: string, notes?: string) => Promise<boolean>;
 
@@ -389,7 +389,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           installmentsTotal: t.installments_total || 1, 
           currentInstallment: t.current_installment || 1, 
           saleId: t.sale_id,
-          paymentMethod: t.payment_method || undefined
+          paymentMethod: t.payment_method || undefined,
+          paymentNotes: t.payment_notes || undefined
         };
       });
 
@@ -709,7 +710,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return false;
   };
 
-  const addTransaction = async (t: Transaction): Promise<boolean> => {
+  // Lançamento novo nasce sem observação de pagamento, mesmo que venha copiado de um pago.
+  const addTransaction = async ({ paymentNotes: _paymentNotes, ...t }: Transaction): Promise<boolean> => {
     // LOGICA DE PARCELAMENTO FIXO
     // Com currentInstallment, é a cópia de uma parcela só: não gera a série de novo.
     if (t.accountType === 'FIXED' && t.installmentsTotal && t.installmentsTotal > 1 && !t.currentInstallment) {
@@ -829,61 +831,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return await transactionsNotSaved([finalTransaction.id], result, 'Erro ao salvar transação.');
   };
 
-  // Boletos com baixa em andamento: clique duplo não paga duas vezes.
+  // Lançamentos com baixa em andamento: clique duplo não paga duas vezes.
   const payingBoletos = useRef(new Set<string>());
 
   /** Avisa por que a baixa não foi confirmada e, se o banco pode estar diferente da tela, recarrega. */
-  const boletoNotPaid = async (result: Exclude<WriteResult, 'ok'>): Promise<false> => {
+  const boletoNotPaid = async (result: Exclude<WriteResult, 'ok'>, name = 'boleto'): Promise<false> => {
     if (result !== 'refused') await refreshData(true);
     addNotification({
-      refused: 'Erro ao registrar pagamento. O boleto continua em aberto.',
-      changed: 'Este boleto mudou em outra aba ou aparelho. Nada foi pago agora: confira os dados atualizados.',
-      unknown: 'Não foi possível confirmar o pagamento, e parte dele pode ter sido gravada. Confira o boleto e as Contas a Pagar antes de pagar de novo.',
+      refused: `Erro ao registrar pagamento. O ${name} continua em aberto.`,
+      changed: `Este ${name} mudou em outra aba ou aparelho. Nada foi pago agora: confira os dados atualizados.`,
+      unknown: `Não foi possível confirmar o pagamento, e parte dele pode ter sido gravada. Confira o ${name} e as ${name === 'boleto' ? 'Contas a Pagar' : 'contas'} antes de pagar de novo.`,
     }[result], 'error');
     return false;
   };
 
-  // `_notes`: transactions não tem coluna de observação, então o texto não é gravado (como já era no splitTransactionPayment).
-  const payBoleto = async (id: string, amount: number, method: string, _notes?: string): Promise<boolean> => {
-    const today = formatISO(new Date());
-    const original: Transaction | undefined = data.transactions.find((t: Transaction) => t.id === id);
+  /**
+   * Baixa total ou parcial, de boleto ou de conta comum, com a mesma proteção contra pagar duas vezes.
+   * Boleto usa sempre a data do clique. Na conta comum, `date` vale para a parte paga; a baixa total não muda o vencimento.
+   */
+  const registerPayment = async (original: Transaction, amount: number, method: string, notesText: string | undefined, date: string): Promise<boolean> => {
+    const { id } = original;
+    const boleto = isPayableBoleto(original);
+    const name = boleto ? 'boleto' : 'lançamento';
+    const paidOn = boleto ? formatISO(new Date()) : date;
+    const notes = cleanPaymentNotes(notesText);
     const paid = Math.round(amount * 100) / 100;
-    if (!original || !isPayableBoleto(original) || !(paid > 0)) {
-      addNotification('Não foi possível registrar o pagamento deste boleto.', 'error');
+    if (!(paid > 0)) {
+      addNotification(`Não foi possível registrar o pagamento deste ${name}.`, 'error');
       return false;
     }
     if (original.status === 'PAID') {
-      addNotification('Este boleto já está pago.', 'info');
+      addNotification(`Este ${name} já está pago.`, 'info');
       return false;
     }
     const remaining = Math.round((original.amount - paid) * 100) / 100;
     if (remaining < 0) {
-      addNotification(`O valor passa do saldo do boleto (R$ ${original.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`, 'error');
+      addNotification(`O valor passa do saldo do ${name} (R$ ${original.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`, 'error');
       return false;
     }
     if (payingBoletos.current.has(id)) return false;
     payingBoletos.current.add(id);
+    let notesSaved = true;
 
     try {
       if (remaining === 0) {
-        const result = await updateOpenBoleto(id, original.amount, { status: 'PAID', due_date: today, payment_method: method },
-          row => isPaidRow(row) && row.due_date === today && row.payment_method === method && sameMoney(row.amount, original.amount));
-        if (result !== 'ok') return await boletoNotPaid(result);
+        const newDate = boleto ? { due_date: paidOn } : {};
+        // A linha é reaproveitada: sem texto, o nulo só vai para limpar uma observação anterior.
+        const written = await writeWithNotes(notes || original.paymentNotes ? notes : undefined, (notesField, onRefused) =>
+          updateOpenBoleto(id, original.amount, { status: 'PAID', payment_method: method, ...newDate, ...notesField },
+            row => isPaidRow(row) && row.payment_method === method && sameMoney(row.amount, original.amount)
+              && Object.entries({ ...newDate, ...notesField }).every(([key, value]) => (row[key] ?? null) === value), onRefused));
+        if (written.result !== 'ok') return await boletoNotPaid(written.result, name);
+        notesSaved = written.notesSaved;
         setData((prev: any) => ({
           ...prev,
           transactions: prev.transactions.map((t: Transaction) =>
-            t.id === id ? { ...t, status: 'PAID', dueDate: today, paymentMethod: method } : t
+            t.id === id ? { ...t, status: 'PAID', dueDate: boleto ? paidOn : t.dueDate, paymentMethod: method, paymentNotes: (notesSaved && notes) || undefined } : t
           )
         }));
       } else {
         // Tela desatualizada é barrada antes de gravar qualquer coisa.
         const current = await readTransactionRow(id);
-        if (current === undefined) return await boletoNotPaid('refused');
-        if (!isStillOpen(current, original.amount)) return await boletoNotPaid('changed');
+        if (current === undefined) return await boletoNotPaid('refused', name);
+        if (!isStillOpen(current, original.amount)) return await boletoNotPaid('changed', name);
 
-        // Parcial: a parte paga vira outra linha com a data de hoje; o saldo fica no vencimento original.
-        const paidTrans: Transaction = { ...original, id: getUUID(), amount: paid, status: 'PAID', dueDate: today, paymentMethod: method };
-        const inserted = await insertTransactionOnce({
+        // Parcial: a parte paga vira outra linha com a data do pagamento e a observação; o saldo fica no vencimento original.
+        const paidTrans: Transaction = { ...original, id: getUUID(), amount: paid, status: 'PAID', dueDate: paidOn, paymentMethod: method };
+        const inserted = await writeWithNotes(notes ?? undefined, (notesField, onRefused) => insertTransactionOnce({
           id: paidTrans.id,
           description: paidTrans.description,
           amount: paidTrans.amount,
@@ -892,16 +906,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           date: paidTrans.date,
           due_date: paidTrans.dueDate,
           status: paidTrans.status,
-          supplier_id: paidTrans.supplierId,
           has_boleto: paidTrans.hasBoleto,
-          attachment_url: paidTrans.attachmentUrl,
+          ...(boleto ? { supplier_id: paidTrans.supplierId, attachment_url: paidTrans.attachmentUrl } : {}),
           account_type: paidTrans.accountType || 'VARIABLE',
           installments_total: paidTrans.installmentsTotal,
           current_installment: paidTrans.currentInstallment,
           payment_method: paidTrans.paymentMethod,
-          sale_id: paidTrans.saleId || null
-        });
-        if (inserted !== 'ok') return await boletoNotPaid(inserted);
+          sale_id: paidTrans.saleId || null,
+          ...notesField
+        }, onRefused));
+        if (inserted.result !== 'ok') return await boletoNotPaid(inserted.result, name);
+        notesSaved = inserted.notesSaved;
+        paidTrans.paymentNotes = (notesSaved && notes) || undefined;
 
         // Reduzir o saldo é o último passo: se gravou, o pagamento está completo e não há o que restaurar.
         const reduced = await updateOpenBoleto(id, original.amount, { amount: remaining },
@@ -909,7 +925,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (reduced !== 'ok') {
           // A linha paga só sai se o saldo comprovadamente não foi reduzido; na dúvida ela fica, para a dívida não sumir.
           const undone = reduced !== 'unknown' && await removeTransactionRow(paidTrans.id);
-          return await boletoNotPaid(undone ? reduced : 'unknown');
+          return await boletoNotPaid(undone ? reduced : 'unknown', name);
         }
 
         setData((prev: any) => ({
@@ -924,105 +940,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       addNotification(`Pagamento de R$ ${paid.toLocaleString('pt-BR')} registrado!`, 'success');
+      if (!notesSaved) addNotification('A observação não foi salva: o sistema ainda não guarda esse texto. A baixa foi feita normalmente, não pague de novo.', 'error');
       return true;
     } finally {
       payingBoletos.current.delete(id);
     }
   };
 
-  const splitTransactionPayment = async (originalId: string, paidAmount: number, method: string, notes: string, date: string) => {
-    const original = data.transactions.find((t: Transaction) => t.id === originalId);
-    if (!original) return;
-
-    // Boleto a pagar sempre usa a data do clique, venha a baixa de que tela vier.
-    if (isPayableBoleto(original)) {
-      await payBoleto(originalId, paidAmount, method, notes);
-      return;
+  const payBoleto = async (id: string, amount: number, method: string, notes?: string): Promise<boolean> => {
+    const original: Transaction | undefined = data.transactions.find((t: Transaction) => t.id === id);
+    if (!original || !isPayableBoleto(original)) {
+      addNotification('Não foi possível registrar o pagamento deste boleto.', 'error');
+      return false;
     }
-
-    const remainingAmount = original.amount - paidAmount;
-
-    // Pagamento total: quita o lançamento original no lugar, sem zerar nem duplicar linha.
-    if (remainingAmount <= 0) {
-      const { error: updateError } = await supabase.from('transactions').update({
-        status: 'PAID',
-        payment_method: method
-      }).eq('id', originalId);
-
-      if (updateError) {
-        addNotification('Erro ao registrar pagamento.', 'error');
-        return;
-      }
-
-      setData((prev: any) => ({
-        ...prev,
-        transactions: prev.transactions.map((t: Transaction) =>
-          t.id === originalId ? { ...t, status: 'PAID', paymentMethod: method } : t
-        )
-      }));
-
-      addNotification(`Pagamento de R$ ${paidAmount.toLocaleString('pt-BR')} registrado!`, 'success');
-      return;
-    }
-
-    // 1. Pagamento parcial: cria lançamento PAID com o valor pago
-    const paidTrans: Transaction = {
-      ...original,
-      id: getUUID(),
-      amount: paidAmount,
-      status: 'PAID',
-      dueDate: date,
-      saleId: original.saleId,
-      paymentMethod: method
-    };
-
-    const { error: paidError } = await supabase.from('transactions').insert({
-      id: paidTrans.id,
-      description: paidTrans.description,
-      amount: paidTrans.amount,
-      type: paidTrans.type,
-      category: paidTrans.category,
-      date: paidTrans.date,
-      due_date: paidTrans.dueDate,
-      status: 'PAID',
-      has_boleto: paidTrans.hasBoleto,
-      account_type: paidTrans.accountType,
-      installments_total: paidTrans.installmentsTotal,
-      current_installment: paidTrans.currentInstallment,
-      sale_id: paidTrans.saleId,
-      payment_method: paidTrans.paymentMethod
-    });
-
-    if (paidError) {
-      addNotification('Erro ao registrar pagamento.', 'error');
-      return;
-    }
-
-    // 2. Atualiza saldo restante no lançamento original
-    const { error: updateError } = await supabase.from('transactions').update({
-      amount: remainingAmount
-    }).eq('id', originalId);
-
-    if (updateError) {
-      addNotification('Erro ao atualizar saldo restante.', 'error');
-      return;
-    }
-
-    _updateLocalState(originalId, remainingAmount, original.status, paidTrans);
-
-    addNotification(`Pagamento de R$ ${paidAmount.toLocaleString('pt-BR')} registrado!`, 'success');
+    return registerPayment(original, amount, method, notes, '');
   };
 
-  const _updateLocalState = (originalId: string, newAmount: number, newStatus: TransactionStatus, newTrans: Transaction) => {
-    setData((prev: any) => ({
-      ...prev,
-      transactions: [
-        newTrans,
-        ...prev.transactions.map((t: Transaction) =>
-          t.id === originalId ? { ...t, amount: newAmount, status: newStatus } : t
-        )
-      ]
-    }));
+  /** Responde se a baixa foi gravada: em falha, a tela mantém o modal aberto com o que foi digitado. */
+  const splitTransactionPayment = async (originalId: string, paidAmount: number, method: string, notes: string, date: string): Promise<boolean> => {
+    const original: Transaction | undefined = data.transactions.find((t: Transaction) => t.id === originalId);
+    if (!original) {
+      addNotification('Este lançamento não está mais na lista. Nada foi pago.', 'error');
+      return false;
+    }
+    return registerPayment(original, paidAmount, method, notes, date);
   };
 
   const updateTransaction = async (t: Transaction, expected?: Pick<Transaction, 'amount' | 'status'>): Promise<boolean> => {
@@ -1033,7 +974,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // `previous` acompanha a recarga da tela; o que o usuário viu ao abrir o formulário é `expected`.
     const seen = expected ?? previous;
     const paidNow = finalStatus === 'PAID' && !!seen && seen.status !== 'PAID' && isPayableBoleto(t);
-    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate };
+    // A edição não envia a observação do pagamento: vale a que está gravada. Só voltar para em aberto a apaga.
+    const reopened = finalStatus !== 'PAID' && !!previous?.paymentNotes;
+    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate, paymentNotes: reopened ? undefined : previous?.paymentNotes };
     const orphan = orphanedAttachment(previous?.attachmentUrl, ut.attachmentUrl, ut.id, data.transactions);
 
     const showUpdated = () => setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
@@ -1050,7 +993,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       account_type: ut.accountType || 'VARIABLE',
       installments_total: ut.installmentsTotal,
       current_installment: ut.currentInstallment,
-      payment_method: ut.paymentMethod
+      payment_method: ut.paymentMethod,
+      ...(reopened ? { payment_notes: null } : {})
     };
 
     // Baixa de boleto: a tela só mostra como pago depois que o banco confirma.
