@@ -1,369 +1,275 @@
-import React, { useState, useEffect } from 'react';
-import { FurnitureSpecs, Product } from '../types';
-import { Button, Input, alertDialog } from './UI';
-import { Upload, Trash2, Loader2, Image as ImageIcon } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Product } from '../types';
+import { Button, Badge, alertDialog } from './UI';
+import { Upload, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { useStore } from '../contexts/StoreContext';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
+import { loadCustomProductionModels } from '../lib/customProductionModels';
+import {
+  ConfigModel,
+  CustomProductionAnswers,
+  ModelFieldsRenderer,
+  collectRequiredFields,
+  isAnswerFilled,
+} from './CustomProductionConfigurator';
 
 interface ServiceConfigFormProps {
-    item: Product & { cartQty?: number };
-    initialSpecs?: string;
-    onConfirm: (type: 'INTERNAL' | 'OUTSOURCED', specs: string) => void;
+  item: Product & { cartQty?: number };
+  initialSpecs?: string;
+  onConfirm: (type: 'INTERNAL' | 'OUTSOURCED', specs: string) => void;
 }
 
 export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, initialSpecs, onConfirm }) => {
-    const { isModuleEnabled, activeStore } = useStore();
-    // Ficha técnica detalhada (estofados/sob medida) só com o módulo contratado.
-    const detailed = isModuleEnabled('custom_production');
-    const [type, setType] = useState<'INTERNAL' | 'OUTSOURCED'>('INTERNAL');
-    const [specs, setSpecs] = useState(''); // For outsourced text
-    const [osData, setOsData] = useState<FurnitureSpecs>({
-        model: '',
-        foam: [],
-        arm: { types: [], berola: { has: false } },
-        modules: [],
-        seatsCount: [],
-        seatConfig: { types: [], ponto: false, berola: { has: false } },
-        backrestConfig: { types: [], ponto: false, berola: { has: false } },
-        observations: ''
-    });
-    const [isUploading, setIsUploading] = useState(false);
+  const { isModuleEnabled, activeStore } = useStore();
+  // "Por produção" só aparece quando o módulo Produção sob medida está ativo para a loja.
+  const detailed = isModuleEnabled('custom_production');
+  const [type, setType] = useState<'INTERNAL' | 'OUTSOURCED'>(detailed ? 'INTERNAL' : 'OUTSOURCED');
+  const [specs, setSpecs] = useState('');
+  const [models] = useState<ConfigModel[]>(() =>
+    (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(m => m.status === 'PUBLICADO')
+  );
+  const [selectedModelId, setSelectedModelId] = useState('');
+  const [answers, setAnswers] = useState<CustomProductionAnswers>({});
+  const [visualReference, setVisualReference] = useState('');
+  const [observations, setObservations] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
 
-    useEffect(() => {
-        if (initialSpecs) {
-            try {
-                // Try parsing JSON first (Internal OS)
-                const parsed = JSON.parse(initialSpecs);
-                if (typeof parsed === 'object' && parsed !== null) {
-                    setOsData(parsed);
-                    setType('INTERNAL');
-                } else {
-                    // If simple string (Outsourced)
-                    setSpecs(initialSpecs);
-                    setType('OUTSOURCED');
-                }
-            } catch (e) {
-                // Fallback for simple string
-                setSpecs(initialSpecs);
-                setType('OUTSOURCED');
-            }
-        }
-    }, [initialSpecs]);
-
-    const handleCheckboxChange = (field: keyof FurnitureSpecs, value: string) => {
-        setOsData(prev => {
-            const list = (prev[field] as string[]) || [];
-            if (list.includes(value)) {
-                return { ...prev, [field]: list.filter(i => i !== value) };
-            }
-            return { ...prev, [field]: [...list, value] };
-        });
-    };
-
-    const handleDeepCheckbox = (section: 'arm' | 'seatConfig' | 'backrestConfig', field: 'types', value: string) => {
-        setOsData(prev => {
-            const sec = prev[section] as any;
-            const list = sec.types || [];
-            if (list.includes(value)) {
-                return { ...prev, [section]: { ...sec, types: list.filter((i: string) => i !== value) } };
-            }
-            return { ...prev, [section]: { ...sec, types: [...list, value] } };
-        });
-    };
-
-    const handleBerola = (section: 'arm' | 'seatConfig' | 'backrestConfig', has: boolean, size?: string) => {
-        setOsData(prev => ({
-            ...prev,
-            [section]: {
-                ...prev[section],
-                berola: {
-                    has,
-                    size: size !== undefined ? size : (prev[section] as any)?.berola?.size
-                }
-            }
-        }));
-    };
-
-    const handlePonto = (section: 'seatConfig' | 'backrestConfig', val: boolean) => {
-        setOsData(prev => ({
-            ...prev,
-            [section]: { ...(prev[section] as any), ponto: val }
-        }));
-    };
-
-    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (!e.target.files || e.target.files.length === 0) return;
-        const file = e.target.files[0];
-
-        setIsUploading(true);
-        try {
-            const publicUrl = await uploadProductImage(activeStore?.id, file, 'os-ref-');
-            setOsData(prev => ({ ...prev, visualReference: publicUrl }));
-
-        } catch (error: any) {
-            // Sem fallback em base64: a referência que não subiu não vai para o registro da OS.
-            console.error('Upload failed', error);
-            alertDialog(error?.message || 'Não foi possível enviar a referência. Tente novamente.');
-        } finally {
-            setIsUploading(false);
-        }
-    };
-
-    const handleSubmit = () => {
-        if (!detailed) {
-            onConfirm(type, specs || initialSpecs || '');
-        } else if (type === 'INTERNAL') {
-            onConfirm(type, JSON.stringify(osData));
+  useEffect(() => {
+    if (!detailed) {
+      setType('OUTSOURCED');
+    }
+    if (initialSpecs) {
+      try {
+        const parsed = JSON.parse(initialSpecs);
+        if (typeof parsed === 'object' && parsed !== null) {
+          if (parsed.custom && parsed.modelId) {
+            setSelectedModelId(String(parsed.modelId));
+            setAnswers(parsed.answers || {});
+            setVisualReference(parsed.visualReference || '');
+            setObservations(parsed.observations || '');
+            if (detailed) setType('INTERNAL');
+          } else {
+            setObservations(parsed.observations || '');
+            setVisualReference(parsed.visualReference || '');
+            if (detailed) setType('INTERNAL');
+          }
         } else {
-            onConfirm(type, specs);
+          setSpecs(initialSpecs);
+          setType('OUTSOURCED');
         }
-    };
+      } catch {
+        setSpecs(initialSpecs);
+        setType('OUTSOURCED');
+      }
+    }
+  }, [initialSpecs, detailed]);
 
-    return (
-        <div className="space-y-4 max-h-[80vh] overflow-y-auto p-1 custom-scrollbar">
-            <div className="p-3 bg-wine-50 dark:bg-slate-700/50 rounded border border-wine-100 dark:border-slate-600">
-                <h4 className="font-bold text-wine-900 dark:text-white">{item.name}</h4>
-                <p className="text-xs text-wine-ink dark:text-slate-300">Defina os detalhes da Ordem de Serviço:</p>
-            </div>
+  const selectedModel = models.find(m => m.id === selectedModelId);
+  const requiredFields = useMemo(() => collectRequiredFields(selectedModel), [selectedModel]);
+  const canConfirmInternal =
+    !!selectedModel &&
+    requiredFields.every(field => isAnswerFilled(field, answers[field.id]));
 
-            {detailed && <div className="grid grid-cols-2 gap-4">
-                <button
-                    onClick={() => setType('INTERNAL')}
-                    className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${type === 'INTERNAL' ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500' : 'border-wine-100 text-wine-ink dark:text-wine-400 dark:border-slate-600'}`}
-                >
-                    Produção Interna (OS)
-                </button>
-                <button
-                    onClick={() => setType('OUTSOURCED')}
-                    className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${type === 'OUTSOURCED' ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500' : 'border-wine-100 text-wine-ink dark:text-wine-400 dark:border-slate-600'}`}
-                >
-                    Terceirizado
-                </button>
-            </div>}
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
 
-            {detailed && type === 'INTERNAL' ? (
-                <div className="space-y-6 animate-fade-in text-wine-900 dark:text-white">
-                    <Input
-                        label="Modelo do Estofado"
-                        value={osData.model || ''}
-                        onChange={e => setOsData({ ...osData, model: e.target.value })}
-                        placeholder="Ex: Sofá Retrátil 3 Lugares"
-                    />
+    setIsUploading(true);
+    try {
+      const publicUrl = await uploadProductImage(activeStore?.id, file, 'os-ref-');
+      setVisualReference(publicUrl);
+    } catch (error: any) {
+      console.error('Upload failed', error);
+      alertDialog(error?.message || 'Não foi possível enviar a referência. Tente novamente.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
-                    {/* --- ESPUMA --- */}
-                    <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                        <div className="bg-gray-50 dark:bg-slate-700 px-3 py-1 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase">Espuma</div>
-                        <div className="p-3 grid grid-cols-2 gap-2">
-                            {['Soft', 'Selada'].map(opt => (
-                                <label key={opt} className="flex items-center gap-2 text-sm cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={osData.foam?.includes(opt)}
-                                        onChange={() => handleCheckboxChange('foam', opt)}
-                                        className="rounded text-wine-900 focus:ring-wine-500"
-                                    />
-                                    {opt}
-                                </label>
-                            ))}
-                        </div>
-                    </div>
+  const handleSubmit = () => {
+    if (!detailed) {
+      onConfirm('OUTSOURCED', specs || initialSpecs || '');
+      return;
+    }
+    if (type === 'INTERNAL') {
+      if (!selectedModel) {
+        alertDialog('Escolha um modelo publicado da loja antes de confirmar.');
+        return;
+      }
+      if (!canConfirmInternal) {
+        alertDialog('Preencha todos os campos obrigatórios do modelo.');
+        return;
+      }
+      onConfirm(
+        'INTERNAL',
+        JSON.stringify({
+          custom: true,
+          modelId: selectedModel.id,
+          modelName: selectedModel.name,
+          modelVersion: selectedModel.version,
+          answers,
+          visualReference: visualReference || undefined,
+          observations: observations.trim() || undefined,
+        })
+      );
+      return;
+    }
+    onConfirm('OUTSOURCED', specs);
+  };
 
-                    {/* --- BRAÇO --- */}
-                    <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                        <div className="bg-gray-50 dark:bg-slate-700 px-3 py-1 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase">Braço</div>
-                        <div className="p-3 space-y-3">
-                            <div className="grid grid-cols-2 gap-2">
-                                {['10cm', '15cm', '20cm', 'Reto', 'Pastel'].map(opt => (
-                                    <label key={opt} className="flex items-center gap-2 text-sm cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={osData.arm?.types?.includes(opt)}
-                                            onChange={() => handleDeepCheckbox('arm', 'types', opt)}
-                                            className="rounded text-wine-900 focus:ring-wine-500"
-                                        />
-                                        {opt}
-                                    </label>
-                                ))}
-                            </div>
-                            <div className="flex items-center gap-4 bg-gray-50 dark:bg-slate-800 p-2 rounded border border-gray-100 dark:border-slate-700">
-                                <span className="text-xs font-bold uppercase w-16">Berola</span>
-                                <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.arm?.berola?.has === true} onChange={() => handleBerola('arm', true)} /> Sim</label>
-                                <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.arm?.berola?.has === false} onChange={() => handleBerola('arm', false)} /> Não</label>
-                                {osData.arm?.berola?.has && (
-                                    <div className="flex items-center gap-1 ml-2">
-                                        <span className="text-xs">cm:</span>
-                                        <input
-                                            className="w-12 h-6 border rounded px-1 text-xs"
-                                            value={osData.arm?.berola?.size || ''}
-                                            onChange={e => handleBerola('arm', true, e.target.value)}
-                                        />
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+  return (
+    <div className="space-y-4 max-h-[80vh] overflow-y-auto p-1 custom-scrollbar">
+      <div className="p-3 bg-wine-50 dark:bg-slate-700/50 rounded border border-wine-100 dark:border-slate-600">
+        <h4 className="font-bold text-wine-900 dark:text-white">{item.name}</h4>
+        <p className="text-xs text-wine-ink dark:text-slate-300">Defina os detalhes da Ordem de Serviço:</p>
+      </div>
 
-                    {/* --- MÓDULOS & ASSENTOS (COUNT) --- */}
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                            <div className="bg-gray-50 dark:bg-slate-700 px-3 py-1 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase">Módulos</div>
-                            <div className="p-3 flex gap-4">
-                                {['1', '2', '3'].map(n => (
-                                    <label key={n} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={osData.modules?.includes(n)} onChange={() => handleCheckboxChange('modules', n)} /> {n}</label>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                            <div className="bg-gray-50 dark:bg-slate-700 px-3 py-1 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase">Assentos</div>
-                            <div className="p-3 flex gap-4">
-                                {['1', '2', '3'].map(n => (
-                                    <label key={`seat-count-${n}`} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={osData.seatsCount?.includes(n)} onChange={() => handleCheckboxChange('seatsCount', n)} /> {n}</label>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* --- ASSENTO DETAILS --- */}
-                    <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                        <div className="bg-gray-50 dark:bg-slate-700 px-3 py-1 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase">Detalhes do Assento</div>
-                        <div className="p-3 space-y-3">
-                            <div className="grid grid-cols-2 gap-2">
-                                {['Plw. Quadrado', 'Plw. Pastel', 'Barcelona', 'Quadrado'].map(opt => (
-                                    <label key={opt} className="flex items-center gap-2 text-sm cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={osData.seatConfig?.types?.includes(opt)}
-                                            onChange={() => handleDeepCheckbox('seatConfig', 'types', opt)}
-                                            className="rounded text-wine-900 focus:ring-wine-500"
-                                        />
-                                        {opt}
-                                    </label>
-                                ))}
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="flex items-center gap-4 bg-gray-50 dark:bg-slate-800 p-2 rounded border border-gray-100 dark:border-slate-700">
-                                    <span className="text-xs font-bold uppercase">Ponto</span>
-                                    <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.seatConfig?.ponto === true} onChange={() => handlePonto('seatConfig', true)} /> Sim</label>
-                                    <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.seatConfig?.ponto === false} onChange={() => handlePonto('seatConfig', false)} /> Não</label>
-                                </div>
-                                <div className="flex items-center gap-3 bg-gray-50 dark:bg-slate-800 p-2 rounded border border-gray-100 dark:border-slate-700">
-                                    <span className="text-xs font-bold uppercase">Berola</span>
-                                    <div className="flex flex-col">
-                                        <div className="flex gap-2">
-                                            <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.seatConfig?.berola?.has === true} onChange={() => handleBerola('seatConfig', true)} /> Sim</label>
-                                            <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.seatConfig?.berola?.has === false} onChange={() => handleBerola('seatConfig', false)} /> Não</label>
-                                        </div>
-                                        {osData.seatConfig?.berola?.has && (
-                                            <input
-                                                className="w-full h-6 border rounded px-1 text-xs mt-1"
-                                                placeholder="cm"
-                                                value={osData.seatConfig?.berola?.size || ''}
-                                                onChange={e => handleBerola('seatConfig', true, e.target.value)}
-                                            />
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* --- ENCOSTO DETAILS --- */}
-                    <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                        <div className="bg-gray-50 dark:bg-slate-700 px-3 py-1 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase">Detalhes do Encosto</div>
-                        <div className="p-3 space-y-3">
-                            <div className="grid grid-cols-2 gap-2">
-                                {['Bipartido', 'Pastel', 'Fixo', 'Solta'].map(opt => (
-                                    <label key={opt} className="flex items-center gap-2 text-sm cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={osData.backrestConfig?.types?.includes(opt)}
-                                            onChange={() => handleDeepCheckbox('backrestConfig', 'types', opt)}
-                                            className="rounded text-wine-900 focus:ring-wine-500"
-                                        />
-                                        {opt}
-                                    </label>
-                                ))}
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="flex items-center gap-4 bg-gray-50 dark:bg-slate-800 p-2 rounded border border-gray-100 dark:border-slate-700">
-                                    <span className="text-xs font-bold uppercase">Ponto</span>
-                                    <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.backrestConfig?.ponto === true} onChange={() => handlePonto('backrestConfig', true)} /> Sim</label>
-                                    <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.backrestConfig?.ponto === false} onChange={() => handlePonto('backrestConfig', false)} /> Não</label>
-                                </div>
-                                <div className="flex items-center gap-3 bg-gray-50 dark:bg-slate-800 p-2 rounded border border-gray-100 dark:border-slate-700">
-                                    <span className="text-xs font-bold uppercase">Berola</span>
-                                    <div className="flex flex-col">
-                                        <div className="flex gap-2">
-                                            <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.backrestConfig?.berola?.has === true} onChange={() => handleBerola('backrestConfig', true)} /> Sim</label>
-                                            <label className="flex items-center gap-1 text-xs"><input type="radio" checked={osData.backrestConfig?.berola?.has === false} onChange={() => handleBerola('backrestConfig', false)} /> Não</label>
-                                        </div>
-                                        {osData.backrestConfig?.berola?.has && (
-                                            <input
-                                                className="w-full h-6 border rounded px-1 text-xs mt-1"
-                                                placeholder="cm"
-                                                value={osData.backrestConfig?.berola?.size || ''}
-                                                onChange={e => handleBerola('backrestConfig', true, e.target.value)}
-                                            />
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* --- VISUAL REFERENCE --- */}
-                    <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase">Referência Visual</label>
-                        <div className="flex items-center gap-4">
-                            {osData.visualReference && (
-                                <div className="relative w-24 h-24 rounded border overflow-hidden group">
-                                    <img src={osData.visualReference} alt="Ref" className="w-full h-full object-cover" />
-                                    <button
-                                        onClick={() => setOsData(prev => ({ ...prev, visualReference: '' }))}
-                                        className="absolute top-0 right-0 bg-red-500 text-white p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                                    >
-                                        <Trash2 size={12} />
-                                    </button>
-                                </div>
-                            )}
-                            <label className="flex flex-col items-center justify-center w-32 h-24 border-2 border-wine-200 border-dashed rounded cursor-pointer hover:bg-wine-50 transition-colors">
-                                {isUploading ? (
-                                    <Loader2 className="animate-spin text-wine-ink dark:text-wine-500" />
-                                ) : (
-                                    <>
-                                        <Upload className="text-wine-400 mb-1" size={20} />
-                                        <span className="text-[10px] text-wine-ink dark:text-wine-500 font-bold">Enviar Foto</span>
-                                    </>
-                                )}
-                                <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleImageUpload} disabled={isUploading} />
-                            </label>
-                        </div>
-                    </div>
-
-                    <div className="space-y-1">
-                        <label className="text-xs font-bold uppercase">Observações do Serviço</label>
-                        <textarea
-                            className="w-full p-2 text-sm border rounded-lg h-20 bg-white dark:bg-slate-800 dark:border-slate-600 dark:text-white"
-                            placeholder="Outros detalhes..."
-                            value={osData.observations || ''}
-                            onChange={e => setOsData({ ...osData, observations: e.target.value })}
-                        />
-                    </div>
-
-                </div>
-            ) : (
-                <div className="space-y-2 animate-fade-in">
-                    <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Observações (Opcional)</label>
-                    <textarea
-                        className="w-full h-32 p-3 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 text-black dark:text-white bg-white dark:bg-slate-700 placeholder-wine-300"
-                        placeholder={detailed ? 'Observações sobre a terceirização...' : 'Detalhes do serviço (medidas, materiais, prazos...)'}
-                        value={specs}
-                        onChange={e => setSpecs(e.target.value)}
-                    />
-                </div>
-            )}
-
-            <Button onClick={handleSubmit} className="w-full mt-4 h-12 text-lg">Confirmar Configuração</Button>
+      {detailed && (
+        <div className="grid grid-cols-2 gap-4">
+          <button
+            type="button"
+            onClick={() => setType('INTERNAL')}
+            className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${
+              type === 'INTERNAL'
+                ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500'
+                : 'border-wine-100 text-wine-ink dark:text-wine-400 dark:border-slate-600'
+            }`}
+          >
+            Por produção
+          </button>
+          <button
+            type="button"
+            onClick={() => setType('OUTSOURCED')}
+            className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${
+              type === 'OUTSOURCED'
+                ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500'
+                : 'border-wine-100 text-wine-ink dark:text-wine-400 dark:border-slate-600'
+            }`}
+          >
+            Terceirizado
+          </button>
         </div>
-    );
+      )}
+
+      {detailed && type === 'INTERNAL' ? (
+        <div className="space-y-4 animate-fade-in text-wine-900 dark:text-white">
+          {!selectedModel ? (
+            <div className="space-y-3">
+              <div className="p-3 rounded-lg bg-wine-50/70 dark:bg-slate-700/40 border border-wine-100 dark:border-slate-600">
+                <p className="text-sm font-bold text-wine-900 dark:text-white">Escolha um modelo da loja</p>
+                <p className="text-xs text-wine-ink dark:text-slate-300 mt-0.5">
+                  As categorias, subcategorias, campos e checklists serão carregados do modelo escolhido.
+                </p>
+              </div>
+              <div className="grid gap-2.5">
+                {models.map(m => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedModelId(m.id);
+                      setAnswers({});
+                    }}
+                    className="text-left p-3.5 rounded-lg border border-wine-100 dark:border-slate-600 hover:border-wine-600 hover:bg-wine-50 dark:hover:bg-slate-700 transition-colors"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-sm">{m.name}</span>
+                      <Badge color="green">v{m.version}</Badge>
+                    </div>
+                    {m.description && <p className="text-xs text-wine-ink dark:text-slate-300 mt-1">{m.description}</p>}
+                  </button>
+                ))}
+                {models.length === 0 && (
+                  <div className="p-4 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 flex items-start gap-3">
+                    <AlertCircle size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-sm text-amber-900 dark:text-amber-200">
+                      <p className="font-bold">Ainda não há modelos disponíveis</p>
+                      <p className="text-xs mt-1">Crie e publique um modelo em Configurações &gt; Produção sob medida.</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-wine-50 dark:bg-slate-700/50 border border-wine-100 dark:border-slate-600">
+                <div>
+                  <span className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">Modelo selecionado</span>
+                  <p className="font-bold text-sm">
+                    {selectedModel.name} <span className="text-xs font-normal text-slate-500">v{selectedModel.version}</span>
+                  </p>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => setSelectedModelId('')}>
+                  Trocar modelo
+                </Button>
+              </div>
+
+              <ModelFieldsRenderer
+                model={selectedModel}
+                answers={answers}
+                onChange={(key, val) => setAnswers(prev => ({ ...prev, [key]: val }))}
+              />
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase">Referência Visual</label>
+                <div className="flex items-center gap-4">
+                  {visualReference && (
+                    <div className="relative w-24 h-24 rounded border overflow-hidden group">
+                      <img src={visualReference} alt="Ref" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setVisualReference('')}
+                        className="absolute top-0 right-0 bg-red-500 text-white p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  )}
+                  <label className="flex flex-col items-center justify-center w-32 h-24 border-2 border-wine-200 border-dashed rounded cursor-pointer hover:bg-wine-50 transition-colors">
+                    {isUploading ? (
+                      <Loader2 className="animate-spin text-wine-ink dark:text-wine-500" />
+                    ) : (
+                      <>
+                        <Upload className="text-wine-400 mb-1" size={20} />
+                        <span className="text-[10px] text-wine-ink dark:text-wine-500 font-bold">Enviar Foto</span>
+                      </>
+                    )}
+                    <input type="file" className="hidden" accept={PRODUCT_IMAGE_ACCEPT} onChange={handleImageUpload} disabled={isUploading} />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold uppercase">Observações do Serviço</label>
+                <textarea
+                  className="w-full p-2 text-sm border rounded-lg h-20 bg-white dark:bg-slate-800 dark:border-slate-600 dark:text-white"
+                  placeholder="Outros detalhes..."
+                  value={observations}
+                  onChange={e => setObservations(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2 animate-fade-in">
+          <label className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Observações (Opcional)</label>
+          <textarea
+            className="w-full h-32 p-3 border border-wine-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-wine-500 text-black dark:text-white bg-white dark:bg-slate-700 placeholder-wine-300"
+            placeholder={detailed ? 'Observações sobre a terceirização...' : 'Detalhes do serviço (medidas, materiais, prazos...)'}
+            value={specs}
+            onChange={e => setSpecs(e.target.value)}
+          />
+        </div>
+      )}
+
+      <Button
+        onClick={handleSubmit}
+        disabled={detailed && type === 'INTERNAL' && !canConfirmInternal}
+        className="w-full mt-4 h-12 text-lg"
+      >
+        Confirmar Configuração
+      </Button>
+    </div>
+  );
 };

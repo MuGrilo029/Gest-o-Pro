@@ -2,10 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
 import { ProductionOrder, Delivery } from '../types';
-import { Card, Button, Input, Modal, Badge, alertDialog, confirmDialog } from './UI';
+import { Card, Button, Modal, Badge, alertDialog, confirmDialog } from './UI';
 import { getUUID, formatBrazilDateTime, formatCurrency } from '../lib/utils';
 import { supabase } from '../lib/supabase';
-import { Wrench, Plus, Paperclip, Calendar, User, ArrowRight, ArrowLeft, Loader2 } from 'lucide-react';
+import { Wrench, Plus, Paperclip, Calendar, User, ArrowRight, ArrowLeft } from 'lucide-react';
+import {
+  ConfigModel,
+  CustomProductionAnswers,
+  CustomProductionFlow,
+  formatModelAnswersSummary,
+} from './CustomProductionConfigurator';
 
 // --- Produção sob medida ---
 // Usa a mesma tabela de OS (production_orders). Os detalhes sob medida ficam em `specs` (JSON com custom: true).
@@ -17,6 +23,10 @@ export interface CustomSpecs {
   description: string;
   measures: string;
   material: string;
+  modelId?: string;
+  modelName?: string;
+  modelVersion?: number;
+  answers?: CustomProductionAnswers;
 }
 
 export const parseCustomSpecs = (specs: string): CustomSpecs | null => {
@@ -97,16 +107,11 @@ const resolveAttachmentUrl = async (ref: string): Promise<string | null> => {
   return data.signedUrl;
 };
 
-const emptyForm = { customerName: '', customerPhone: '', itemName: '', description: '', measures: '', material: '', deadline: '', totalValue: '', downPayment: '' };
-
 export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onModeChange: (m: 'STANDARD' | 'CUSTOM') => void }> = ({ mode, onModeChange }) => {
   const { productionOrders, deliveries, customers, addProductionOrder, updateProductionOrderStatus, updateDeliveryStatus, addNotification, navigateTo } = useAppStore();
   const { activeStore } = useStore();
   const [attachmentUrls, setAttachmentUrls] = useState<Record<number, string | null>>({});
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [files, setFiles] = useState<File[]>([]);
-  const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<ProductionOrder | null>(null);
 
   // Gera as URLs assinadas dos anexos do pedido aberto
@@ -126,60 +131,62 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
   const byStage: Record<CustomStage, ProductionOrder[]> = { QUOTED: [], IN_PRODUCTION: [], READY: [], DELIVERED: [] };
   customOrders.forEach(o => byStage[getCustomStage(o, deliveries)].push(o));
 
-  const resetForm = () => { setForm(emptyForm); setFiles([]); };
-
-  const handleSave = async () => {
-    const totalValue = Number(String(form.totalValue).replace(',', '.')) || 0;
-    const downPayment = Number(String(form.downPayment).replace(',', '.')) || 0;
-    if (!form.customerName.trim() || !form.itemName.trim()) {
-      alertDialog('Informe o cliente e o item sob medida.');
-      return;
-    }
+  const handleConfiguredSave = async (payload: {
+    customerName: string;
+    customerPhone: string;
+    itemName: string;
+    deadline: string;
+    totalValue: string;
+    downPayment: string;
+    model: ConfigModel;
+    answers: CustomProductionAnswers;
+    files: File[];
+  }) => {
+    const totalValue = Number(String(payload.totalValue).replace(',', '.')) || 0;
+    const downPayment = Number(String(payload.downPayment).replace(',', '.')) || 0;
     if (totalValue < 0 || downPayment < 0 || downPayment > totalValue) {
       alertDialog('Confira os valores: o sinal não pode ser maior que o total.');
       return;
     }
-
-    setSaving(true);
     try {
       const storeId = activeStore?.id;
-      if (files.length > 0 && !storeId) {
+      if (payload.files.length > 0 && !storeId) {
         alertDialog('Selecione uma loja antes de anexar arquivos.');
-        setSaving(false);
         return;
       }
       const attachments: string[] = [];
-      for (const f of files) attachments.push(await uploadAttachment(f, storeId as string));
-
+      for (const file of payload.files) attachments.push(await uploadAttachment(file, storeId as string));
+      const summary = formatModelAnswersSummary(payload.model, payload.answers);
       const specs: CustomSpecs = {
         custom: true,
-        description: form.description.trim(),
-        measures: form.measures.trim(),
-        material: form.material.trim(),
+        modelId: payload.model.id,
+        modelName: payload.model.name,
+        modelVersion: payload.model.version,
+        answers: payload.answers,
+        description: summary.description,
+        measures: summary.measures,
+        material: summary.material,
       };
       const order: ProductionOrder = {
         id: getUUID(),
-        customerName: form.customerName.trim(),
-        customerPhone: form.customerPhone.trim() || undefined,
-        itemName: form.itemName.trim(),
+        customerName: payload.customerName.trim(),
+        customerPhone: payload.customerPhone.trim() || undefined,
+        itemName: payload.itemName.trim(),
         specs: JSON.stringify(specs),
         quantity: 1,
         date: formatBrazilDateTime(),
-        status: 'PENDING', // etapa "Orçado"
-        deadline: form.deadline || undefined,
+        status: 'PENDING',
+        deadline: payload.deadline || undefined,
         totalValue,
         downPayment,
         attachments,
       };
       await addProductionOrder(order);
-      addNotification('Produção sob medida criada!', 'success');
+      addNotification('Produção sob medida criada a partir do modelo.', 'success');
       setShowForm(false);
-      resetForm();
     } catch (err) {
-      console.error('Erro ao criar produção sob medida:', err);
-      addNotification('Erro ao enviar anexo. Tente novamente.', 'error');
-    } finally {
-      setSaving(false);
+      console.error('Erro ao criar produção configurada:', err);
+      addNotification('Erro ao criar a ordem. Tente novamente.', 'error');
     }
   };
 
@@ -273,7 +280,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
         </div>
         <div className="flex items-center gap-3">
           <ProductionModeTabs mode={mode} onChange={onModeChange} />
-          <Button onClick={() => setShowForm(true)} className="flex items-center gap-2"><Plus size={18} /> Novo pedido sob medida</Button>
+          <Button onClick={() => setShowForm(true)} className="flex items-center gap-2"><Plus size={18} /> Nova produção</Button>
         </div>
       </div>
 
@@ -327,48 +334,9 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
         )}
       </Modal>
 
-      {/* Novo pedido */}
-      <Modal isOpen={showForm} onClose={() => { setShowForm(false); resetForm(); }} title="Novo pedido sob medida">
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <Input label="Cliente *" list="custom-prod-customers" value={form.customerName} onChange={e => {
-                const name = e.target.value;
-                const match = customers.find(c => c.name === name);
-                setForm(prev => ({ ...prev, customerName: name, customerPhone: match?.phone || prev.customerPhone }));
-              }} />
-              <datalist id="custom-prod-customers">
-                {customers.map(c => <option key={c.id} value={c.name} />)}
-              </datalist>
-            </div>
-            <Input label="Telefone" value={form.customerPhone} onChange={e => setForm(prev => ({ ...prev, customerPhone: e.target.value }))} />
-          </div>
-          <Input label="Item sob medida *" placeholder="Ex.: Sofá em L" value={form.itemName} onChange={e => setForm(prev => ({ ...prev, itemName: e.target.value }))} />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Input label="Medidas" placeholder="Ex.: 3,20 x 1,80 m" value={form.measures} onChange={e => setForm(prev => ({ ...prev, measures: e.target.value }))} />
-            <Input label="Material" placeholder="Ex.: Linho cinza" value={form.material} onChange={e => setForm(prev => ({ ...prev, material: e.target.value }))} />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">Descrição</label>
-            <textarea className="w-full border rounded-lg p-2 dark:bg-slate-700 dark:border-slate-600 dark:text-white" rows={3} value={form.description} onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))} />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Input label="Prazo" type="date" value={form.deadline} onChange={e => setForm(prev => ({ ...prev, deadline: e.target.value }))} />
-            <Input label="Valor total (R$)" inputMode="decimal" value={form.totalValue} onChange={e => setForm(prev => ({ ...prev, totalValue: e.target.value }))} />
-            <Input label="Sinal pago (R$)" inputMode="decimal" value={form.downPayment} onChange={e => setForm(prev => ({ ...prev, downPayment: e.target.value }))} />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1">Fotos e anexos</label>
-            <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFiles(Array.from(e.target.files || []))} className="text-sm" />
-            {files.length > 0 && <p className="text-xs text-slate-500 mt-1">{files.length} arquivo(s) selecionado(s)</p>}
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => { setShowForm(false); resetForm(); }} disabled={saving}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={saving} className="gap-2">
-              {saving && <Loader2 size={16} className="animate-spin" />} Salvar pedido
-            </Button>
-          </div>
-        </div>
+      {/* Novo pedido: modelo publicado -> campos -> checklist -> ordem */}
+      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nova produção sob medida">
+        <CustomProductionFlow customers={customers} onCancel={() => setShowForm(false)} onSubmit={handleConfiguredSave} />
       </Modal>
     </div>
   );

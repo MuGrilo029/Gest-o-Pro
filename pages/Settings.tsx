@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../store';
 import { Card, Button, Input, Select, Table, Modal, formatCpfCnpj, formatPhone, confirmDialog, alertDialog } from '../components/UI';
-import { Settings as SettingsIcon, Users, Tag, FileText, Building, Trash2, Plus, UserPlus, Briefcase, ShoppingBag, Truck, DollarSign, Edit, CheckSquare, Square, Upload, Image as ImageIcon, Loader2, Palette, FileSpreadsheet, Download, AlertCircle, ArrowRight, Check, KeyRound } from 'lucide-react';
+import { Settings as SettingsIcon, Users, Tag, FileText, Building, Trash2, Plus, UserPlus, Briefcase, ShoppingBag, Truck, DollarSign, Edit, CheckSquare, Square, Upload, Image as ImageIcon, Loader2, Palette, FileSpreadsheet, Download, AlertCircle, ArrowRight, Check, KeyRound, Wrench } from 'lucide-react';
 import { Category, User, CategoryType, UserRole, CategoryGroup, CardFee } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useStore } from '../contexts/StoreContext';
@@ -14,6 +14,7 @@ import { PlanChoice } from '../components/PlanChoice';
 import { ChangeOwnPassword } from '../components/ChangeOwnPassword';
 import { SellerDiscountLimitField } from '../components/SellerDiscountLimitField';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
+import { CustomProductionConfigurator } from '../components/CustomProductionConfigurator';
 
 
 export const Settings: React.FC = () => {
@@ -50,7 +51,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
   useEffect(() => { if (brandColor) setBrandDraft(brandColor); }, [brandColor]);
   const hasPermission = (_role: string) => isManager;
 
-  const [activeTab, setActiveTab] = useState<'GENERAL' | 'CATEGORIES' | 'USERS' | 'ORDERS' | 'IMPORT_EXPORT' | 'FEES' | 'PASSWORD'>('GENERAL');
+  const [activeTab, setActiveTab] = useState<'GENERAL' | 'CATEGORIES' | 'CUSTOM_PRODUCTION' | 'USERS' | 'ORDERS' | 'IMPORT_EXPORT' | 'FEES' | 'PASSWORD'>('GENERAL');
 
   // Local states for inputs
   const [generalForm, setGeneralForm] = useState(companySettings);
@@ -239,6 +240,9 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
   const tabs = [
     { id: 'GENERAL', label: 'Empresa', icon: <Building size={18} /> },
     { id: 'CATEGORIES', label: 'Categorias', icon: <Tag size={18} /> },
+    ...(isModuleEnabled('custom_production')
+      ? [{ id: 'CUSTOM_PRODUCTION', label: 'Produção sob medida', icon: <Wrench size={18} /> }]
+      : []),
     // A gestão de usuários fica na tela Equipe e, para o admin, no painel de assinaturas (components/admin)istrador da plataforma.
     { id: 'ORDERS', label: 'Emissão de Pedido', icon: <FileText size={18} /> },
     { id: 'FEES', label: 'Taxas de Cartão', icon: <DollarSign size={18} /> },
@@ -348,6 +352,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
       </div>
 
       <div className="bg-white dark:bg-slate-800 rounded-b-xl shadow-sm border border-wine-100 dark:border-slate-700 p-6 min-h-[400px]">
+        {activeTab === 'CUSTOM_PRODUCTION' && isModuleEnabled('custom_production') && <CustomProductionConfigurator />}
 
         {/* TAB: GENERAL */}
         {activeTab === 'GENERAL' && (
