@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale, SaleItem, Delivery, User, Customer, AppView, CompanySettings, Category, CategoryGroup, ProductionOrder, FurnitureSpecs, Quote, Order, StockMovement, CardFee, PendingSale } from './types';
 import { supabase } from './lib/supabase';
 import type { PostgrestError } from '@supabase/supabase-js';
+import { insertOrRollback } from './lib/optimisticInsert';
 import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
 import { addToast } from './lib/toasts';
@@ -1479,10 +1480,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Devolve { error } ao chamador. Se o Supabase recusar, a OS otimista é removida do estado local.
+  // Devolve { error } ao chamador. Se o Supabase recusar ou a rede cair, a OS otimista é removida do estado local.
   const addProductionOrder = async (p: ProductionOrder): Promise<{ error: PostgrestError | null }> => {
     setData((prev: any) => ({ ...prev, productionOrders: [...prev.productionOrders, p] }));
-    const { error } = await supabase.from('production_orders').insert({
+    return insertOrRollback(() => supabase.from('production_orders').insert({
       id: p.id,
       sale_id: p.saleId,
       customer_name: p.customerName,
@@ -1498,12 +1499,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(p.totalValue !== undefined ? { total_value: p.totalValue } : {}),
       ...(p.downPayment !== undefined ? { down_payment: p.downPayment } : {}),
       ...(p.attachments?.length ? { attachments: p.attachments } : {})
-    });
-    if (error) {
+    }), () => {
       setData((prev: any) => ({ ...prev, productionOrders: prev.productionOrders.filter((o: ProductionOrder) => o.id !== p.id) }));
-      return { error };
-    }
-    return { error: null };
+    });
   };
 
   const deleteProductionOrder = async (id: string) => {
