@@ -54,10 +54,10 @@ describe('098: observação do pagamento', () => {
     expect(limpa.payment_notes).toBeNull();
   });
 
-  it('aceita 1000 caracteres (acento conta 1) e recusa 1001', async () => {
-    expect((await nova(ownerA, storeA, 'ç'.repeat(1000))).payment_notes).toHaveLength(1000);
+  it('aceita 500 caracteres (acento conta 1) e recusa 501', async () => {
+    expect((await nova(ownerA, storeA, 'ç'.repeat(500))).payment_notes).toHaveLength(500);
     expect(await t.fails(ownerA, `INSERT INTO public.transactions (store_id, description, amount, type, payment_notes)
-      VALUES ($1, 'x', 1, 'EXPENSE', $2)`, [storeA, 'a'.repeat(1001)])).toMatch(/transactions_payment_notes_tamanho/);
+      VALUES ($1, 'x', 1, 'EXPENSE', $2)`, [storeA, 'a'.repeat(501)])).toMatch(/transactions_payment_notes_tamanho/);
   });
 
   it('outra loja não lê, não altera e não grava', async () => {

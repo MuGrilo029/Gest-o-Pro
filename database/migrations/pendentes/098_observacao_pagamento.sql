@@ -1,6 +1,6 @@
 -- 098: observação do pagamento em transactions (pedido do dono, 31/12/2026).
 -- Antes: a janela de pagamento tinha o campo "observação", mas não havia coluna e o texto se perdia.
--- Coluna payment_notes: texto, aceita nulo, até 1000 caracteres. Linhas existentes ficam nulas.
+-- Coluna payment_notes: texto, aceita nulo, até 500 caracteres. Linhas existentes ficam nulas.
 --
 -- Conferido, sem ajuste necessário:
 --   * RLS e grants de transactions são por linha e por tabela (059, 086): a coluna segue a mesma regra,
@@ -24,9 +24,9 @@ ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS payment_notes text;
 
 ALTER TABLE public.transactions DROP CONSTRAINT IF EXISTS transactions_payment_notes_tamanho;
 ALTER TABLE public.transactions ADD CONSTRAINT transactions_payment_notes_tamanho
-  CHECK (payment_notes IS NULL OR char_length(payment_notes) <= 1000);
+  CHECK (payment_notes IS NULL OR char_length(payment_notes) <= 500);
 
-COMMENT ON COLUMN public.transactions.payment_notes IS 'Observação digitada na baixa do pagamento (até 1000 caracteres).';
+COMMENT ON COLUMN public.transactions.payment_notes IS 'Observação digitada na baixa do pagamento (até 500 caracteres).';
 
 -- O PostgREST só enxerga a coluna nova depois de recarregar o schema.
 NOTIFY pgrst, 'reload schema';
