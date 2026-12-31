@@ -4,6 +4,7 @@ import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale
 import { supabase } from './lib/supabase';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { insertOrRollback } from './lib/optimisticInsert';
+import { deliveryFromRow, deliveryToRow, ensureOrderDelivery, removePendingOrderDelivery, saveOrderStatus } from './lib/productionDelivery';
 import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
 import { addToast } from './lib/toasts';
@@ -69,7 +70,8 @@ interface AppState {
 
   // Production Actions
   addProductionOrder: (p: ProductionOrder) => Promise<{ error: PostgrestError | null }>;
-  updateProductionOrderStatus: (id: string, status: ProductionOrder['status']) => void;
+  /** false = nada mudou de etapa (o motivo já foi avisado). */
+  updateProductionOrderStatus: (id: string, status: ProductionOrder['status']) => Promise<boolean>;
   deleteProductionOrder: (id: string) => void;
 
   // Settings Actions
@@ -398,9 +400,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deadline: p.deadline || undefined, totalValue: Number(p.total_value) || 0, downPayment: Number(p.down_payment) || 0, attachments: Array.isArray(p.attachments) ? p.attachments : []
       }));
 
-      const formattedDel = (delData || []).map((d: any) => ({
-        id: d.id, customerName: d.customer_name, address: d.address, date: d.date, scheduledTime: d.scheduled_time, status: d.status, saleId: d.sale_id, productionOrderId: d.production_order_id, notes: d.notes, origin: d.origin
-      }));
+      const formattedDel = (delData || []).map(deliveryFromRow);
 
       const formattedQuotes = (quotesData || []).map((q: any) => ({
         id: q.id,
@@ -1424,18 +1424,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addDelivery = async (d: Delivery) => {
     setData((prev: any) => ({ ...prev, deliveries: [...prev.deliveries, d] }));
-    await supabase.from('deliveries').insert({
-      id: d.id,
-      customer_name: d.customerName,
-      address: d.address,
-      date: d.date,
-      scheduled_time: d.scheduledTime,
-      status: d.status,
-      sale_id: d.saleId,
-      production_order_id: d.productionOrderId,
-      notes: d.notes,
-      origin: d.origin
-    });
+    await supabase.from('deliveries').insert(deliveryToRow(d));
   };
 
   const updateDeliveryStatus = async (id: string, status: Delivery['status']) => {
@@ -1509,66 +1498,91 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await supabase.from('production_orders').delete().eq('id', id);
   };
 
-  const updateProductionOrderStatus = (id: string, status: ProductionOrder['status']) => {
-    setData((prev: any) => {
-      let newDeliveries = [...prev.deliveries];
-      const order = prev.productionOrders.find((o: ProductionOrder) => o.id === id);
+  // Monta a entrega da OS concluída com o que o motorista precisa saber
+  const buildOrderDelivery = (order: ProductionOrder) => ({
+    id: order.id, // mesmo id da OS: impede entrega duplicada (ver ensureOrderDelivery)
+    customerName: order.customerName,
+    address: order.customerAddress && order.customerAddress.length > 5
+      ? order.customerAddress
+      : 'Retirada na Loja / Endereço não informado',
+    date: new Date().toISOString().split('T')[0],
+    status: 'PENDING' as const,
+    saleId: order.saleId,
+    productionOrderId: order.id,
+    // Telefone no formato que o link de WhatsApp do Deliveries.tsx reconhece: /\(\d{2}\)\s\d{4,5}-\d{4}/
+    notes: `Item: ${order.itemName}. Detalhes: ${formatSpecsForDelivery(order.specs)}. ${order.customerPhone ? `Contato: ${order.customerPhone}` : 'Contato não informado'}.`,
+    origin: 'PRODUCTION' as const
+  });
 
-      // --- AUTOMAÇÃO: CRIAR ENTREGA QUANDO CONCLUIR PRODUÇÃO (só com o módulo Entregas) ---
-      if (status === 'COMPLETED' && order && isModuleEnabled('deliveries')) {
-        // Verifica se já existe entrega para esta OS para evitar duplicidade
-        const existingDelivery = prev.deliveries.find((d: Delivery) => d.productionOrderId === id);
+  const savingOrders = useRef(new Set<string>()); // trava síncrona contra duplo clique
 
-        if (!existingDelivery) {
-          // Formata as especificações técnicas para que o motorista saiba o que está levando
-          const readableSpecs = formatSpecsForDelivery(order.specs);
+  // Grava primeiro e só depois muda a tela: o que aparece é o que está no banco.
+  const changeOrderStatus = async (order: ProductionOrder, status: ProductionOrder['status']): Promise<boolean> => {
+    const generation = loadGeneration.current;
+    const apply = (change: (prev: any) => any) => {
+      if (generation === loadGeneration.current) setData((prev: any) => ({ ...prev, ...change(prev) }));
+    };
+    const showDelivery = (delivery: Delivery) => apply(prev => ({
+      deliveries: [delivery, ...prev.deliveries.filter((d: Delivery) => d.id !== delivery.id)]
+    }));
 
-          // Define endereço com fallback claro
-          const deliveryAddress = order.customerAddress && order.customerAddress.length > 5
-            ? order.customerAddress
-            : 'Retirada na Loja / Endereço não informado';
-
-          // Formata telefone para o link de WhatsApp funcionar (regex do Deliveries.tsx: /\(\d{2}\)\s\d{4,5}-\d{4}/)
-          const phoneInfo = order.customerPhone ? `Contato: ${order.customerPhone}` : 'Contato não informado';
-
-          newDeliveries.unshift({
-            id: getUUID(),
-            customerName: order.customerName,
-            address: deliveryAddress,
-            date: new Date().toISOString().split('T')[0],
-            status: 'PENDING',
-            saleId: order.saleId,
-            productionOrderId: order.id, // Link com a OS
-            // Monta uma nota bem detalhada
-            notes: `Item: ${order.itemName}. Detalhes: ${readableSpecs}. ${phoneInfo}.`,
-            origin: 'PRODUCTION'
-          });
-        }
+    // --- AUTOMAÇÃO: CRIAR ENTREGA QUANDO CONCLUIR PRODUÇÃO (só com o módulo Entregas) ---
+    // A entrega vai antes da OS: se ela falhar, a OS continua na etapa em que estava.
+    let ensured: { delivery: Delivery; created: boolean } | null = null;
+    if (status === 'COMPLETED' && isModuleEnabled('deliveries')) {
+      const { data: result, error } = await ensureOrderDelivery(buildOrderDelivery(order));
+      if (error) {
+        console.error('Error creating delivery for production order:', error);
+        addNotification(error.code === '42501'
+          ? 'A OS não foi concluída: seu usuário não tem permissão para criar a entrega. Peça ao dono ou ao gerente.'
+          : 'A OS não foi concluída: não foi possível gravar a entrega. Tente de novo.', 'error');
+        return false;
       }
-      // --- REMOVER ENTREGA SE VOLTAR STATUS ---
-      else if ((status === 'IN_PROGRESS' || status === 'PENDING') && order) {
-        // Remove a entrega associada se ela ainda estiver como PENDING
-        newDeliveries = newDeliveries.filter(d => {
-          // Mantém se não for da OS atual
-          if (d.productionOrderId !== id) return true;
-          // Se for da OS atual, só remove se estiver como PENDING (se já saiu para entrega, mantém)
-          return d.status !== 'PENDING';
-        });
+      ensured = result;
+    }
+
+    const orderError = await saveOrderStatus(order.id, status);
+    if (orderError) {
+      console.error('Error updating production order:', orderError);
+      let deliveryLeft = false;
+      if (ensured?.created) {
+        const undo = await removePendingOrderDelivery(order.id);
+        deliveryLeft = !!undo.error || undo.data.kept;
+        if (deliveryLeft) showDelivery(ensured.delivery);
       }
+      addNotification(`Não foi possível mudar a etapa da OS. ${deliveryLeft ? 'A entrega já foi criada e será aproveitada quando você concluir de novo.' : 'Tente de novo.'}`, 'error');
+      return false;
+    }
 
-      const newOrders = prev.productionOrders.map((o: ProductionOrder) => o.id === id ? { ...o, status } : o);
+    apply(prev => ({
+      productionOrders: prev.productionOrders.map((o: ProductionOrder) => o.id === order.id ? { ...o, status } : o)
+    }));
+    if (ensured) showDelivery(ensured.delivery);
 
-      // Persist to Supabase
-      supabase.from('production_orders').update({ status }).eq('id', id).then(({ error }) => {
-        if (error) console.error('Error updating production order:', error);
-      });
+    // --- REMOVER ENTREGA SE VOLTAR STATUS (só a criada ao concluir e ainda PENDING) ---
+    if (status !== 'COMPLETED') {
+      const { data: result, error } = await removePendingOrderDelivery(order.id);
+      if (error || result.kept) {
+        if (error) console.error('Error removing delivery of production order:', error);
+        addNotification(error
+          ? 'A OS mudou de etapa, mas não foi possível apagar a entrega pendente. Confira em Entregas.'
+          : 'A OS mudou de etapa, mas a entrega pendente continua em Entregas: só o dono ou o gerente pode apagar.', 'error');
+      } else {
+        apply(prev => ({ deliveries: prev.deliveries.filter((d: Delivery) => d.id !== order.id || d.status !== 'PENDING') }));
+      }
+    }
+    return true;
+  };
 
-      return {
-        ...prev,
-        productionOrders: newOrders,
-        deliveries: newDeliveries
-      };
-    });
+  const updateProductionOrderStatus = async (id: string, status: ProductionOrder['status']): Promise<boolean> => {
+    const order = data.productionOrders.find((o: ProductionOrder) => o.id === id);
+    if (!order || savingOrders.current.has(id)) return false;
+    savingOrders.current.add(id);
+    try {
+      return await changeOrderStatus(order, status);
+    } finally {
+      savingOrders.current.delete(id);
+    }
   };
 
   const updateCompanySettings = async (s: CompanySettings) => {

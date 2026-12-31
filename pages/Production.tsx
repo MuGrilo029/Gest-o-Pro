@@ -214,8 +214,8 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
 export const Production: React.FC = () => {
   const { productionOrders, updateProductionOrderStatus, customers, addCustomer, addProductionOrder, addNotification, companySettings, refreshData } = useAppStore();
   const { isModuleEnabled, activeStore } = useStore();
-  const completeOrder = (o: ProductionOrder) => {
-    updateProductionOrderStatus(o.id, 'COMPLETED');
+  const completeOrder = async (o: ProductionOrder) => {
+    if (!(await updateProductionOrderStatus(o.id, 'COMPLETED'))) return;
     const notice = o.status !== 'COMPLETED' && completedOrderNotice(o);
     if (notice) addNotification(notice, 'info');
   };

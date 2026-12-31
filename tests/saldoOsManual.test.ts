@@ -43,6 +43,7 @@ beforeEach(() => {
   state.deliveries = [entrega()];
   state.sales = [];
   for (const fn of [state.setOrder, state.setDelivery, state.notify]) fn.mockReset();
+  state.setOrder.mockResolvedValue(true);
 });
 afterEach(cleanup);
 
@@ -53,17 +54,25 @@ describe('concluir OS manual com saldo', () => {
     celular: () => { abrir(MobileProduction); clicar(/Concluir OS/); },
   };
 
-  it.each(Object.entries(concluir))('%s: conclui e avisa o saldo', (_nome, acao) => {
+  it.each(Object.entries(concluir))('%s: conclui e avisa o saldo', async (_nome, acao) => {
     acao();
     expect(state.setOrder).toHaveBeenCalledWith('os-1', 'COMPLETED');
-    expect(state.notify).toHaveBeenCalledWith(expect.stringContaining('saldo em aberto de R$ 600,00'), 'info');
+    await waitFor(() => expect(state.notify).toHaveBeenCalledWith(expect.stringContaining('saldo em aberto de R$ 600,00'), 'info'));
+  });
+
+  it('se a OS não foi salva, não avisa que concluiu', async () => {
+    state.setOrder.mockResolvedValue(false);
+    concluir.card();
+    await Promise.resolve();
+    expect(state.notify).not.toHaveBeenCalled();
   });
 
   it.each([['quitada', { downPayment: 1000 }], ['com venda vinculada', { saleId: 'v-1' }], ['sem valores', { totalValue: undefined, downPayment: undefined }]])(
-    'OS %s conclui sem aviso', (_nome, over) => {
+    'OS %s conclui sem aviso', async (_nome, over) => {
       state.orders = [os(over)];
       concluir.card();
       expect(state.setOrder).toHaveBeenCalledWith('os-1', 'COMPLETED');
+      await Promise.resolve();
       expect(state.notify).not.toHaveBeenCalled();
     });
 });
