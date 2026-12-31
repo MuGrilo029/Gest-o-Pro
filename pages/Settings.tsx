@@ -45,8 +45,8 @@ export const Settings: React.FC = () => {
   const { isManager, brandColor, setBrandColor, legacyMode, isPlatformAdmin, impersonatedStore, activeStore, isModuleEnabled } = useStore();
   // Admin da plataforma sem personificar loja: esconde abas que só o lojista deve editar.
   const isPlatformAdminView = isPlatformAdmin && !impersonatedStore;
-  // Admin da plataforma: sem gestão interna da loja (categorias, taxas, empresa, emissão, importação)
-const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EXPORT'];
+  // Admin da plataforma: sem gestão interna da loja (categorias, taxas, empresa, emissão, importação, produção sob medida)
+const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'CUSTOM_PRODUCTION', 'ORDERS', 'FEES', 'IMPORT_EXPORT'];
   const [brandDraft, setBrandDraft] = useState<string>(brandColor || DEFAULT_BRAND_COLOR);
   useEffect(() => { if (brandColor) setBrandDraft(brandColor); }, [brandColor]);
   const hasPermission = (_role: string) => isManager;
@@ -352,7 +352,7 @@ const ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'ORDERS', 'FEES', 'IMPORT_EX
       </div>
 
       <div className="bg-white dark:bg-slate-800 rounded-b-xl shadow-sm border border-wine-100 dark:border-slate-700 p-6 min-h-[400px]">
-        {activeTab === 'CUSTOM_PRODUCTION' && isModuleEnabled('custom_production') && <CustomProductionConfigurator />}
+        {activeTab === 'CUSTOM_PRODUCTION' && !isPlatformAdminView && isModuleEnabled('custom_production') && <CustomProductionConfigurator />}
 
         {/* TAB: GENERAL */}
         {activeTab === 'GENERAL' && (
