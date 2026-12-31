@@ -839,7 +839,10 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
 
       if (method === 'GET' || method === 'HEAD') {
         const lists = inFilters(url);
-        const found = rows.filter(r => match(r) && matchesRange(url, r) && lists.every(([k, values]) => values.includes(String(r[k]))));
+        // Como o RLS: linha com loja só aparece na loja ativa. Sem store_id (maioria dos testes, uma loja só), aparece sempre.
+        const activeStore = db.activeStore[db.currentUserId!];
+        const visible = (r: Row) => !r.store_id || r.store_id === activeStore;
+        const found = rows.filter(r => visible(r) && match(r) && matchesRange(url, r) && lists.every(([k, values]) => values.includes(String(r[k]))));
         if (wantsObject) return found.length ? json(route, 200, found[0]) : json(route, 406, { code: 'PGRST116', message: 'no rows' });
         return json(route, 200, found, { 'content-range': `0-${Math.max(found.length - 1, 0)}/${found.length}` });
       }

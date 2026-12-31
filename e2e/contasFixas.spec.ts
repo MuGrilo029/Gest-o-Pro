@@ -14,13 +14,14 @@ const contas = (db: MockDb, description: string) => db.table('transactions').fil
 /** Regra já gravada, com as contas de janeiro a dezembro do ano. */
 const semear = (db: MockDb, over: Record<string, unknown> = {}) => {
   const rule = { id: uuid(), description: 'Aluguel', category: 'Fixas', amount: 1500, due_day: 20, has_boleto: false, start_month: '2026-01-01', end_month: null, version: 1, last_request_id: null, ...over };
+  const loja = 'store_id' in rule ? { store_id: rule.store_id } : {};
   db.table('recurring_bills').push(rule);
   for (let m = Number(String(rule.start_month).slice(5, 7)); m <= 12; m++) {
     const month = `2026-${String(m).padStart(2, '0')}-01`;
     const due = `${month.slice(0, 7)}-${rule.due_day}`;
     const id = uuid();
-    db.table('transactions').push({ id, description: rule.description, category: rule.category, amount: rule.amount, type: 'EXPENSE', date: due, due_date: due, status: m < 3 ? 'PAID' : 'PENDING', has_boleto: rule.has_boleto, account_type: 'FIXED' });
-    db.table('recurring_bill_months').push({ recurring_bill_id: rule.id, month, transaction_id: id, generated_amount: rule.amount, generated_due_date: due, generated_description: rule.description, generated_category: rule.category, generated_has_boleto: rule.has_boleto });
+    db.table('transactions').push({ id, description: rule.description, category: rule.category, amount: rule.amount, type: 'EXPENSE', date: due, due_date: due, status: m < 3 ? 'PAID' : 'PENDING', has_boleto: rule.has_boleto, account_type: 'FIXED', ...loja });
+    db.table('recurring_bill_months').push({ recurring_bill_id: rule.id, month, transaction_id: id, generated_amount: rule.amount, generated_due_date: due, generated_description: rule.description, generated_category: rule.category, generated_has_boleto: rule.has_boleto, ...loja });
   }
   return rule;
 };
@@ -341,4 +342,89 @@ test.describe('contas fixas no celular', () => {
     await page.getByRole('button', { name: /ver todos/i }).click();
     await expect(page.getByRole('listitem').filter({ hasText: 'Aluguel' })).toHaveCount(12);
   });
+});
+
+/** Trocar de loja com a leitura da loja anterior ainda a caminho não pode levar as contas fixas dela para a outra. */
+test.describe('troca de loja', () => {
+  const LOJA_B = 'loja-2-e2e';
+
+  const duasLojas = (db: MockDb | null) => {
+    const mock = ligar(db);
+    const lojaA = mock.stores[0];
+    const dono = mock.members.find(m => m.storeId === lojaA.id && m.role === 'OWNER')!;
+    mock.members.push({ ...dono, storeId: LOJA_B });
+    mock.stores.push({ ...lojaA, id: LOJA_B, name: 'Outra Loja E2E' });
+    semear(mock, { description: 'Aluguel da loja A', store_id: lojaA.id });
+    semear(mock, { description: 'Internet da loja B', amount: 120, store_id: LOJA_B });
+    return { mock, lojaA };
+  };
+
+  /** Prende a lista de regras pedida com a loja A ativa. O conteúdo é o da A, mesmo entregue depois da troca. */
+  const prenderLeitura = async (page: Page, mock: MockDb, lojaA: string) => {
+    let soltar!: () => void;
+    const liberada = new Promise<void>(resolve => { soltar = resolve; });
+    const estado = { presas: 0, entregues: 0 };
+    await page.route(/\/rest\/v1\/recurring_bills\?.*select=\*/, async route => {
+      if (mock.activeStore[mock.currentUserId!] !== lojaA) return route.fallback();
+      const body = JSON.stringify(mock.table('recurring_bills').filter(r => r.store_id === lojaA));
+      estado.presas++;
+      await liberada;
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body });
+      estado.entregues++;
+    });
+    const entregar = async () => {
+      expect(estado).toEqual({ presas: estado.presas, entregues: 0 });
+      soltar();
+      await expect.poll(() => estado.entregues).toBe(estado.presas);
+      await page.waitForTimeout(500); // tempo para a tela usar a resposta, se fosse usar
+    };
+    return { estado, entregar };
+  };
+
+  for (const celular of [false, true]) {
+    const abrirContasFixas = async (page: Page) => {
+      if (celular) {
+        await page.getByRole('navigation', { name: /navegação principal/i }).getByRole('button', { name: 'Mais' }).click();
+        await page.getByRole('button', { name: /contas a pagar/i }).click();
+      } else {
+        const search = page.getByRole('searchbox', { name: /buscar tela no menu/i });
+        await search.fill('Contas a Pagar');
+        await search.press('Enter');
+      }
+      await page.getByRole('button', { name: 'Contas fixas', exact: true }).click();
+      await expect(page.getByTestId('recurring-view')).toBeVisible();
+    };
+    const irParaLojaB = async (page: Page, mock: MockDb) => {
+      if (celular) await page.getByRole('button', { name: 'Voltar para Mais' }).click();
+      await page.getByRole('combobox', { name: 'Loja ativa' }).selectOption(LOJA_B);
+      await expect.poll(() => mock.activeStore[mock.currentUserId!]).toBe(LOJA_B);
+      await expect(page.getByTestId('recurring-view')).toHaveCount(0);
+    };
+
+    test.describe(celular ? 'celular' : 'computador', () => {
+      if (celular) test.use({ viewport: { width: 390, height: 844 } });
+
+      for (const antes of [true, false]) {
+        test(`resposta da loja A chega ${antes ? 'antes' : 'depois'} de abrir a tela na loja B: só aparece a conta da B`, async ({ page, db }) => {
+          const { mock, lojaA } = duasLojas(db);
+          if (celular) await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'mobile'));
+          await login(page, 'owner');
+          const { estado, entregar } = await prenderLeitura(page, mock, lojaA.id);
+          await abrirContasFixas(page);
+          await expect.poll(() => estado.presas).toBeGreaterThan(0);
+
+          await irParaLojaB(page, mock);
+          if (antes) await entregar();
+          await abrirContasFixas(page);
+          const regras = page.getByTestId('recurring-rule');
+          await expect(regras.filter({ hasText: 'Internet da loja B' })).toHaveCount(1);
+          if (!antes) await entregar();
+
+          await expect(regras).toHaveCount(1);
+          await expect(regras).toContainText('Internet da loja B');
+          await expect(page.getByText('Aluguel da loja A')).toHaveCount(0);
+        });
+      }
+    });
+  }
 });
