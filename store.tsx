@@ -40,7 +40,8 @@ interface AppState {
   categories: Category[];
   categoryGroups: CategoryGroup[];
 
-  addTransaction: (t: Transaction) => void;
+  /** true só com a gravação confirmada no banco; em falha, avisa e tira da tela o que não foi gravado. */
+  addTransaction: (t: Transaction) => Promise<boolean>;
   updateTransaction: (t: Transaction) => void;
   deleteTransaction: (id: string) => void;
   splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<void>;
@@ -694,7 +695,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
 
-  const addTransaction = async (t: Transaction) => {
+  /** Tira da tela o que não foi gravado e recarrega: se a resposta se perdeu, o que estiver no banco volta. */
+  const transactionsNotSaved = async (ids: string[], result: WriteResult, refusedMessage: string): Promise<false> => {
+    setData((prev: any) => ({ ...prev, transactions: prev.transactions.filter((t: Transaction) => !ids.includes(t.id)) }));
+    await refreshData(true);
+    addNotification(result === 'unknown'
+      ? 'Não foi possível confirmar se foi salvo. Confira a lista antes de salvar de novo.'
+      : refusedMessage, 'error');
+    return false;
+  };
+
+  const addTransaction = async (t: Transaction): Promise<boolean> => {
     // LOGICA DE PARCELAMENTO FIXO
     // Com currentInstallment, é a cópia de uma parcela só: não gera a série de novo.
     if (t.accountType === 'FIXED' && t.installmentsTotal && t.installmentsTotal > 1 && !t.currentInstallment) {
@@ -756,15 +767,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sale_id: tx.saleId || null
       }));
 
-      const { error } = await supabase.from('transactions').insert(dbTransactions);
+      const result = await insertTransactionOnce(dbTransactions, message => console.error('Error adding fixed installments:', message));
+      if (result !== 'ok') return await transactionsNotSaved(transactionsToInsert.map(tx => tx.id), result, 'Erro ao salvar parcelas.');
 
-      if (error) {
-        console.error('Error adding fixed installments:', error);
-        addNotification('Erro ao salvar parcelas.', 'error');
-      } else {
-        addNotification(`${t.installmentsTotal} parcelas agendadas com sucesso!`, 'success');
-      }
-      return;
+      addNotification(`${t.installmentsTotal} parcelas agendadas com sucesso!`, 'success');
+      return true;
     }
 
     const todayStr = formatISO(new Date());
@@ -773,8 +780,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setData((prev: any) => ({ ...prev, transactions: [...prev.transactions, finalTransaction] }));
 
-    // Capture the error to handle the fallback logic
-    const { error } = await supabase.from('transactions').insert({
+    // A mensagem do banco decide se vale tentar sem o account_type
+    let refusal = '';
+    let result = await insertTransactionOnce({
       id: finalTransaction.id,
       description: finalTransaction.description,
       amount: finalTransaction.amount,
@@ -791,12 +799,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       current_installment: finalTransaction.currentInstallment,
       payment_method: finalTransaction.paymentMethod,
       sale_id: finalTransaction.saleId || null
-    });
+    }, message => { refusal = message; });
 
     // Fallback: Se der erro de coluna inexistente, tenta salvar sem o account_type
-    if (error && error.message.includes('account_type')) {
+    if (result === 'refused' && refusal.includes('account_type')) {
       console.warn('Column account_type missing. Saving without it.');
-      await supabase.from('transactions').insert({
+      result = await insertTransactionOnce({
         id: finalTransaction.id,
         description: finalTransaction.description,
         amount: finalTransaction.amount,
@@ -809,12 +817,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         attachment_url: finalTransaction.attachmentUrl,
         payment_method: finalTransaction.paymentMethod,
         sale_id: finalTransaction.saleId || null
-      });
-      addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
-    } else if (error) {
-      console.error('Error adding transaction:', error);
-      addNotification('Erro ao salvar transação.', 'error');
+      }, message => { refusal = message; });
+      if (result === 'ok') addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
     }
+    if (result === 'ok') return true;
+    console.error('Error adding transaction:', refusal || result);
+    return await transactionsNotSaved([finalTransaction.id], result, 'Erro ao salvar transação.');
   };
 
   // Boletos com baixa em andamento: clique duplo não paga duas vezes.

@@ -11,7 +11,7 @@ import { supabase } from './supabase';
  */
 export type WriteResult = 'ok' | 'refused' | 'changed' | 'unknown';
 type Row = Record<string, any>;
-type RawResult = { rows: Row[]; code: string | null } | 'unknown';
+type RawResult = { rows: Row[]; code: string | null; message?: string } | 'unknown';
 
 /** Pago pode estar em minúsculo ou o status vazio em linha gravada fora do app. */
 const NOT_PAID = 'status.is.null,status.not.ilike.paid';
@@ -22,12 +22,12 @@ export const sameMoney = (a: unknown, b: unknown): boolean => Math.abs(Number(a)
 const NO_REASON = 'HTTP_ERROR';
 
 /** O supabase-js devolve queda de rede como erro com status 0 e sem código: isso não é recusa do banco. De 502 em diante quem responde é o gateway. */
-const run = async (query: PromiseLike<{ data: unknown; error: { code?: string } | null; status?: number }>): Promise<RawResult> => {
+const run = async (query: PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null; status?: number }>): Promise<RawResult> => {
   try {
     const { data, error, status } = await query;
     if (!error) return { rows: Array.isArray(data) ? data : [], code: null };
     if (!status) return 'unknown';
-    if (error.code) return { rows: [], code: error.code };
+    if (error.code) return { rows: [], code: error.code, message: error.message };
     return status <= 500 ? { rows: [], code: NO_REASON } : 'unknown';
   } catch {
     return 'unknown';
@@ -69,15 +69,22 @@ export const updateOpenBoleto = async (id: string, amountRead: number, fields: R
   return first !== 'unknown' && second !== 'unknown' && row && isStillOpen(row, amountRead) ? 'refused' : 'unknown';
 };
 
-/** Insere uma vez só: na segunda tentativa, id repetido quer dizer que a primeira gravou. */
-export const insertTransactionOnce = async (row: Row): Promise<WriteResult> => {
+/**
+ * Insere uma vez só: na segunda tentativa, id repetido quer dizer que a primeira gravou. Uma lista entra inteira ou não entra.
+ * `onRefused` recebe a mensagem do banco quando ele recusa.
+ */
+export const insertTransactionOnce = async (row: Row | Row[], onRefused?: (message: string) => void): Promise<WriteResult> => {
   const attempt = () => run(supabase.from('transactions').insert(row));
   const first = await attempt();
-  if (first !== 'unknown' && first.code !== NO_REASON) return first.code ? 'refused' : 'ok';
+  if (first !== 'unknown' && first.code !== NO_REASON) {
+    if (!first.code) return 'ok';
+    onRefused?.(first.message ?? '');
+    return 'refused';
+  }
   const second = await attempt();
   if (second === 'unknown') return 'unknown';
   if (!second.code || second.code === '23505') return 'ok';
-  return first !== 'unknown' && (await readTransactionRow(row.id)) === null ? 'refused' : 'unknown';
+  return first !== 'unknown' && (await readTransactionRow(Array.isArray(row) ? row[0].id : row.id)) === null ? 'refused' : 'unknown';
 };
 
 /** true só quando a linha comprovadamente não está mais no banco. */

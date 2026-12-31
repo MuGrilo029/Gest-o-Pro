@@ -10,7 +10,7 @@ const db = vi.hoisted(() => ({
   // 'transactions.update' → uma falha por chamada, na ordem ('ok' = passa). '*' no fim repete para sempre.
   // error: recusa do banco | blocked: zero linhas (RLS) | throws/offline: não chegou | lost: gravou e a resposta se perdeu
   // http500/http504: resposta de erro sem código, sem gravar
-  fail: {} as Record<string, ('ok' | 'error' | 'blocked' | 'throws' | 'offline' | 'lost' | 'http500' | 'http504' | '*')[]>,
+  fail: {} as Record<string, ('ok' | 'error' | 'blocked' | 'throws' | 'offline' | 'lost' | 'http500' | 'http504' | 'semColuna' | '*')[]>,
   // Outro aparelho age logo antes desta operação (uma vez).
   before: {} as Record<string, () => void>,
   calls: [] as string[],
@@ -34,10 +34,11 @@ vi.mock('../lib/supabase', () => {
       if (mode === 'throws') throw new TypeError('Failed to fetch');
       if (mode === 'offline') return semRede;
       if (mode === 'error') return { data: null, error: { code: '42501', message: 'recusado' }, status: 403 };
+      if (mode === 'semColuna') return { data: null, error: { code: 'PGRST204', message: "Could not find the 'account_type' column" }, status: 400 };
       if (mode === 'http500' || mode === 'http504') return { data: null, error: { message: 'falha' }, status: Number(mode.slice(4)) };
       if (mode === 'blocked') return { data: [], error: null };
       const hit = (r: Row) => filters.every(([k, v]) => r[k] === v) && (!notPaid || String(r.status ?? '').toLowerCase() !== 'paid');
-      if (op === 'insert' && db.rows.some(r => r.id === payload.id)) return { data: null, error: { code: '23505', message: 'duplicate key' }, status: 409 };
+      if (op === 'insert' && db.rows.some(r => [payload].flat().some((p: Row) => p.id === r.id))) return { data: null, error: { code: '23505', message: 'duplicate key' }, status: 409 };
       if (op === 'insert') db.rows.push(...(Array.isArray(payload) ? payload : [payload]).map((r: Row) => ({ ...r })));
       const found = db.rows.filter(hit);
       if (op === 'update') found.forEach(r => Object.assign(r, payload));
@@ -303,6 +304,74 @@ describe('outros caminhos de baixa', () => {
     expect(db.rows.map(r => [r.amount, r.status, r.due_date])).toEqual([
       [100, 'PAID', '2026-03-20'], [100, 'PAID', '2026-03-20'], [60, 'PENDING', '2026-03-20'], [40, 'PAID', '2026-03-05'],
     ]);
+  });
+});
+
+describe('addTransaction diz se gravou', () => {
+  const novo = { description: 'Novo', amount: 50, type: 'EXPENSE', category: 'Geral', date: '2026-03-10', dueDate: '2026-04-09', status: 'PENDING', hasBoleto: true };
+  const casos = [
+    ['um lançamento', { ...novo, id: 'n1', accountType: 'VARIABLE' }, 1],
+    ['série de 3 parcelas', { ...novo, id: 'n1', accountType: 'FIXED', installmentsTotal: 3 }, 3],
+  ] as [string, unknown, number][];
+  const salvar = async (t: unknown) => {
+    let ok: boolean | undefined;
+    await act(async () => { ok = await store.addTransaction(t as Transaction); });
+    return ok;
+  };
+  const sucessos = () => getToasts().filter(t => t.type === 'success');
+
+  describe.each(casos)('%s', (_n, t, linhas) => {
+    it('gravado: true, na tela e no banco', async () => {
+      await abrir(boleto());
+      expect(await salvar(t)).toBe(true);
+      expect(db.rows).toHaveLength(1 + linhas);
+      expect(store.transactions).toHaveLength(1 + linhas);
+      expect(erros()).toEqual([]);
+    });
+
+    it.each([['error', 'Erro ao salvar'], ['http500', 'Erro ao salvar'], ['offline', 'Confira a lista'], ['throws', 'Confira a lista']] as const)(
+      'INSERT que falha (%s): false, um aviso e a lista volta ao que era', async (modo, aviso) => {
+        await abrir(boleto());
+        const antes = store.transactions;
+        db.fail['transactions.insert'] = [modo, '*'];
+        expect(await salvar(t)).toBe(false);
+        expect(store.transactions).toEqual(antes);
+        expect(db.rows).toEqual([boleto()]);
+        expect(erros()).toEqual([expect.stringContaining(aviso)]);
+        expect(sucessos()).toEqual([]);
+      });
+
+    it('sem rede também para recarregar: ainda assim sai da tela', async () => {
+      await abrir(boleto());
+      db.fail['transactions.insert'] = ['offline', '*'];
+      db.fail['transactions.select'] = ['offline', '*'];
+      expect(await salvar(t)).toBe(false);
+      expect(store.transactions.map(x => x.id)).toEqual(['b1']);
+    });
+
+    it('gravou e a resposta se perdeu: true, sem duplicar', async () => {
+      await abrir(boleto());
+      db.fail['transactions.insert'] = ['lost'];
+      expect(await salvar(t)).toBe(true);
+      expect(db.rows).toHaveLength(1 + linhas);
+      expect(erros()).toEqual([]);
+    });
+
+    it('gravou e nada confirma: false, mas a recarga mostra o que está no banco', async () => {
+      await abrir(boleto());
+      db.fail['transactions.insert'] = ['lost', 'offline'];
+      expect(await salvar(t)).toBe(false);
+      expect(store.transactions).toHaveLength(1 + linhas);
+      expect(erros()).toEqual([expect.stringContaining('Confira a lista')]);
+    });
+  });
+
+  it.each([['ok', true], ['error', false]] as const)('banco sem account_type, segunda gravação %s: devolve %s', async (modo, esperado) => {
+    await abrir(boleto());
+    db.fail['transactions.insert'] = ['semColuna', modo];
+    expect(await salvar(casos[0][1])).toBe(esperado);
+    expect(store.transactions).toHaveLength(esperado ? 2 : 1);
+    expect(erros()).toHaveLength(esperado ? 0 : 1);
   });
 });
 
