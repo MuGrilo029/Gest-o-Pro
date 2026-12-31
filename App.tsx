@@ -423,7 +423,12 @@ const AppContent: React.FC = () => {
               G
             </div>
           ) : (
-            <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8 text-white shrink-0" />
+            <img
+              src="/gestao-pro-logo-grafico.png"
+              alt=""
+              aria-hidden="true"
+              className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0"
+            />
           )}
           {isSidebarOpen && (
             <span className="text-base sm:text-xl font-bold tracking-tight truncate text-white" title={isSuperAdminMode ? 'Gestão Pro Admin' : companySettings.name}>
