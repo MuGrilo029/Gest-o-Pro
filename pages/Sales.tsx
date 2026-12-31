@@ -632,7 +632,8 @@ export const Sales: React.FC = () => {
 
       {showServiceModal && serviceItems[currentServiceIndex] && (
         <Modal isOpen={showServiceModal} onClose={() => setShowServiceModal(false)} title="Configuração de Serviço">
-          <ServiceConfigForm item={serviceItems[currentServiceIndex]} onConfirm={updateServiceDetails} />
+          {/* key por posição: cada serviço começa com o próprio estado, sem herdar o anterior */}
+          <ServiceConfigForm key={currentServiceIndex} item={serviceItems[currentServiceIndex]} onConfirm={updateServiceDetails} />
         </Modal>
       )}
 
