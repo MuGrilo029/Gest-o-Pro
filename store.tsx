@@ -747,32 +747,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    * Parciais sem confirmação: por conta, o id da parte paga e o saldo antes dela. A próxima baixa confere essa parte
    * antes de gravar e, se ela não chegou ao banco, reaproveita o id: uma chegada atrasada conflita em vez de duplicar.
    */
-  const partialInDoubt = useRef(new Map<string, { paidId: string; before: number }>());
+  const partialInDoubt = useRef(new Map<string, { paidId: string; balances: number[] }>());
 
-  /** undefined = não há parcial pendente; 'unread' = não deu para conferir. `reduced`: o saldo já não é o de antes da parcial. */
+  /**
+   * undefined = não há parcial pendente; 'unread' = não deu para conferir. `balances` são os saldos conhecidos sem o
+   * desconto da parte, o visto por último no fim. `balance` diz como está o saldo de agora:
+   * - open: é um dos conhecidos, a parte não foi descontada;
+   * - raised: o valor foi aumentado depois da parcial, e a parte também não foi descontada;
+   * - altered: outro valor no meio, não dá para saber;
+   * - reduced: já descontado, ou a conta foi paga, excluída ou não tem a parte gravada.
+   * `keep`: a pendência continua valendo, por mais vezes que a pessoa clique.
+   */
   const readPartialInDoubt = async (id: string) => {
     const doubt = partialInDoubt.current.get(id);
     if (!doubt) return undefined;
     const [part, current] = await Promise.all([readTransactionRow(doubt.paidId), readTransactionRow(id)]);
     if (part === undefined || current === undefined) return 'unread' as const;
-    return { ...doubt, part, current, reduced: !isStillOpen(current, doubt.before) };
+    const { balances } = doubt;
+    const now = Number(current?.amount);
+    let balance: 'open' | 'raised' | 'altered' | 'reduced' = 'reduced';
+    if (balances.some(known => isStillOpen(current, known))) balance = 'open';
+    else if (part && isStillOpen(current, now) && !balances.some(known => sameMoney(now, known - part.amount))) {
+      if (now > balances[balances.length - 1]) balance = 'raised';
+      else if (now > Math.min(...balances) - part.amount) balance = 'altered';
+    }
+    const notDeducted = balance === 'open' || balance === 'raised';
+    if (part && isPaidRow(part) && notDeducted && partialInDoubt.current.get(id) === doubt) {
+      partialInDoubt.current.set(id, { ...doubt, balances: [...balances.filter(known => !sameMoney(known, now)), now] });
+    }
+    return { ...doubt, part, current, balance, keep: balance === 'open' || (balance === 'raised' && isPaidRow(part)) };
   };
 
   const formatReais = (value: number) => `R$ ${Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  /** O que dizer de uma parte já gravada. `notDeducted`: ela existe, mas o saldo continua sem o desconto. */
-  const partialInDoubtNotice = (doubt: { before: number; reduced: boolean; current: Record<string, any> | null }, part: Record<string, any>, name: string) => {
+  /** O que dizer de uma parte já gravada, conforme o saldo de agora. */
+  const partialInDoubtNotice = ({ balance, balances, current }: { balance: string; balances: number[]; current: Record<string, any> | null }, part: Record<string, any>, name: string) => {
     const value = formatReais(part.amount);
-    const left = doubt.before - part.amount;
-    const edited = doubt.reduced && isStillOpen(doubt.current, doubt.current?.amount) && !sameMoney(doubt.current?.amount, left) && doubt.current?.amount > left;
     if (!isPaidRow(part)) {
-      return { notDeducted: !doubt.reduced || edited, message: doubt.reduced && !edited
+      return balance === 'reduced'
         ? `A parte de ${value} deste ${name} foi reaberta e está em aberto na lista, separada do saldo. Nada foi pago agora: confira antes de pagar de novo.`
-        : `A parte de ${value} deste ${name} foi reaberta e está em aberto, mas não foi descontada do saldo. Nada foi pago agora: exclua o lançamento em aberto de ${value} antes de pagar de novo.` };
+        : `A parte de ${value} deste ${name} foi reaberta e está em aberto, mas não foi descontada do saldo. Nada foi pago agora: exclua o lançamento em aberto de ${value} antes de pagar de novo.`;
     }
-    if (!doubt.reduced) return { notDeducted: true, message: `Uma baixa anterior de ${value} deste ${name} foi gravada, mas o saldo não foi reduzido. Nada foi pago agora: repita a baixa parcial com os mesmos dados para concluir, ou exclua o lançamento pago de ${value}.` };
-    if (edited) return { notDeducted: true, message: `A parte paga de ${value} deste ${name} está gravada, mas não foi descontada do saldo, porque o valor foi alterado. Nada foi pago agora: corrija o valor ou exclua o lançamento pago de ${value} antes de pagar de novo.` };
-    return { notDeducted: false, message: `A baixa anterior de ${value} já estava gravada. Nada foi pago agora: confira o saldo e confirme de novo só se quiser fazer outro pagamento.` };
+    if (balance === 'reduced') return `A baixa anterior de ${value} já estava gravada. Nada foi pago agora: confira o saldo e confirme de novo só se quiser fazer outro pagamento.`;
+    if (balance === 'altered') return `A parte paga de ${value} deste ${name} está gravada, mas o valor foi alterado e não dá para saber se ela já foi descontada do saldo. Nada foi pago agora: confira o saldo e confirme de novo só se ele estiver certo.`;
+    if (balance === 'open' && balances.length === 1) return `Uma baixa anterior de ${value} deste ${name} foi gravada, mas o saldo não foi reduzido. Nada foi pago agora: repita a baixa parcial com os mesmos dados para concluir, ou exclua o lançamento pago de ${value}.`;
+    // Se o valor com o desconto for igual a um saldo conhecido sem ele, corrigir não resolveria a dúvida: sobra excluir.
+    const target = Math.round((Number(current?.amount) - part.amount) * 100) / 100;
+    const fix = target > 0 && !balances.some(known => sameMoney(known, target)) ? ` corrija para ${formatReais(target)}, já com o desconto,` : '';
+    return `A parte paga de ${value} deste ${name} está gravada, mas não foi descontada do saldo. Nada foi pago agora: repita a baixa parcial com os mesmos dados para concluir,${fix} ou exclua o lançamento pago de ${value}.`;
   };
 
   /** Avisa por que a baixa não foi confirmada e, se o banco pode estar diferente da tela, recarrega. */
@@ -818,10 +840,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const part = doubt?.part;
       if (doubt && part) {
         // Só dá para concluir a anterior se for a mesma baixa e o saldo ainda não tiver sido reduzido.
-        if (doubt.reduced || !isThisPayment(part)) {
-          if (doubt.reduced) partialInDoubt.current.delete(id);
+        if (doubt.balance !== 'open' || !isThisPayment(part)) {
+          if (!doubt.keep) partialInDoubt.current.delete(id);
           await refreshData(true);
-          addNotification(partialInDoubtNotice(doubt, part, name).message, 'error');
+          addNotification(partialInDoubtNotice(doubt, part, name), 'error');
           return false;
         }
       }
@@ -856,7 +878,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         // Parcial: a parte paga vira outra linha com a data do pagamento e a observação; o saldo fica no vencimento original.
         const paidTrans: Transaction = { ...original, id: doubt?.paidId ?? getUUID(), amount: paid, status: 'PAID', dueDate: part?.due_date ?? paidOn, paymentMethod: method };
-        partialInDoubt.current.set(id, { paidId: paidTrans.id, before: original.amount });
+        if (!part) partialInDoubt.current.set(id, { paidId: paidTrans.id, balances: [original.amount] });
         // A parte paga já está no banco com estes mesmos dados: só falta reduzir o saldo.
         const inserted = part ? { result: 'ok' as const, notesSaved: !notes || 'payment_notes' in part } : await writeWithNotes(notes ?? undefined, (notesField, onRefused) => insertTransactionOnce({
           id: paidTrans.id,
@@ -988,14 +1010,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const name = isPayableBoleto(t) ? 'boleto' : 'lançamento';
       const doubt = await readPartialInDoubt(ut.id);
       if (doubt === 'unread') return await boletoNotPaid('unknown', name);
-      const notice = doubt?.part && partialInDoubtNotice(doubt, doubt.part, name);
-      if (doubt && notice && notice.notDeducted) {
-        if (doubt.reduced) partialInDoubt.current.delete(ut.id);
+      if (doubt?.part && doubt.balance !== 'reduced') {
+        if (!doubt.keep) partialInDoubt.current.delete(ut.id);
         await refreshData(true);
-        addNotification(notice.message, 'error');
+        addNotification(partialInDoubtNotice(doubt, doubt.part, name), 'error');
         return false;
       }
-      if (doubt?.reduced) {
+      if (doubt?.balance === 'reduced') {
         partialInDoubt.current.delete(ut.id);
         if (!isStillOpen(doubt.current, seen.amount)) return await boletoNotPaid('changed', name);
       }

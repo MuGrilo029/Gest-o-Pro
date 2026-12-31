@@ -874,6 +874,78 @@ describe('observação do pagamento', () => {
       expect(linha('b1')).toMatchObject({ amount: 110, status: 'PENDING' });
     });
 
+    const umClique = () => editar('b1', { status: 'PAID' });
+    const editada = async (valor = 110) => {
+      await semResposta();
+      expect(await editar('b1', { amount: valor })).toBe(true);
+    };
+
+    it('valor aumentado para 110: nenhum clique quita o valor cheio, e o aviso dá o valor certo', async () => {
+      await editada();
+      db.calls = [];
+      for (let i = 0; i < 3; i++) {
+        expect(await umClique()).toBe(false);
+        expect(erros().at(-1)).toContain('corrija para R$ 70,00, já com o desconto');
+        expect(erros().at(-1)).toContain('exclua o lançamento pago de R$ 40,00');
+      }
+      expect(db.calls).toEqual([]);
+      expect(pagas()).toEqual([40]);
+    });
+
+    it('valor aumentado para 110: repetir a parcial avisa e depois conclui a anterior, com uma parte só', async () => {
+      await editada();
+      expect(await baixar(40)).toBe(false);
+      expect(await baixar(40)).toBe(true);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1')).toMatchObject({ amount: 70, status: 'PENDING' });
+    });
+
+    it.each([['baixa parcial', () => baixar(40)], ['um clique', umClique]])('valor volta de 110 para 100 depois do aviso (%s): a parcial conclui a anterior', async (_c, pagar) => {
+      await editada();
+      expect(await pagar()).toBe(false);
+      expect(await editar('b1', { amount: 100 })).toBe(true);
+      expect(await umClique()).toBe(false);
+      expect(erros().at(-1)).toContain('corrija para R$ 60,00');
+      expect(await baixar(40)).toBe(true);
+      expect(pagas()).toEqual([40]);
+      expect(linha('b1').amount).toBe(60);
+    });
+
+    it('valor aumentado duas vezes: continua protegido', async () => {
+      await editada();
+      expect(await umClique()).toBe(false);
+      expect(await editar('b1', { amount: 120 })).toBe(true);
+      expect(await umClique()).toBe(false);
+      expect(await umClique()).toBe(false);
+      expect(erros().at(-1)).toContain('corrija para R$ 80,00');
+      expect(pagas()).toEqual([40]);
+    });
+
+    it('corrigir para 70, como o aviso pede, deixa concluir normalmente', async () => {
+      await editada();
+      expect(await umClique()).toBe(false);
+      expect(await umClique()).toBe(false);
+      expect(await editar('b1', { amount: 70 })).toBe(true);
+      expect(await umClique()).toBe(true);
+      expect(pagas().sort()).toEqual([40, 70]);
+    });
+
+    it('valor corrigido igual a um saldo conhecido: o aviso só manda concluir ou excluir a parte', async () => {
+      await editada(140);
+      expect(await umClique()).toBe(false);
+      expect(erros().at(-1)).not.toContain('corrija');
+      await act(async () => { await store.deleteTransaction(idDaParte()); });
+      expect(await umClique()).toBe(true);
+      expect(pagas()).toEqual([140]);
+    });
+
+    it('valor no meio (80): avisa uma vez que não dá para saber e depois aceita', async () => {
+      await editada(80);
+      expect(await umClique()).toBe(false);
+      expect(erros().at(-1)).toContain('não dá para saber');
+      expect(await umClique()).toBe(true);
+    });
+
     it('excluir a parte paga libera uma baixa nova', async () => {
       await semResposta();
       await act(async () => { await store.deleteTransaction(db.rows.find(r => r.id !== 'b1')!.id); });
