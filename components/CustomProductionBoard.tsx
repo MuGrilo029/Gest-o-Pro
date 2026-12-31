@@ -5,6 +5,7 @@ import { ProductionOrder, Delivery } from '../types';
 import { Card, Button, Modal, Badge, alertDialog, confirmDialog } from './UI';
 import { getUUID, formatBrazilDateTime, formatCurrency } from '../lib/utils';
 import { supabase } from '../lib/supabase';
+import { handleFailedOrder } from '../lib/failedOrderCleanup';
 import { loadCustomProductionModels } from '../lib/customProductionModels';
 import { Wrench, Plus, Paperclip, Calendar, User, ArrowRight, ArrowLeft } from 'lucide-react';
 import {
@@ -157,7 +158,7 @@ const resolveAttachmentUrl = async (ref: string): Promise<string | null> => {
 };
 
 export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onModeChange: (m: 'STANDARD' | 'CUSTOM') => void }> = ({ mode, onModeChange }) => {
-  const { productionOrders, deliveries, customers, addProductionOrder, updateProductionOrderStatus, updateDeliveryStatus, addNotification, navigateTo } = useAppStore();
+  const { productionOrders, deliveries, customers, addProductionOrder, updateProductionOrderStatus, updateDeliveryStatus, addNotification, navigateTo, refreshData } = useAppStore();
   const { activeStore, isModuleEnabled } = useStore();
   const customProductionEnabled = isModuleEnabled('custom_production');
   const [attachmentUrls, setAttachmentUrls] = useState<Record<number, string | null>>({});
@@ -204,14 +205,14 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
     savingRef.current = true;
     setSaving(true);
     const attachments: string[] = [];
-    const cleanupOrphanAttachments = async (): Promise<string> => {
-      if (attachments.length === 0) return '';
-      const { error: removeError } = await supabase.storage.from(CUSTOM_ATTACHMENTS_BUCKET).remove(attachments);
-      if (removeError) {
-        console.error('Erro ao remover anexos órfãos:', removeError);
-        return ' Atenção: os anexos já enviados podem ter ficado órfãos no armazenamento.';
+    let submittedOrderId: string | null = null;
+    const notifyFailure = async () => {
+      const { status, message } = await handleFailedOrder(supabase, CUSTOM_ATTACHMENTS_BUCKET, submittedOrderId, attachments);
+      addNotification(message, status === 'exists' ? 'success' : 'error');
+      if (status === 'exists') {
+        setShowForm(false);
+        void refreshData(true);
       }
-      return ' Os anexos enviados foram removidos.';
     };
     try {
       const storeId = activeStore?.id;
@@ -235,19 +236,18 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
         downPayment,
         attachments,
       };
+      submittedOrderId = order.id;
       const { error } = await addProductionOrder(order);
       if (error) {
-        const orphanInfo = await cleanupOrphanAttachments();
         console.error('Erro ao criar produção sob medida:', error);
-        addNotification(`Erro ao criar a ordem. Tente novamente.${orphanInfo}`, 'error');
+        await notifyFailure();
         return;
       }
       addNotification('Produção sob medida criada a partir do modelo.', 'success');
       setShowForm(false);
     } catch (err) {
       console.error('Erro ao criar produção configurada:', err);
-      const orphanInfo = await cleanupOrphanAttachments();
-      addNotification(`Erro ao criar a ordem. Tente novamente.${orphanInfo}`, 'error');
+      await notifyFailure();
     } finally {
       savingRef.current = false;
       setSaving(false);
