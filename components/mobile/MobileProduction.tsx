@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
+import { useStore } from '../../contexts/StoreContext';
 import { alertDialog, confirmDialog } from '../UI';
 import { MobileActionError, useMobileAction } from './mobileAction';
+import { CustomSpecsDetails, modelLabel, parseCustomSpecs } from '../CustomProductionBoard';
 import { ManagerOnly } from '../ManagerOnly';
 import { FurnitureSpecs, ProductionOrder } from '../../types';
 import { completedOrderNotice } from '../../lib/orderBalance';
@@ -54,11 +56,18 @@ export const MobileProduction: React.FC = () => {
     deleteProductionOrder,
     addNotification,
   } = useAppStore();
-  const completeOrder = (o: ProductionOrder) => {
-    updateProductionOrderStatus(o.id, 'COMPLETED');
+  const completeOrder = async (o: ProductionOrder) => {
+    if (!(await updateProductionOrderStatus(o.id, 'COMPLETED'))) return;
     const notice = o.status !== 'COMPLETED' && completedOrderNotice(o);
     if (notice) addNotification(notice, 'info');
   };
+
+  // Mesma regra do computador: sem o módulo, a OS sob medida some da tela, mas continua no banco.
+  const customProductionEnabled = useStore().isModuleEnabled('custom_production');
+  const visibleOrders = useMemo(
+    () => (customProductionEnabled ? productionOrders : productionOrders.filter(o => !parseCustomSpecs(o.specs))),
+    [productionOrders, customProductionEnabled],
+  );
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | ProductionOrder['status']>('ALL');
@@ -69,7 +78,7 @@ export const MobileProduction: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = searchTerm.toLowerCase();
-    return productionOrders
+    return visibleOrders
       .filter(o => filterStatus === 'ALL' || o.status === filterStatus)
       .filter(o => {
         if (!q) return true;
@@ -79,11 +88,11 @@ export const MobileProduction: React.FC = () => {
           o.id.toLowerCase().includes(q)
         );
       });
-  }, [productionOrders, filterStatus, searchTerm]);
+  }, [visibleOrders, filterStatus, searchTerm]);
 
   const activeOrder = useMemo(
-    () => (selectedId ? productionOrders.find(o => o.id === selectedId) || null : null),
-    [selectedId, productionOrders],
+    () => (selectedId ? visibleOrders.find(o => o.id === selectedId) || null : null),
+    [selectedId, visibleOrders],
   );
 
   const handleDelete = async (order: ProductionOrder) => {
@@ -127,6 +136,8 @@ export const MobileProduction: React.FC = () => {
   };
 
   const activeSpecs = activeOrder ? parseSpecs(activeOrder.specs) : null;
+  const activeCustomSpecs = activeOrder ? parseCustomSpecs(activeOrder.specs) : null;
+  const activeReference = activeSpecs?.visualReference || activeCustomSpecs?.visualReference;
 
   return (
     <div className="space-y-4" data-testid="mobile-production">
@@ -198,6 +209,8 @@ export const MobileProduction: React.FC = () => {
         <ul className="space-y-2.5">
           {filtered.map(order => {
             const specs = parseSpecs(order.specs);
+            const customSpecs = parseCustomSpecs(order.specs);
+            const customModel = customSpecs && modelLabel(customSpecs);
             return (
               <li key={order.id} className="rounded-2xl bg-[#111827]/90 border border-white/10 p-3.5 space-y-3">
                 <button
@@ -218,6 +231,7 @@ export const MobileProduction: React.FC = () => {
                     <User size={12} className="text-rose-400 shrink-0" />
                     <span className="truncate">{order.customerName}</span>
                   </p>
+                  {customModel && <p className="text-xs text-slate-300 truncate">Modelo: {customModel}</p>}
                   <p className="text-xs text-slate-400 flex items-center gap-3 tabular-nums">
                     <span>Qtd: {order.quantity}</span>
                     {order.deadline && <span className="flex items-center gap-1"><Calendar size={12} /> Prazo: {order.deadline}</span>}
@@ -289,8 +303,8 @@ export const MobileProduction: React.FC = () => {
               {activeOrder.deadline && <p><strong>Prazo:</strong> {activeOrder.deadline}</p>}
             </div>
 
-            {activeSpecs?.visualReference && (
-              <img src={activeSpecs.visualReference} alt="Referência visual" className="w-full max-h-48 object-cover rounded-2xl border border-white/10" />
+            {activeReference && (
+              <img src={activeReference} alt="Referência visual" className="w-full max-h-48 object-cover rounded-2xl border border-white/10" />
             )}
 
             <div className="bg-[#0B0F19] p-3.5 rounded-2xl border border-white/10 text-xs text-slate-300 space-y-1">
@@ -299,8 +313,11 @@ export const MobileProduction: React.FC = () => {
                 <div className="space-y-1">
                   {activeSpecs.model && <p><strong>Modelo:</strong> {activeSpecs.model}</p>}
                   {activeSpecs.foam && activeSpecs.foam.length > 0 && <p><strong>Espuma:</strong> {activeSpecs.foam.join(', ')}</p>}
-                  {activeSpecs.arm && <p><strong>Braço:</strong> {activeSpecs.arm}</p>}
+                  {activeSpecs.arm?.types && activeSpecs.arm.types.length > 0 && <p><strong>Braço:</strong> {activeSpecs.arm.types.join(', ')}</p>}
                 </div>
+              ) : activeCustomSpecs ? (
+                // O celular é sempre escuro: "dark" aqui mantém o contraste mesmo com o tema claro salvo.
+                <div className="dark"><CustomSpecsDetails spec={activeCustomSpecs} /></div>
               ) : (
                 <p className="whitespace-pre-wrap">{activeOrder.specs}</p>
               )}

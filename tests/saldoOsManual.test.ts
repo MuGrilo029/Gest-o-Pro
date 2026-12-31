@@ -60,9 +60,10 @@ describe('concluir OS manual com saldo', () => {
     await waitFor(() => expect(state.notify).toHaveBeenCalledWith(expect.stringContaining('saldo em aberto de R$ 600,00'), 'info'));
   });
 
-  it('se a OS não foi salva, não avisa que concluiu', async () => {
+  it.each(Object.entries(concluir))('%s: se a OS não foi salva, não avisa que concluiu', async (_nome, acao) => {
     state.setOrder.mockResolvedValue(false);
-    concluir.card();
+    acao();
+    expect(state.setOrder).toHaveBeenCalledWith('os-1', 'COMPLETED');
     await Promise.resolve();
     expect(state.notify).not.toHaveBeenCalled();
   });
@@ -107,9 +108,13 @@ describe.each([['computador', Deliveries], ['celular', MobileDeliveries]] as [st
   });
 });
 
-it('entregador não vê o saldo da OS manual', async () => {
+it('entregador não vê o saldo da OS manual, nem no selo nem ao confirmar a entrega', async () => {
   state.role = 'ENTREGADOR';
   abrir(MobileDeliveries);
   expect(screen.getByText('Bia')).toBeTruthy();
   expect(screen.queryByText(/Saldo em aberto/)).toBeNull();
+  clicar('Entregue');
+  await waitFor(() => expect(state.setDelivery).toHaveBeenCalledWith('en-1', 'DELIVERED'));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/saldo|600,00/i);
 });
