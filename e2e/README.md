@@ -21,6 +21,7 @@ Ele **não** prova as regras do banco: isso é o teste do Backend (PGlite) e o m
 - `loja.spec.ts`: venda no PDV (via `create_sale`), entrada de estoque, conta a pagar.
 - `admin.spec.ts`: criar loja paga (senha provisória 12345678), downgrade com exclusão de vendedores, limite de vendedores na equipe.
 - `mobile.spec.ts`: PDV, Estoque, Clientes, Dashboard e Financeiro em 390px sem conteúdo fora da tela.
+- `boletosPagarDuplicar.spec.ts`: baixa de boleto com a data do dia (Brasília), parcial, falha do banco e Duplicar com +30 dias, no desktop e no celular.
 
 ## Modo `env` (o que falta para rodar)
 

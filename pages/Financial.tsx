@@ -1,5 +1,5 @@
 
-import React, { useRef, useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAppStore } from '../store';
 import { supabase } from '../lib/supabase';
 import { Card, Button, Input, Select, SearchableSelect, Table, Badge, Modal, EmptyState } from '../components/UI';
@@ -7,25 +7,54 @@ import { useStore } from '../contexts/StoreContext';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { useBoletoAccess } from '../hooks/useBoletoAccess';
 import { AttachmentLink } from '../components/AttachmentLink';
-import { BOLETO_ACCEPT, removeBoletoFiles, uploadBoleto } from '../lib/boletoStorage';
-import { Plus, CheckCircle, Trash2, Filter, X, Calendar, DollarSign, AlertCircle, Clock, TrendingUp, Sparkles, CalendarCheck, Search, BellRing, PieChart, FileText, Receipt, ArrowUpDown, ArrowUp, ArrowDown, Eye } from 'lucide-react';
+import { useBoletoUploads } from '../hooks/useBoletoUploads';
+import { useSingleRun } from '../hooks/useSingleRun';
+import { BOLETO_ACCEPT } from '../lib/boletoStorage';
+import { Plus, CheckCircle, Trash2, Filter, X, Calendar, DollarSign, AlertCircle, Clock, TrendingUp, Sparkles, CalendarCheck, Search, BellRing, PieChart, FileText, Receipt, ArrowUpDown, ArrowUp, ArrowDown, Eye, Copy } from 'lucide-react';
 import { parseISO, formatISO, formatDisplayDate, getUUID, isInRange as utilsIsInRange } from '../lib/utils';
 import { Transaction, Sale } from '../types';
 import { SaleSummaryModal } from '../components/SaleSummaryModal';
+import { PAYMENT_NOTES_MAX, duplicateBoletoDraft, isPayableBoleto, paymentNotesLabel } from '../lib/boletoActions';
 import { enderecoParaImpressao } from '../lib/receiptAddress';
+import { dueWithinDays, monthLabel, monthOf, todayInBrazil, yearOf } from '../lib/recurringDates';
+import type { RecurringBill, RuleFields } from '../lib/recurringBills';
+import { useBillRepeat, type RepeatMode } from '../hooks/useBillRepeat';
+import { useBillRule } from '../hooks/useBillRule';
+import { RepeatFields } from '../components/recurring/RepeatFields';
+import { RecurringBillsView } from '../components/recurring/RecurringBillsView';
+import { RuleEditDialog, type OpenBill } from '../components/recurring/RuleEditDialog';
+import { BillRuleNotice, typedFields } from '../components/recurring/BillRuleNotice';
+
+const isBoleto = (t?: Partial<Transaction> | null): boolean => !!t && isPayableBoleto(t as Transaction);
 
 export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' }> = ({ type }) => {
-  const { transactions, addTransaction, updateTransaction, deleteTransaction, splitTransactionPayment, categories, categoryGroups, addCategory, addCategoryGroup, navigateTo, addNotification, setEditingSaleId } = useAppStore();
+  const { transactions, addTransaction, updateTransaction, deleteTransaction, splitTransactionPayment, payBoleto, categories, categoryGroups, addCategory, addCategoryGroup, navigateTo, addNotification, setEditingSaleId } = useAppStore();
   const [showForm, setShowForm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving, runSave, isSaveBusy] = useSingleRun();
+  // Formulário aberto por "Duplicar": nada é gravado antes de Salvar.
+  const [isCopy, setIsCopy] = useState(false);
+  // Visão "Contas fixas" no lugar da lista, e a mudança de "esta e as próximas".
+  const [showRecurring, setShowRecurring] = useState(false);
+  const [ruleEdit, setRuleEdit] = useState<{ rule: RecurringBill; bill: OpenBill; initial: Partial<RuleFields> } | null>(null);
+  // O lançamento como estava ao abrir o formulário: se o banco já mudou, a edição é recusada.
+  const [opened, setOpened] = useState<Transaction>();
+  const [isPaying, runPayment] = useSingleRun();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [openedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  // Sempre a versão atual: se o boleto mudou em outro aparelho, o modal mostra o saldo novo e fecha se já foi pago.
+  const selectedTransaction = openedTransaction && (transactions.find(t => t.id === openedTransaction.id) ?? null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState('PIX');
   const [paymentDate, setPaymentDate] = useState(formatISO(new Date()));
   const [paymentNotes, setPaymentNotes] = useState('');
+  // Pago ou excluído em outro aparelho: só esconder deixaria o modal voltar, com o texto antigo, se a conta reabrisse.
+  const paymentGone = showPaymentModal && (!selectedTransaction || selectedTransaction.status === 'PAID');
+  useEffect(() => {
+    if (!paymentGone) return;
+    setShowPaymentModal(false);
+    setPaymentNotes('');
+  }, [paymentGone]);
   const [printingReceipt, setPrintingReceipt] = useState<{ transaction: Transaction; sale?: Sale | null } | null>(null);
   const [viewingSale, setViewingSale] = useState<Sale | null>(null);
 
@@ -104,15 +133,22 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   const activeStoreId = useStore().activeStore?.id;
   const canBoletos = useBoletoAccess();
   // Arquivos enviados com o formulário aberto: os que não forem salvos são apagados.
-  const sessionUploads = useRef<string[]>([]);
-  const discardUploads = (keep?: string) => {
-    const unused = sessionUploads.current.filter(path => path !== keep);
-    sessionUploads.current = [];
-    removeBoletoFiles(unused);
-  };
+  const { isUploading, upload, finish } = useBoletoUploads(activeStoreId, addNotification);
   const isReceivable = type === 'RECEIVABLES';
 
   const [formData, setFormData] = useState<Partial<Transaction>>({});
+  // Boleto pago ou cópia abertos em Contas a Pagar também mostram o anexo.
+  const showAttachment = isBoletoView || (isBoleto(formData) && !hideBoleto);
+  // Boleto em aberto só vira pago pelo botão de pagar, que grava a data de hoje.
+  const isOpenBoleto = isBoleto(formData) && !!formData.id && transactions.find(t => t.id === formData.id)?.status !== 'PAID';
+
+  // Cadastro novo de conta a pagar ou boleto: só uma vez, conta fixa ou parcelada. A cópia é sempre uma conta só.
+  const repeat = useBillRepeat(formData, isBoletoView);
+  const showRepeat = !isReceivable && !formData.id && !isCopy;
+  const isRule = showRepeat && repeat.mode === 'RECURRING';
+  const isInstallments = showRepeat && repeat.mode === 'INSTALLMENTS';
+  const billRule = useBillRule(showForm && !isReceivable ? formData.id : undefined, repeat.canRecur);
+  useEffect(() => { setShowRecurring(false); }, [type]);
 
   // Contar filtros ativos para mostrar badge
   const activeFiltersCount = [filterCategory, filterStatus, filterAccountType !== 'ALL'].filter(Boolean).length;
@@ -168,15 +204,15 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
       // 4. Filtro de Status
       if (filterStatus) {
         if (filterStatus === 'UPCOMING') {
-          // "A Vencer" = Pendente dentro do mês filtrado (removemos a trava de 7 dias)
-          if (t.status !== 'PENDING') return false;
+          // "A Vencer (7 dias)": de hoje até daqui a 7 dias, mesmo que o mês vire no meio
+          if (t.status !== 'PENDING' || !dueWithinDays(t.dueDate, 7)) return false;
         } else if (t.status !== filterStatus) {
           return false;
         }
       }
 
       // 5. Filtro de Data
-      if (!isInRange(t.dueDate)) return false;
+      if (filterStatus !== 'UPCOMING' && !isInRange(t.dueDate)) return false;
 
       return true;
     });
@@ -257,12 +293,14 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   }, [filteredData]);
 
   // --- CONTAS FIXAS TOTAL ---
+  // No filtro "Ano", o custo é de um mês só: o atual, ou dezembro dos outros anos.
+  const fixedMonth = selectedYear === yearOf(todayInBrazil()) ? monthOf(todayInBrazil()) : `${selectedYear}-12-01`;
   const fixedExpensesTotal = useMemo(() => {
     if (!isPayable) return 0;
-    return filteredData
-      .filter(t => t.accountType === 'FIXED')
+    const fixed = filteredData.filter(t => t.accountType === 'FIXED');
+    return (timeRange === 'YEAR' ? fixed.filter(t => monthOf(t.dueDate) === fixedMonth) : fixed)
       .reduce((acc, t) => acc + t.amount, 0);
-  }, [filteredData, isPayable]);
+  }, [filteredData, isPayable, timeRange, fixedMonth]);
 
   // --- CONTAGEM DE URGÊNCIAS PARA O BANNER ---
   const urgentCount = useMemo(() => {
@@ -276,10 +314,11 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
     // 1. Melhor Data de Compra (Lógica: Fugir do dia com maior volume de pagamentos)
     const expensesByDay: Record<number, number> = {};
-    const pendingExpenses = transactions.filter(t => t.type === 'EXPENSE' && t.status === 'PENDING');
+    // Só os próximos 30 dias: as contas fixas do ano inteiro caem no mesmo dia e decidiriam sozinhas.
+    const pendingExpenses = transactions.filter(t => t.type === 'EXPENSE' && t.status === 'PENDING' && dueWithinDays(t.dueDate, 30));
 
     pendingExpenses.forEach(t => {
-      const day = new Date(t.dueDate).getDate();
+      const day = Number(t.dueDate.slice(8, 10));
       expensesByDay[day] = (expensesByDay[day] || 0) + t.amount;
     });
 
@@ -321,7 +360,11 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   }, [transactions, isBoletoView, totals]);
 
   // --- CRUD HANDLERS ---
-  const handleOpenModal = (transaction?: Transaction) => {
+  // Durante a gravação nenhum outro formulário abre: o fim dela o fecharia e perderia o que foi digitado.
+  const handleOpenModal = (transaction?: Transaction, mode?: RepeatMode) => {
+    if (isSaveBusy()) return;
+    repeat.reset(mode);
+    setOpened(transaction);
     if (transaction) {
       setFormData({ ...transaction });
     } else {
@@ -337,31 +380,54 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
         accountType: 'VARIABLE'
       });
     }
+    setIsCopy(false);
     setShowForm(true);
   };
 
-  const closeForm = () => { discardUploads(); setShowForm(false); };
+  const handleDuplicate = (t: Transaction) => {
+    if (isSaveBusy()) return;
+    repeat.reset();
+    setFormData(duplicateBoletoDraft(t));
+    setIsCopy(true);
+    setShowForm(true);
+  };
+
+  // Durante a gravação não fecha: apagaria o anexo que o lançamento está gravando.
+  const closeForm = () => { if (isSaveBusy()) return; finish(); setShowForm(false); };
+  // Durante o pagamento também não: o fim dele fecharia o modal do próximo boleto.
+  const closePayment = () => { if (!isPaying) setShowPaymentModal(false); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSaving || !formData.description || !formData.amount) return;
+    if (isSaving || isUploading || !formData.description || !formData.amount) return;
+    if (showRepeat) {
+      const missing = repeat.problem();
+      if (missing) return repeat.setError(missing);
+    }
 
-    setIsSaving(true);
-    try {
+    await runSave(async () => {
+      if (isRule) {
+        if (!await repeat.saveRule()) return; // o motivo aparece no formulário, que fica aberto
+        finish(); // conta fixa não leva anexo
+        setShowForm(false);
+        setShowRecurring(true);
+        return;
+      }
       const todayStr = formatISO(new Date());
       const transactionData: Partial<Transaction> = {
-        id: formData.id || getUUID(),
+        ...formData,
+        // O mesmo id em toda tentativa: repetir sem resposta não cria outra conta.
+        id: formData.id || repeat.draftId.current,
         description: formData.description!,
         amount: Number(formData.amount),
         type: 'EXPENSE',
         category: formData.category || 'Geral',
         date: formData.date || todayStr,
         dueDate: formData.dueDate || todayStr,
-        status: (formData.status as any) || (isPayable ? 'PAID' : 'PENDING'),
+        status: isCopy ? 'PENDING' : (formData.status as any) || (isPayable ? 'PAID' : 'PENDING'),
         hasBoleto: isBoletoView ? true : (formData.hasBoleto || false),
         accountType: formData.accountType || 'VARIABLE',
-        installmentsTotal: formData.installmentsTotal,
-        attachmentUrl: formData.attachmentUrl
+        ...(isInstallments ? repeat.fields() : {})
       };
 
       if (!isBoletoView) {
@@ -369,17 +435,31 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
       }
 
       if (formData.id) {
-        updateTransaction(transactionData as Transaction);
+        const saved = await updateTransaction(transactionData as Transaction, opened);
+        finish(transactionData.attachmentUrl);
+        if (!saved) return; // a store já avisou; o formulário fica aberto
         addNotification('Lançamento atualizado com sucesso!', 'success');
       } else {
-        addTransaction(transactionData as Transaction);
-        addNotification('Novo lançamento adicionado!', 'success');
+        const saved = await addTransaction(transactionData as Transaction);
+        // Depois da tentativa o anexo não é mais descartável: sem resposta do banco, o lançamento pode ter sido gravado com ele.
+        finish(transactionData.attachmentUrl);
+        if (!saved) return; // a store já avisou; o formulário fica aberto
+        // Parceladas: a store já disse quantas parcelas criou.
+        if (!isInstallments) addNotification(isCopy
+          ? `Cópia salva com vencimento em ${formatDisplayDate(transactionData.dueDate!)}.${isPayable && !hideBoleto ? ' Ela está na tela Boletos.' : ''}`
+          : 'Novo lançamento adicionado!', 'success');
       }
-      discardUploads(transactionData.attachmentUrl);
+      finish(transactionData.attachmentUrl);
+      setShowDeleteConfirm(false);
       setShowForm(false);
-    } finally {
-      setIsSaving(false);
-    }
+    });
+  };
+
+  // Fecha o formulário da conta e leva o que já foi digitado para a mudança das próximas.
+  const openRuleEdit = () => {
+    if (!billRule || billRule === 'error' || !formData.id || isSaveBusy()) return;
+    setRuleEdit({ rule: billRule.rule, bill: { transactionId: formData.id, month: billRule.month.month }, initial: typedFields(formData, opened) });
+    closeForm();
   };
 
   const { sales, companySettings, customers } = useAppStore();
@@ -390,10 +470,11 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   };
 
   const handleConfirmDelete = () => {
-    if (formData.id) {
+    if (formData.id && !isSaveBusy()) {
       deleteTransaction(formData.id);
       addNotification('Lançamento excluído.', 'info');
       setShowDeleteConfirm(false);
+      finish();
       setShowForm(false);
     }
   };
@@ -414,25 +495,13 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
     }
   };
 
-  const handleFileUpload = async (file: File) => {
-    if (!file) return;
-    setIsUploading(true);
-    try {
-      // Bucket privado: grava o caminho (na pasta da loja ativa), nunca um endereço público.
-      const path = await uploadBoleto(activeStoreId, file);
-      sessionUploads.current.push(path);
-      setFormData(prev => ({ ...prev, attachmentUrl: path }));
-      addNotification('Boleto enviado com sucesso!', 'success');
-    } catch (error: any) {
-      console.error('Error uploading:', error);
-      addNotification(error?.message || 'Erro no upload. Tente novamente.', 'error');
-    } finally {
-      setIsUploading(false);
-    }
-  };
+  // Bucket privado: grava o caminho (na pasta da loja ativa), nunca um endereço público.
+  const handleFileUpload = (file: File) =>
+    upload(file, path => setFormData(prev => ({ ...prev, attachmentUrl: path })));
 
   useEffect(() => {
-    if (!showForm || !isBoletoView) return;
+    // Só cola arquivo quem pode anexar, e nunca durante outro envio ou a gravação.
+    if (!showForm || !showAttachment || !canBoletos || isRule || isUploading || isSaving) return;
 
     const handlePaste = async (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
@@ -452,9 +521,23 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
     window.addEventListener('paste', handlePaste as EventListener);
     return () => window.removeEventListener('paste', handlePaste as EventListener);
-  }, [showForm, isBoletoView]);
+  }, [showForm, showAttachment, canBoletos, isRule, isUploading, isSaving, activeStoreId]);
 
 
+
+  const categoryNames = availableCategories.map(c => c.name);
+  if (showRecurring) {
+    return (
+      <div className="animate-fade-in pb-10">
+        <RecurringBillsView
+          categories={categoryNames}
+          allowBoleto={!hideBoleto}
+          onBack={() => setShowRecurring(false)}
+          onNew={() => { setShowRecurring(false); handleOpenModal(undefined, 'RECURRING'); }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in pb-10">
@@ -555,6 +638,11 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                 navigateTo('REPORTS');
               }} className="h-9 px-3">
                 <PieChart size={16} /> <span className="hidden sm:inline ml-1">Relatórios</span>
+              </Button>
+            )}
+            {!isReceivable && repeat.canRecur && (
+              <Button variant="secondary" onClick={() => setShowRecurring(true)} className="h-9 px-3">
+                <CalendarCheck size={16} /> <span className="ml-1">Contas fixas</span>
               </Button>
             )}
             <Button onClick={() => handleOpenModal()} className="h-9 px-3">
@@ -661,7 +749,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
               </div>
               <div>
                 <h3 className="font-bold text-lg">Custo Fixo Mensal</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Total de contas recorrentes neste mês</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{timeRange === 'YEAR' ? `Total de contas fixas em ${monthLabel(fixedMonth)}` : 'Total de contas fixas no período'}</p>
               </div>
             </div>
             <div className="text-right">
@@ -854,7 +942,12 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                   className={`hover:bg-wine-50 dark:hover:bg-slate-700/50 transition-colors cursor-pointer group ${urgency.isUrgent ? 'bg-amber-50/50 dark:bg-amber-900/10' : ''}`}
                   onClick={() => handleOpenModal(t)}
                 >
-                  <td className="py-3 px-4 font-medium text-wine-900 dark:text-wine-100">{t.description}</td>
+                  <td className="py-3 px-4 font-medium text-wine-900 dark:text-wine-100">
+                    {t.description}
+                    {t.status === 'PAID' && t.paymentNotes && (
+                      <p className="max-w-xs truncate text-xs font-normal text-wine-ink dark:text-slate-400">{paymentNotesLabel(t)}: {t.paymentNotes}</p>
+                    )}
+                  </td>
                   <td className="py-3 px-4 text-wine-ink dark:text-slate-400">{t.category}</td>
                   <td className="py-3 px-4 font-bold text-wine-700 dark:text-wine-300">
                     {t.paymentMethod || '-'}
@@ -882,6 +975,8 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                           e.stopPropagation();
                           setSelectedTransaction(t);
                           setPaymentAmount(t.amount);
+                          setPaymentDate(formatISO(new Date()));
+                          setPaymentNotes('');
                           setShowPaymentModal(true);
                         }}
                         className="p-1 text-wine-ink hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
@@ -889,16 +984,32 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                         <Plus size={18} />
                       </button>
                     )}
-                    {t.status === 'PENDING' && (
+                    {(t.status === 'PENDING' || (isBoleto(t) && t.status === 'LATE')) && (
                       <button
                         title="Marcar como concluído"
-                        onClick={(e) => { 
-                          e.stopPropagation(); 
-                          updateTransaction({ ...t, status: 'PAID' }); 
+                        disabled={isPaying}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isBoleto(t)) runPayment(() => payBoleto(t.id, t.amount, t.paymentMethod || 'BOLETO'));
+                          else runPayment(() => updateTransaction({ ...t, status: 'PAID' }, t));
                         }}
                         className="p-1 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30 rounded"
                       >
                         <CheckCircle size={18} />
+                      </button>
+                    )}
+
+                    {isBoleto(t) && (
+                      <button
+                        title="Duplicar"
+                        aria-label={`Duplicar ${t.description}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDuplicate(t);
+                        }}
+                        className="p-1 text-wine-ink hover:bg-wine-50 dark:text-wine-400 dark:hover:bg-wine-900/30 rounded"
+                      >
+                        <Copy size={18} />
                       </button>
                     )}
 
@@ -987,8 +1098,8 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
       {/* MODAL PAGAMENTO PARCIAL */}
       <Modal
-        isOpen={showPaymentModal}
-        onClose={() => setShowPaymentModal(false)}
+        isOpen={showPaymentModal && !!selectedTransaction && selectedTransaction.status !== 'PAID'}
+        onClose={closePayment}
         title="Registrar Pagamento"
       >
         <div className="space-y-4">
@@ -1027,41 +1138,54 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
               <option value="TRANSFERENCIA">Transferência</option>
             </Select>
 
-            <Input
-              label="Data do Pagamento"
-              type="date"
-              value={paymentDate}
-              onChange={e => setPaymentDate(e.target.value)}
-            />
+            {isBoleto(selectedTransaction) ? (
+              <div className="flex flex-col gap-1 w-full">
+                <span className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">Data do Pagamento</span>
+                <p data-testid="payment-date-today" className="py-2 text-wine-900 dark:text-white">Hoje, {formatDisplayDate(formatISO(new Date()))}</p>
+              </div>
+            ) : (
+              <Input
+                label="Data do Pagamento"
+                type="date"
+                value={paymentDate}
+                onChange={e => setPaymentDate(e.target.value)}
+              />
+            )}
 
             <Input
               label="Observações"
               placeholder="Ex: Pago via app"
+              maxLength={PAYMENT_NOTES_MAX}
               value={paymentNotes}
               onChange={e => setPaymentNotes(e.target.value)}
             />
           </div>
 
           <div className="flex gap-3 mt-6">
-            <Button variant="secondary" className="flex-1" onClick={() => setShowPaymentModal(false)}>
+            <Button variant="secondary" className="flex-1" disabled={isPaying} onClick={closePayment}>
               Cancelar
             </Button>
             <Button
               className="flex-1"
-              disabled={paymentAmount <= 0}
-              onClick={async () => {
+              disabled={paymentAmount <= 0 || isPaying}
+              onClick={() => runPayment(async () => {
                 if (!selectedTransaction || paymentAmount <= 0) return;
-                await splitTransactionPayment(
-                  selectedTransaction.id,
-                  paymentAmount,
-                  paymentMethod,
-                  paymentNotes,
-                  paymentDate
-                );
+                if (isBoleto(selectedTransaction)) {
+                  // Se não gravou, o modal continua aberto para tentar de novo.
+                  if (!await payBoleto(selectedTransaction.id, paymentAmount, paymentMethod, paymentNotes)) return;
+                } else {
+                  if (!await splitTransactionPayment(
+                    selectedTransaction.id,
+                    paymentAmount,
+                    paymentMethod,
+                    paymentNotes,
+                    paymentDate
+                  )) return;
+                }
                 setShowPaymentModal(false);
                 setPaymentAmount(0);
                 setPaymentNotes('');
-              }}
+              })}
             >
               Confirmar Pagamento
             </Button>
@@ -1073,7 +1197,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
       <Modal
         isOpen={showForm}
         onClose={closeForm}
-        title={formData.id ? "Editar Lançamento" : (isBoletoView ? "Novo Boleto" : (isPayable ? "Nova Conta a Pagar" : "Nova Conta a Receber"))}
+        title={formData.id ? "Editar Lançamento" : isCopy ? (hideBoleto ? "Duplicar Conta a Pagar" : "Duplicar Boleto") : (isBoletoView ? "Novo Boleto" : (isPayable ? "Nova Conta a Pagar" : "Nova Conta a Receber"))}
       >
         <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Input
@@ -1084,12 +1208,18 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             autoFocus
           />
 
-          {isBoletoView && !canBoletos && (
+          {billRule && (
+            <div className="md:col-span-2">
+              <BillRuleNotice link={billRule} disabled={isSaving || isUploading} onChangeNext={openRuleEdit} />
+            </div>
+          )}
+
+          {showAttachment && !isRule && !canBoletos && (
             <p className="md:col-span-2 text-xs text-wine-ink dark:text-slate-400">
               Anexo disponível para o dono ou gerente, com os módulos Financeiro e Boletos ligados.
             </p>
           )}
-          {isBoletoView && canBoletos && (
+          {showAttachment && !isRule && canBoletos && (
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-wine-800 dark:text-wine-200 uppercase mb-1">
                 Arquivo do Boleto (PDF/Imagem)
@@ -1098,6 +1228,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                 <input
                   type="file"
                   accept={BOLETO_ACCEPT}
+                  disabled={isUploading || isSaving}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) handleFileUpload(file);
@@ -1135,8 +1266,9 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                     </AttachmentLink>
                     <button
                       type="button"
+                      disabled={isUploading || isSaving}
                       onClick={() => setFormData({ ...formData, attachmentUrl: undefined })}
-                      className="flex items-center gap-1 text-xs text-red-700 dark:text-red-600 hover:text-red-800 underline bg-red-50 px-2 py-1 rounded"
+                      className="disabled:opacity-50 flex items-center gap-1 text-xs text-red-700 dark:text-red-600 hover:text-red-800 underline bg-red-50 px-2 py-1 rounded"
                     >
                       <Trash2 size={14} />
                       Remover
@@ -1153,18 +1285,18 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             value={formData.amount || ''}
             onChange={e => setFormData({ ...formData, amount: Number(e.target.value) })}
           />
-          <Input
+          {!isRule && <Input
             label="Data de Emissão"
             type="date"
             value={formData.date || ''}
             onChange={e => setFormData({ ...formData, date: e.target.value })}
-          />
-          <Input
-            label="Data de Vencimento"
+          />}
+          {!isRule && <Input
+            label={isInstallments ? 'Vencimento da 1ª parcela' : 'Data de Vencimento'}
             type="date"
             value={formData.dueDate || ''}
             onChange={e => setFormData({ ...formData, dueDate: e.target.value })}
-          />
+          />}
           <div className="space-y-1">
             <div className="flex items-end gap-2">
               <div className="flex-1">
@@ -1285,17 +1417,23 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             )}
           </div>
 
-          <Select
+          {showRepeat && (
+            <div className="md:col-span-2"><RepeatFields repeat={repeat} disabled={isSaving} /></div>
+          )}
+
+          {/* Conta fixa e parcelas nascem em aberto: a baixa é feita em cada conta. */}
+          {!isRule && !isInstallments && <Select
             label="Status"
             value={formData.status || 'PENDING'}
             onChange={e => setFormData({ ...formData, status: e.target.value as any })}
           >
             <option value="PENDING">Pendente</option>
-            <option value="PAID">{isPayable || isBoletoView ? 'Pago' : 'Recebido'}</option>
-            <option value="LATE">Atrasado</option>
-          </Select>
+            {/* A cópia sempre nasce pendente: só o botão de pagar dá baixa. */}
+            {!isOpenBoleto && !isCopy && <option value="PAID">{isPayable || isBoletoView ? 'Pago' : 'Recebido'}</option>}
+            {!isCopy && <option value="LATE">Atrasado</option>}
+          </Select>}
 
-          <Select
+          {!isRule && !isInstallments && <Select
             label="Forma de Pagamento"
             value={formData.paymentMethod || ''}
             onChange={e => setFormData({ ...formData, paymentMethod: e.target.value })}
@@ -1308,10 +1446,10 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             <option value="CARTAO_CREDITO">Cartão de Crédito</option>
             <option value="TRANSFERENCIA">Transferência</option>
             {(!hideBoleto || formData.paymentMethod === 'BOLETO') && <option value="BOLETO">Boleto</option>}
-          </Select>
+          </Select>}
 
-
-          {isPayable && (
+          {/* Só a classificação da conta já salva (ou da cópia); repetir é no cadastro. */}
+          {isPayable && !showRepeat && (
             <div className="animate-fade-in-up">
               <label className="block text-xs font-bold text-wine-800 dark:text-wine-200 uppercase mb-1">
                 Tipo de Despesa
@@ -1337,44 +1475,28 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                       : 'bg-white border-wine-100 text-gray-600 hover:bg-gray-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500'}`}
                 >
                   <Sparkles size={14} className={formData.accountType === 'FIXED' ? 'text-wine-600 dark:text-wine-400' : 'grayscale'} />
-                  <span>Fixa (Mensal)</span>
+                  <span>Fixa</span>
                 </button>
               </div>
+            </div>
+          )}
 
-              {formData.accountType === 'FIXED' && (
-                <div className="mt-2 flex items-start gap-2 text-[10px] text-wine-ink dark:text-wine-300 bg-wine-50 dark:bg-wine-900/20 p-2 rounded border border-wine-100 dark:border-wine-800/30">
-                  <CalendarCheck size={14} />
-                  <p>O sistema criará automaticamente uma cópia deste lançamento todo mês.</p>
-                </div>
-              )}
-
-              {formData.accountType === 'FIXED' && (
-                <div className="mt-4 animate-fade-in">
-                  <Input
-                    label="Repetir por quantas vezes? (Opcional)"
-                    placeholder="Ex: 12 (Deixe vazio para repetir para sempre)"
-                    type="number"
-                    value={formData.installmentsTotal || ''}
-                    onChange={e => setFormData({ ...formData, installmentsTotal: Number(e.target.value) })}
-                  />
-                  <p className="text-[10px] text-gray-500 mt-1">
-                    Se preenchido, lançará automaticamente as parcelas futuras (ex: Março, Abril...).
-                    Se vazio, cria mês a mês.
-                  </p>
-                </div>
-              )}
+          {formData.id && opened?.status === 'PAID' && opened.paymentNotes && (
+            <div className="md:col-span-2 text-sm text-wine-900 dark:text-white">
+              <p className="text-xs font-semibold text-wine-ink dark:text-wine-300 uppercase tracking-wider">{paymentNotesLabel(opened)}</p>
+              <p className="whitespace-pre-wrap break-words">{opened.paymentNotes}</p>
             </div>
           )}
 
           <div className="md:col-span-2 flex justify-between items-center mt-4 pt-4 border-t border-wine-100 dark:border-slate-700">
             {formData.id && (
-              <Button type="button" variant="danger" onClick={() => setShowDeleteConfirm(true)}>
+              <Button type="button" variant="danger" onClick={() => setShowDeleteConfirm(true)} disabled={isSaving} className="disabled:opacity-50">
                 <Trash2 size={18} /> Excluir
               </Button>
             )}
             <div className="flex gap-2 ml-auto">
               <Button type="button" variant="outline" onClick={closeForm} disabled={isSaving}>Cancelar</Button>
-              <Button type="submit" disabled={isSaving}>
+              <Button type="submit" disabled={isSaving || isUploading}>
                 {isSaving ? 'Salvando...' : 'Salvar'}
               </Button>
             </div>
@@ -1395,7 +1517,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
             <Button type="button" variant="outline" onClick={() => setShowDeleteConfirm(false)}>
               Cancelar
             </Button>
-            <Button type="button" variant="danger" onClick={handleConfirmDelete}>
+            <Button type="button" variant="danger" onClick={handleConfirmDelete} disabled={isSaving} className="disabled:opacity-50">
               Confirmar Exclusão
             </Button>
           </div>
@@ -1454,6 +1576,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
           </div>
         )}
       </div>
+      {ruleEdit && <RuleEditDialog {...ruleEdit} categories={categoryNames} allowBoleto={!hideBoleto} onDone={() => setRuleEdit(null)} />}
     </div>
   );
 };

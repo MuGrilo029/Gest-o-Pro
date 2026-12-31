@@ -4,7 +4,7 @@ import { MockDb, uuid } from './support/supabaseMock';
 
 /** Anexo de boleto (068): pasta da loja, caminho gravado, URL assinada e remoção. Só no modo mock. */
 const mustMock = (db: MockDb | null): MockDb => { test.skip(!db, 'só no modo mock'); return db!; };
-const today = new Date().toISOString().slice(0, 10);
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const pdf = { name: 'Boleto Março.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') };
 
 const goTo = async (page: Page, screen: string) => {

@@ -12,6 +12,7 @@ describe('papel entregador (083)', () => {
   let dA: string;
   let dB: string;
 
+  // Timeout explícito de 60s: o setup do PGlite + edge double estoura o padrão de 10s quando o vitest roda a suíte completa.
   beforeAll(async () => {
     t = await createTestDb();
     owner = await t.createUser('dono@teste.local');
@@ -34,7 +35,7 @@ describe('papel entregador (083)', () => {
       `INSERT INTO public.deliveries (store_id, customer_name, address, status) VALUES ($1, 'Cliente B', 'Rua 2', 'PENDING') RETURNING id`, [lojaB]);
     dA = a.id;
     dB = b.id;
-  });
+  }, 60_000);
 
   afterAll(async () => { await t.close(); });
 

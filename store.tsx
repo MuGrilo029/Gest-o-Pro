@@ -2,12 +2,21 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Transaction, TransactionStatus, Product, ProductVariant, Supplier, Sale, SaleItem, Delivery, User, Customer, AppView, CompanySettings, Category, CategoryGroup, ProductionOrder, FurnitureSpecs, Quote, Order, StockMovement, CardFee, PendingSale } from './types';
 import { supabase } from './lib/supabase';
-import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from './lib/utils';
+import type { PostgrestError } from '@supabase/supabase-js';
+import { insertOrRollback } from './lib/optimisticInsert';
+import { deliveryFromRow, deliveryToRow, ensureOrderDelivery, readOrderStatus, removePendingOrderDelivery, saveOrderStatus } from './lib/productionDelivery';
+import { formatISO, formatBrazilDateTime, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
 import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
-import { orphanedAttachment, removeBoletoFiles } from './lib/boletoStorage';
+import { orphanedAttachment, removeUnusedBoletoFile } from './lib/boletoStorage';
+import { cleanPaymentNotes, isPayableBoleto } from './lib/boletoActions';
+import { WriteResult, insertTransactionOnce, isPaidRow, isStillOpen, readTransactionRow, removeTransactionRow, sameMoney, updateOpenBoleto, updateTransactionRow, writeWithNotes } from './lib/boletoPayment';
 import { LOAD_LIMITS } from './lib/loadLimits';
+import { loadOpenTransactions, loadPaidTransactions, mergeTransactionHalves } from './lib/transactionLoad';
+import { createCoalescer } from './lib/coalesce';
+import { buildInstallments } from './lib/installments';
+import { readGeneratedDueDate } from './lib/recurringBills';
 
 interface AppState {
   currentView: AppView;
@@ -35,10 +44,17 @@ interface AppState {
   categories: Category[];
   categoryGroups: CategoryGroup[];
 
-  addTransaction: (t: Transaction) => void;
-  updateTransaction: (t: Transaction) => void;
+  /** true só com a gravação confirmada no banco; em falha, avisa e tira da tela o que não foi gravado. */
+  addTransaction: (t: Transaction) => Promise<boolean>;
+  /**
+   * true só com a gravação confirmada; em falha, avisa e a tela fica com o que está no banco.
+   * `expected`: valor e status de quando o formulário abriu. Se o banco já mudou, nada é gravado.
+   */
+  updateTransaction: (t: Transaction, expected?: Pick<Transaction, 'amount' | 'status'>) => Promise<boolean>;
   deleteTransaction: (id: string) => void;
-  splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<void>;
+  splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<boolean>;
+  /** Baixa de boleto (total ou parcial) com a data de hoje em Brasília. false = pagamento não confirmado (o motivo já foi avisado). */
+  payBoleto: (id: string, amount: number, method: string, notes?: string) => Promise<boolean>;
 
   addProduct: (p: Product) => void;
   updateProduct: (p: Product) => void;
@@ -66,8 +82,9 @@ interface AppState {
   deleteDelivery: (id: string) => void;
 
   // Production Actions
-  addProductionOrder: (p: ProductionOrder) => void;
-  updateProductionOrderStatus: (id: string, status: ProductionOrder['status']) => void;
+  addProductionOrder: (p: ProductionOrder) => Promise<{ error: PostgrestError | null }>;
+  /** false = nada mudou de etapa (o motivo já foi avisado). */
+  updateProductionOrderStatus: (id: string, status: ProductionOrder['status']) => Promise<boolean>;
   deleteProductionOrder: (id: string) => void;
 
   // Settings Actions
@@ -229,9 +246,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Identifica a loja cuja carga está valendo; carga de loja anterior é descartada.
   const loadGeneration = useRef(0);
+  // Cargas em paralelo: a que começou antes não passa por cima da que já foi aplicada.
+  const loadStarted = useRef(0);
+  const loadApplied = useRef(0);
 
   const refreshData = async (silent = false) => {
     const generation = loadGeneration.current;
+    const loadNumber = ++loadStarted.current;
     if (!silent) setIsLoading(true);
     const failedTables: string[] = [];
     try {
@@ -253,6 +274,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       };
 
+      // Em aberto e pagas vêm separadas: contas futuras não empurram o histórico para fora do limite.
+      const loadHalf = async (load: Promise<any[]>) => {
+        try {
+          return await load;
+        } catch (err) {
+          console.error('⚠️ STORE: Erro ao carregar transactions:', err);
+          if (!failedTables.includes('transactions')) failedTables.push('transactions');
+          return null;
+        }
+      };
+
       const [
         productsData,
         suppliersData,
@@ -261,7 +293,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         groupsData,
         usersData,
         settingsData,
-        transData,
+        openData,
+        paidData,
         salesData,
         prodData,
         delData,
@@ -278,7 +311,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         safeQuery(supabase.from('category_groups').select('*'), 'category_groups'),
         safeQuery(supabase.from('profiles').select('*'), 'profiles'),
         supabase.from('company_settings').select('*').single().then(res => res.data),
-        safeQuery(supabase.from('transactions').select('*').order('date', { ascending: false }).limit(LOAD_LIMITS.transactions), 'transactions'),
+        loadHalf(loadOpenTransactions(supabase)),
+        loadHalf(loadPaidTransactions(supabase)),
         safeQuery(supabase.from('sales').select('*, sale_items(*)').order('date', { ascending: false }).limit(LOAD_LIMITS.sales), 'sales'),
         safeQuery(supabase.from('production_orders').select('*').order('date', { ascending: false }), 'production_orders'),
         safeQuery(supabase.from('deliveries').select('*').order('date', { ascending: false }), 'deliveries'),
@@ -350,7 +384,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // "Hoje" no fuso de Brasília: à noite o UTC já virou o dia e marcava conta como atrasada antes da hora.
       const todayDateOnly = todayStr;
-      const formattedTransactions = (transData || []).map((t: any) => {
+      const formatTransaction = (t: any): Transaction => {
         // Status gravado fora do app pode vir em minúsculo ('paid'); normaliza para os valores do app
         let status = String(t.status || 'PENDING').toUpperCase();
         const dueDate = t.due_date || t.date || todayStr.split('T')[0];
@@ -376,9 +410,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           installmentsTotal: t.installments_total || 1, 
           currentInstallment: t.current_installment || 1, 
           saleId: t.sale_id,
-          paymentMethod: t.payment_method || undefined
-        };
-      });
+          paymentMethod: t.payment_method || undefined,
+          paymentNotes: t.payment_notes || undefined
+        } as Transaction;
+      };
+      const openTransactions = openData && openData.map(formatTransaction);
+      const paidTransactions = paidData && paidData.map(formatTransaction);
 
       const formattedSales = (salesData || []).map((s: any) => ({
         id: s.id, customerName: s.customer_name || 'Cliente Final', customerPhone: s.customer_phone || '', customerAddress: s.customer_address || '', deliveryType: s.delivery_type || 'PICKUP', deliveryDate: s.delivery_date, date: s.date || todayStr, total: Number(s.total) || 0, discount: Number(s.discount) || 0, paymentMethod: s.payment_method || 'CASH', paymentType: s.payment_type || 'FULL', downPayment: Number(s.down_payment) || 0, remainingAmount: Number(s.remaining_amount) || 0, status: s.status || 'COMPLETED', observations: s.observations || '', remainingStatus: s.remaining_status || 'PAID',
@@ -396,9 +433,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deadline: p.deadline || undefined, totalValue: Number(p.total_value) || 0, downPayment: Number(p.down_payment) || 0, attachments: Array.isArray(p.attachments) ? p.attachments : []
       }));
 
-      const formattedDel = (delData || []).map((d: any) => ({
-        id: d.id, customerName: d.customer_name, address: d.address, date: d.date, scheduledTime: d.scheduled_time, status: d.status, saleId: d.sale_id, productionOrderId: d.production_order_id, notes: d.notes, origin: d.origin
-      }));
+      const formattedDel = (delData || []).map(deliveryFromRow);
 
       const formattedQuotes = (quotesData || []).map((q: any) => ({
         id: q.id,
@@ -437,6 +472,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }));
 
       if (generation !== loadGeneration.current) return; // trocou de loja durante a carga
+      if (loadNumber < loadApplied.current) return; // uma carga mais nova já está na tela
+      loadApplied.current = loadNumber;
 
       setData((previous: any) => ({
         ...previous,
@@ -447,7 +484,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         categoryGroups: groupsData === null ? previous.categoryGroups : formattedGroups,
         users: usersData === null ? previous.users : formattedUsers,
         companySettings: settingsData === null ? previous.companySettings : formattedSettings,
-        transactions: transData === null ? previous.transactions : formattedTransactions,
+        transactions: mergeTransactionHalves(openTransactions, paidTransactions, previous.transactions),
         sales: salesData === null ? previous.sales : formattedSales,
         productionOrders: prodData === null ? previous.productionOrders : formattedProd,
         deliveries: delData === null ? previous.deliveries : formattedDel,
@@ -494,126 +531,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     // --- REALTIME SUBSCRIPTIONS ---
+    // Várias linhas gravadas de uma vez geram um aviso cada: uma recarga só atende todas.
+    const reload = createCoalescer(() => refreshData(true));
     const channel = supabase
       .channel('schema-db-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_items' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_orders' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_fees' }, () => refreshData(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'simulations' }, () => refreshData(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_items' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_orders' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_fees' }, reload.trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'simulations' }, reload.trigger)
       .subscribe();
 
     return () => {
+      reload.stop();
       supabase.removeChannel(channel);
     };
   }, []);
-
-  // --- RECURRENCE CHECK FOR FIXED ACCOUNTS ---
-  useEffect(() => {
-    // isManager entra na dependência: se o papel chegar depois da carga, a recorrência roda para o dono/gerente.
-    if (isInitialized && isManager && data.transactions.length > 0) {
-      checkRecurringFixedAccounts(data.transactions);
-    }
-  }, [isInitialized, isManager]);
-
-  const checkRecurringFixedAccounts = async (currentTransactions: Transaction[]) => {
-    // Lançamentos recorrentes são do dono/gerente: o vendedor não insere em transactions (059).
-    if (!isManager) return;
-    const today = new Date();
-    const currentMonth = today.getMonth();
-    const currentYear = today.getFullYear();
-    const todayStr = formatISO(today);
-
-    // 1. Identificar Contas Fixas (Apenas as "Infinitas", sem parcelas definidas)
-    const fixedAccounts = currentTransactions.filter((t: Transaction) =>
-      t.accountType === 'FIXED' &&
-      t.type === 'EXPENSE' &&
-      (!t.installmentsTotal || t.installmentsTotal === 0)
-    );
-
-    // 2. Agrupar por "Assinatura" (Descrição + Valor + Categoria) para evitar duplicatas erradas
-    // Mas a lógica mais segura é verificar se JÁ EXISTE uma conta fixa com a mesma descrição E mesmo mês de vencimento.
-
-    const transactionsToCreate: Transaction[] = [];
-
-    // Para cada conta fixa existente...
-    fixedAccounts.forEach((fixed: Transaction) => {
-      // Ignorar se já for do mês atual (pois ela é a própria referência)
-      const fixedDate = new Date(fixed.dueDate);
-      if (fixedDate.getMonth() === currentMonth && fixedDate.getFullYear() === currentYear) {
-        return;
-      }
-
-      // SAFETY CHECK: Prevent processing if the fixed account is from a future date
-      if (fixedDate > today) return;
-
-      // Verificar se já existe cópia no mês atual
-      const alreadyExists = currentTransactions.some((t: Transaction) =>
-        t.description === fixed.description &&
-        t.category === fixed.category &&
-        t.amount === fixed.amount &&
-        isSameMonth(t.dueDate, todayStr)
-      );
-
-      if (!alreadyExists) {
-        const newDueDate = parseISO(fixed.dueDate);
-        newDueDate.setMonth(today.getMonth());
-        newDueDate.setFullYear(today.getFullYear());
-
-        const dueDateStr = formatISO(newDueDate);
-        const newTransaction: Transaction = {
-          id: getUUID(),
-          description: fixed.description,
-          amount: fixed.amount,
-          type: 'EXPENSE',
-          category: fixed.category,
-          date: todayStr,
-          dueDate: dueDateStr,
-          status: (dueDateStr < todayStr) ? 'LATE' : 'PENDING',
-          accountType: 'FIXED',
-          hasBoleto: fixed.hasBoleto
-        };
-
-        transactionsToCreate.push(newTransaction);
-      }
-    });
-
-    if (transactionsToCreate.length > 0) {
-      console.log(`🔄 Gerando ${transactionsToCreate.length} contas fixas para o mês atual...`);
-
-      // Adicionar ao Estado Local
-      setData((prev: any) => ({
-        ...prev,
-        transactions: [...prev.transactions, ...transactionsToCreate]
-      }));
-
-      // Salvar no Supabase
-      const dbTransactions = transactionsToCreate.map(t => ({
-        id: t.id,
-        description: t.description,
-        amount: t.amount,
-        type: t.type,
-        category: t.category,
-        date: t.date,
-        due_date: t.dueDate,
-        status: t.status,
-        has_boleto: t.hasBoleto,
-        account_type: 'FIXED',
-        sale_id: t.saleId || null
-      }));
-
-      const { error } = await supabase.from('transactions').insert(dbTransactions);
-      if (error) console.error('Error generating recurring fixed accounts:', error);
-      else addNotification(`${transactionsToCreate.length} contas fixas geradas para este mês.`, 'info');
-    }
-  };
 
   const [currentView, setCurrentView] = useState<AppView>(() => {
     const storedView = localStorage.getItem('COM_STILLO_CURRENT_VIEW');
@@ -688,48 +628,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
 
-  const addTransaction = async (t: Transaction) => {
+  /** Tira da tela o que não foi gravado e recarrega: se a resposta se perdeu, o que estiver no banco volta. */
+  const transactionsNotSaved = async (ids: string[], result: WriteResult, refusedMessage: string): Promise<false> => {
+    setData((prev: any) => ({ ...prev, transactions: prev.transactions.filter((t: Transaction) => !ids.includes(t.id)) }));
+    await refreshData(true);
+    addNotification(result === 'unknown'
+      ? 'Não foi possível confirmar se foi salvo. Confira a lista antes de salvar de novo.'
+      : result === 'changed'
+        ? 'Este lançamento já tinha sido salvo na tentativa anterior, com outros dados. Confira a lista e edite por lá.'
+        : refusedMessage, 'error');
+    return false;
+  };
+
+  /** O id já existe: é a mesma gravação de uma tentativa anterior, ou o formulário mudou depois dela? */
+  const savedBefore = async (row: Record<string, any>): Promise<WriteResult> => {
+    const saved = await readTransactionRow(row.id);
+    if (!saved) return 'unknown';
+    return ['description', 'category', 'type', 'due_date', 'installments_total'].every(key => row[key] === undefined || (saved[key] ?? null) === (row[key] ?? null))
+      && sameMoney(saved.amount, row.amount) ? 'ok' : 'changed';
+  };
+
+  // Lançamento novo nasce sem observação de pagamento, mesmo que venha copiado de um pago.
+  const addTransaction = async ({ paymentNotes: _paymentNotes, ...t }: Transaction): Promise<boolean> => {
     // LOGICA DE PARCELAMENTO FIXO
-    if (t.accountType === 'FIXED' && t.installmentsTotal && t.installmentsTotal > 1) {
-      const transactionsToInsert: Transaction[] = [];
-
-      for (let i = 0; i < t.installmentsTotal; i++) {
-        // Calculate new month/year
-        const newDate = parseISO(t.date);
-        newDate.setMonth(newDate.getMonth() + i);
-
-        const newDueDate = parseISO(t.dueDate);
-        newDueDate.setMonth(newDueDate.getMonth() + i);
-
-        // Adjust for month overflow (e.g. 31/01 -> 28/02)
-        const originalDay = Number(t.dueDate.split('-')[2]);
-        if (newDueDate.getDate() !== originalDay) {
-          newDueDate.setDate(0);
-        }
-
-        const originalStartDay = Number(t.date.split('-')[2]);
-        if (newDate.getDate() !== originalStartDay) {
-          newDate.setDate(0);
-        }
-
-        const dateStr = formatISO(newDate);
-        const dueDateStr = formatISO(newDueDate);
-        const todayStr = formatISO(new Date());
-
-        transactionsToInsert.push({
-          ...t,
-          id: i === 0 ? t.id : getUUID(),
-          description: `${t.description} (${i + 1}/${t.installmentsTotal})`,
-          date: dateStr,
-          dueDate: dueDateStr,
-          status: (t.status === 'PENDING' && dueDateStr < todayStr) ? 'LATE' : t.status,
-          currentInstallment: i + 1,
-          installmentsTotal: t.installmentsTotal
-        });
-      }
+    // Com currentInstallment, é a cópia de uma parcela só: não gera a série de novo.
+    if (t.accountType === 'FIXED' && t.installmentsTotal && t.installmentsTotal > 1 && !t.currentInstallment) {
+      const transactionsToInsert = buildInstallments(t, formatISO(new Date()));
 
       // Optimistic
-      setData((prev: any) => ({ ...prev, transactions: [...prev.transactions, ...transactionsToInsert] }));
+      setData((prev: any) => ({ ...prev, transactions: [...prev.transactions.filter((x: Transaction) => !transactionsToInsert.some(n => n.id === x.id)), ...transactionsToInsert] }));
 
       // Supabase Batch Insert
       const dbTransactions = transactionsToInsert.map(tx => ({
@@ -745,29 +672,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         has_boleto: tx.hasBoleto,
         attachment_url: tx.attachmentUrl,
         account_type: 'FIXED',
-        payment_method: tx.paymentMethod,
+        installments_total: tx.installmentsTotal,
+        current_installment: tx.currentInstallment,
         sale_id: tx.saleId || null
       }));
 
-      const { error } = await supabase.from('transactions').insert(dbTransactions);
+      let code = '';
+      let result = await insertTransactionOnce(dbTransactions, (message, c) => { code = c; console.error('Error adding fixed installments:', message); });
+      if (result === 'refused' && code === '23505') result = await savedBefore(dbTransactions[dbTransactions.length - 1]);
+      if (result !== 'ok') return await transactionsNotSaved(transactionsToInsert.map(tx => tx.id), result, 'Erro ao salvar parcelas.');
 
-      if (error) {
-        console.error('Error adding fixed installments:', error);
-        addNotification('Erro ao salvar parcelas.', 'error');
-      } else {
-        addNotification(`${t.installmentsTotal} parcelas agendadas com sucesso!`, 'success');
-      }
-      return;
+      addNotification(`${t.installmentsTotal} parcelas agendadas com sucesso!`, 'success');
+      return true;
     }
 
     const todayStr = formatISO(new Date());
     const finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
     const finalTransaction = { ...t, status: finalStatus };
 
-    setData((prev: any) => ({ ...prev, transactions: [...prev.transactions, finalTransaction] }));
+    setData((prev: any) => ({ ...prev, transactions: [...prev.transactions.filter((x: Transaction) => x.id !== finalTransaction.id), finalTransaction] }));
 
-    // Capture the error to handle the fallback logic
-    const { error } = await supabase.from('transactions').insert({
+    // A mensagem do banco decide se vale tentar sem o account_type
+    let refusal = '';
+    let code = '';
+    const row = {
       id: finalTransaction.id,
       description: finalTransaction.description,
       amount: finalTransaction.amount,
@@ -784,12 +712,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       current_installment: finalTransaction.currentInstallment,
       payment_method: finalTransaction.paymentMethod,
       sale_id: finalTransaction.saleId || null
-    });
+    };
+    let result = await insertTransactionOnce(row, (message, c) => { refusal = message; code = c; });
+    if (result === 'refused' && code === '23505') result = await savedBefore(row);
 
     // Fallback: Se der erro de coluna inexistente, tenta salvar sem o account_type
-    if (error && error.message.includes('account_type')) {
+    if (result === 'refused' && refusal.includes('account_type')) {
       console.warn('Column account_type missing. Saving without it.');
-      await supabase.from('transactions').insert({
+      result = await insertTransactionOnce({
         id: finalTransaction.id,
         description: finalTransaction.description,
         amount: finalTransaction.amount,
@@ -802,114 +732,263 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         attachment_url: finalTransaction.attachmentUrl,
         payment_method: finalTransaction.paymentMethod,
         sale_id: finalTransaction.saleId || null
-      });
-      addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
-    } else if (error) {
-      console.error('Error adding transaction:', error);
-      addNotification('Erro ao salvar transação.', 'error');
+      }, message => { refusal = message; });
+      if (result === 'ok') addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
     }
+    if (result === 'ok') return true;
+    console.error('Error adding transaction:', refusal || result);
+    return await transactionsNotSaved([finalTransaction.id], result, 'Erro ao salvar transação.');
   };
 
-  const splitTransactionPayment = async (originalId: string, paidAmount: number, method: string, notes: string, date: string) => {
-    const original = data.transactions.find((t: Transaction) => t.id === originalId);
-    if (!original) return;
+  // Lançamentos com baixa em andamento: clique duplo não paga duas vezes.
+  const payingBoletos = useRef(new Set<string>());
 
-    const remainingAmount = original.amount - paidAmount;
+  /**
+   * Parciais sem confirmação: por conta, o id da parte paga e o saldo antes dela. A próxima baixa confere essa parte
+   * antes de gravar e, se ela não chegou ao banco, reaproveita o id: uma chegada atrasada conflita em vez de duplicar.
+   */
+  const partialInDoubt = useRef(new Map<string, { paidId: string; balances: number[] }>());
 
-    // Pagamento total: quita o lançamento original no lugar, sem zerar nem duplicar linha.
-    if (remainingAmount <= 0) {
-      const { error: updateError } = await supabase.from('transactions').update({
-        status: 'PAID',
-        payment_method: method
-      }).eq('id', originalId);
+  /**
+   * undefined = não há parcial pendente; 'unread' = não deu para conferir. `balances` são os saldos conhecidos sem o
+   * desconto da parte, o visto por último no fim. `balance` diz como está o saldo de agora:
+   * - open: é um dos conhecidos, a parte não foi descontada;
+   * - raised: o valor foi aumentado depois da parcial, e a parte também não foi descontada;
+   * - altered: outro valor no meio, não dá para saber;
+   * - reduced: já descontado, ou a conta foi paga, excluída ou não tem a parte gravada.
+   * `keep`: a pendência continua valendo, por mais vezes que a pessoa clique, com a parte paga ou reaberta.
+   */
+  const readPartialInDoubt = async (id: string) => {
+    const doubt = partialInDoubt.current.get(id);
+    if (!doubt) return undefined;
+    const [part, current] = await Promise.all([readTransactionRow(doubt.paidId), readTransactionRow(id)]);
+    if (part === undefined || current === undefined) return 'unread' as const;
+    const { balances } = doubt;
+    const now = Number(current?.amount);
+    let balance: 'open' | 'raised' | 'altered' | 'reduced' = 'reduced';
+    if (balances.some(known => isStillOpen(current, known))) balance = 'open';
+    else if (part && isStillOpen(current, now) && !balances.some(known => sameMoney(now, known - part.amount))) {
+      if (now > balances[balances.length - 1]) balance = 'raised';
+      else if (now > Math.min(...balances) - part.amount) balance = 'altered';
+    }
+    const notDeducted = balance === 'open' || balance === 'raised';
+    if (part && isPaidRow(part) && notDeducted && partialInDoubt.current.get(id) === doubt) {
+      partialInDoubt.current.set(id, { ...doubt, balances: [...balances.filter(known => !sameMoney(known, now)), now] });
+    }
+    return { ...doubt, part, current, balance, keep: notDeducted };
+  };
 
-      if (updateError) {
-        addNotification('Erro ao registrar pagamento.', 'error');
-        return;
+  const formatReais = (value: number) => `R$ ${Number(value).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  /** O que dizer de uma parte já gravada, conforme o saldo de agora. */
+  const partialInDoubtNotice = ({ balance, balances, current }: { balance: string; balances: number[]; current: Record<string, any> | null }, part: Record<string, any>, name: string) => {
+    const value = formatReais(part.amount);
+    if (!isPaidRow(part)) {
+      if (balance === 'altered') return `A parte de ${value} deste ${name} foi reaberta e está em aberto, mas o valor foi alterado e não dá para saber se ela já foi descontada do saldo. Nada foi pago agora: confira o saldo e confirme de novo só se ele estiver certo.`;
+      return balance === 'reduced'
+        ? `A parte de ${value} deste ${name} foi reaberta e está em aberto na lista, separada do saldo. Nada foi pago agora: confira antes de pagar de novo.`
+        : `A parte de ${value} deste ${name} foi reaberta e está em aberto, mas não foi descontada do saldo. Nada foi pago agora: exclua o lançamento em aberto de ${value} antes de pagar de novo.`;
+    }
+    if (balance === 'reduced') return `A baixa anterior de ${value} já estava gravada. Nada foi pago agora: confira o saldo e confirme de novo só se quiser fazer outro pagamento.`;
+    if (balance === 'altered') return `A parte paga de ${value} deste ${name} está gravada, mas o valor foi alterado e não dá para saber se ela já foi descontada do saldo. Nada foi pago agora: confira o saldo e confirme de novo só se ele estiver certo.`;
+    if (balance === 'open' && balances.length === 1) return `Uma baixa anterior de ${value} deste ${name} foi gravada, mas o saldo não foi reduzido. Nada foi pago agora: repita a baixa parcial com os mesmos dados para concluir, ou exclua o lançamento pago de ${value}.`;
+    // Se o valor com o desconto for igual a um saldo conhecido sem ele, corrigir não resolveria a dúvida: sobra excluir.
+    const target = Math.round((Number(current?.amount) - part.amount) * 100) / 100;
+    const fix = target > 0 && !balances.some(known => sameMoney(known, target)) ? ` corrija para ${formatReais(target)}, já com o desconto,` : '';
+    return `A parte paga de ${value} deste ${name} está gravada, mas não foi descontada do saldo. Nada foi pago agora: repita a baixa parcial com os mesmos dados para concluir,${fix} ou exclua o lançamento pago de ${value}.`;
+  };
+
+  /** Avisa por que a baixa não foi confirmada e, se o banco pode estar diferente da tela, recarrega. */
+  const boletoNotPaid = async (result: Exclude<WriteResult, 'ok'>, name = 'boleto'): Promise<false> => {
+    if (result !== 'refused') await refreshData(true);
+    addNotification({
+      refused: `Erro ao registrar pagamento. O ${name} continua em aberto.`,
+      changed: `Este ${name} mudou em outra aba ou aparelho. Nada foi pago agora: confira os dados atualizados.`,
+      unknown: `Não foi possível confirmar o pagamento, e parte dele pode ter sido gravada. Confira o ${name} e as ${name === 'boleto' ? 'Contas a Pagar' : 'contas'} antes de pagar de novo.`,
+    }[result], 'error');
+    return false;
+  };
+
+  /**
+   * Baixa total ou parcial, de boleto ou de conta comum, com a mesma proteção contra pagar duas vezes.
+   * Boleto usa sempre a data do clique. Na conta comum, `date` vale para a parte paga; a baixa total não muda o vencimento.
+   */
+  const registerPayment = async (original: Transaction, amount: number, method: string, notesText: string | undefined, date: string): Promise<boolean> => {
+    const { id } = original;
+    const boleto = isPayableBoleto(original);
+    const name = boleto ? 'boleto' : 'lançamento';
+    const paidOn = boleto ? formatISO(new Date()) : date;
+    const notes = cleanPaymentNotes(notesText);
+    const paid = Math.round(amount * 100) / 100;
+    if (!(paid > 0)) {
+      addNotification(`Não foi possível registrar o pagamento deste ${name}.`, 'error');
+      return false;
+    }
+    if (original.status === 'PAID') {
+      addNotification(`Este ${name} já está pago.`, 'info');
+      return false;
+    }
+    if (payingBoletos.current.has(id)) return false;
+    payingBoletos.current.add(id);
+    let notesSaved = true;
+    // A data do boleto é a do clique, então não conta como mudança. Sem a coluna, não há observação para comparar.
+    const isThisPayment = (row: Record<string, any>) => isPaidRow(row) && sameMoney(row.amount, paid) && row.payment_method === method
+      && (boleto || row.due_date === paidOn) && (!('payment_notes' in row) || (row.payment_notes ?? null) === notes);
+
+    try {
+      const doubt = await readPartialInDoubt(id);
+      if (doubt === 'unread') return await boletoNotPaid('unknown', name);
+      const part = doubt?.part;
+      if (doubt && part) {
+        // Só dá para concluir a anterior se for a mesma baixa e o saldo ainda não tiver sido reduzido.
+        if (doubt.balance !== 'open' || !isThisPayment(part)) {
+          if (!doubt.keep) partialInDoubt.current.delete(id);
+          await refreshData(true);
+          addNotification(partialInDoubtNotice(doubt, part, name), 'error');
+          return false;
+        }
       }
 
-      setData((prev: any) => ({
-        ...prev,
-        transactions: prev.transactions.map((t: Transaction) =>
-          t.id === originalId ? { ...t, status: 'PAID', paymentMethod: method } : t
-        )
-      }));
+      // Diferença menor que 1 centavo é baixa total. O arredondamento só tira o ruído da subtração.
+      const diff = Math.round((original.amount - amount) * 1e6) / 1e6;
+      const remaining = Math.round((original.amount - paid) * 100) / 100;
+      if (diff <= -0.01) {
+        addNotification(`O valor passa do saldo do ${name} (R$ ${original.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`, 'error');
+        return false;
+      }
+      if (diff < 0.01 || remaining <= 0) {
+        const newDate = boleto ? { due_date: paidOn } : {};
+        // A linha é reaproveitada: sem texto, o nulo só vai para limpar uma observação anterior.
+        const written = await writeWithNotes(notes || original.paymentNotes ? notes : undefined, (notesField, onRefused) =>
+          updateOpenBoleto(id, original.amount, { status: 'PAID', payment_method: method, ...newDate, ...notesField },
+            row => isPaidRow(row) && row.payment_method === method && sameMoney(row.amount, original.amount)
+              && Object.entries({ ...newDate, ...notesField }).every(([key, value]) => (row[key] ?? null) === value), onRefused));
+        if (written.result !== 'ok') return await boletoNotPaid(written.result, name);
+        notesSaved = written.notesSaved;
+        setData((prev: any) => ({
+          ...prev,
+          transactions: prev.transactions.map((t: Transaction) =>
+            t.id === id ? { ...t, status: 'PAID', dueDate: boleto ? paidOn : t.dueDate, paymentMethod: method, paymentNotes: (notesSaved && notes) || undefined } : t
+          )
+        }));
+      } else {
+        // Tela desatualizada é barrada antes de gravar qualquer coisa.
+        const current = await readTransactionRow(id);
+        if (current === undefined) return await boletoNotPaid('refused', name);
+        if (!isStillOpen(current, original.amount)) return await boletoNotPaid('changed', name);
 
-      addNotification(`Pagamento de R$ ${paidAmount.toLocaleString('pt-BR')} registrado!`, 'success');
-      return;
+        // Parcial: a parte paga vira outra linha com a data do pagamento e a observação; o saldo fica no vencimento original.
+        const paidTrans: Transaction = { ...original, id: doubt?.paidId ?? getUUID(), amount: paid, status: 'PAID', dueDate: part?.due_date ?? paidOn, paymentMethod: method };
+        if (!part) partialInDoubt.current.set(id, { paidId: paidTrans.id, balances: [original.amount] });
+        // A parte paga já está no banco com estes mesmos dados: só falta reduzir o saldo.
+        const inserted = part ? { result: 'ok' as const, notesSaved: !notes || 'payment_notes' in part } : await writeWithNotes(notes ?? undefined, (notesField, onRefused) => insertTransactionOnce({
+          id: paidTrans.id,
+          description: paidTrans.description,
+          amount: paidTrans.amount,
+          type: paidTrans.type,
+          category: paidTrans.category,
+          date: paidTrans.date,
+          due_date: paidTrans.dueDate,
+          status: paidTrans.status,
+          has_boleto: paidTrans.hasBoleto,
+          ...(boleto ? { supplier_id: paidTrans.supplierId, attachment_url: paidTrans.attachmentUrl } : {}),
+          account_type: paidTrans.accountType || 'VARIABLE',
+          installments_total: paidTrans.installmentsTotal,
+          current_installment: paidTrans.currentInstallment,
+          payment_method: paidTrans.paymentMethod,
+          sale_id: paidTrans.saleId || null,
+          ...notesField
+        }, onRefused));
+        if (inserted.result !== 'ok') {
+          // Recusa na primeira vez garante que nada foi gravado; depois de uma dúvida, pode ser a anterior que chegou.
+          if (inserted.result === 'refused' && !doubt) partialInDoubt.current.delete(id);
+          return await boletoNotPaid(inserted.result === 'refused' && doubt ? 'unknown' : inserted.result, name);
+        }
+        if (doubt && !part) {
+          // Com o id reaproveitado, o "já existe" pode ser a tentativa anterior, com outros dados.
+          const written = await readTransactionRow(paidTrans.id);
+          if (!written || !isThisPayment(written)) return await boletoNotPaid('unknown', name);
+        }
+        notesSaved = inserted.notesSaved;
+        paidTrans.paymentNotes = (notesSaved && notes) || undefined;
+
+        // Reduzir o saldo é o último passo: se gravou, o pagamento está completo e não há o que restaurar.
+        const reduced = await updateOpenBoleto(id, original.amount, { amount: remaining },
+          row => !isPaidRow(row) && sameMoney(row.amount, remaining));
+        if (reduced !== 'ok') {
+          // A linha paga só sai se o saldo comprovadamente não foi reduzido; na dúvida ela fica, para a dívida não sumir.
+          // Ao retomar, "mudou" pode ser a redução da tentativa anterior chegando agora: a linha paga também fica.
+          const undone = reduced !== 'unknown' && !(part && reduced === 'changed') && await removeTransactionRow(paidTrans.id);
+          if (undone) partialInDoubt.current.delete(id);
+          // A parte retomada já estava na tela: recarrega para ela sair da lista.
+          if (undone && part && reduced === 'refused') await refreshData(true);
+          return await boletoNotPaid(undone ? reduced : 'unknown', name);
+        }
+
+        partialInDoubt.current.delete(id);
+        setData((prev: any) => ({
+          ...prev,
+          transactions: [
+            paidTrans,
+            // A recarga em tempo real pode ter trazido as duas linhas antes daqui.
+            ...prev.transactions.filter((t: Transaction) => t.id !== paidTrans.id)
+              .map((t: Transaction) => t.id === id && t.amount === original.amount ? { ...t, amount: remaining } : t)
+          ]
+        }));
+      }
+
+      addNotification(`Pagamento de R$ ${paid.toLocaleString('pt-BR')} registrado!`, 'success');
+      if (!notesSaved) addNotification('A observação não foi salva: o sistema ainda não guarda esse texto. A baixa foi feita normalmente, não pague de novo.', 'error');
+      return true;
+    } finally {
+      payingBoletos.current.delete(id);
     }
-
-    // 1. Pagamento parcial: cria lançamento PAID com o valor pago
-    const paidTrans: Transaction = {
-      ...original,
-      id: getUUID(),
-      amount: paidAmount,
-      status: 'PAID',
-      dueDate: date,
-      saleId: original.saleId,
-      paymentMethod: method
-    };
-
-    const { error: paidError } = await supabase.from('transactions').insert({
-      id: paidTrans.id,
-      description: paidTrans.description,
-      amount: paidTrans.amount,
-      type: paidTrans.type,
-      category: paidTrans.category,
-      date: paidTrans.date,
-      due_date: paidTrans.dueDate,
-      status: 'PAID',
-      has_boleto: paidTrans.hasBoleto,
-      account_type: paidTrans.accountType,
-      installments_total: paidTrans.installmentsTotal,
-      current_installment: paidTrans.currentInstallment,
-      sale_id: paidTrans.saleId,
-      payment_method: paidTrans.paymentMethod
-    });
-
-    if (paidError) {
-      addNotification('Erro ao registrar pagamento.', 'error');
-      return;
-    }
-
-    // 2. Atualiza saldo restante no lançamento original
-    const { error: updateError } = await supabase.from('transactions').update({
-      amount: remainingAmount
-    }).eq('id', originalId);
-
-    if (updateError) {
-      addNotification('Erro ao atualizar saldo restante.', 'error');
-      return;
-    }
-
-    _updateLocalState(originalId, remainingAmount, original.status, paidTrans);
-
-    addNotification(`Pagamento de R$ ${paidAmount.toLocaleString('pt-BR')} registrado!`, 'success');
   };
 
-  const _updateLocalState = (originalId: string, newAmount: number, newStatus: TransactionStatus, newTrans: Transaction) => {
-    setData((prev: any) => ({
-      ...prev,
-      transactions: [
-        newTrans,
-        ...prev.transactions.map((t: Transaction) =>
-          t.id === originalId ? { ...t, amount: newAmount, status: newStatus } : t
-        )
-      ]
-    }));
+  const payBoleto = async (id: string, amount: number, method: string, notes?: string): Promise<boolean> => {
+    const original: Transaction | undefined = data.transactions.find((t: Transaction) => t.id === id);
+    if (!original || !isPayableBoleto(original)) {
+      addNotification('Não foi possível registrar o pagamento deste boleto.', 'error');
+      return false;
+    }
+    return registerPayment(original, amount, method, notes, '');
   };
 
-  const updateTransaction = async (t: Transaction) => {
+  /** Responde se a baixa foi gravada: em falha, a tela mantém o modal aberto com o que foi digitado. */
+  const splitTransactionPayment = async (originalId: string, paidAmount: number, method: string, notes: string, date: string): Promise<boolean> => {
+    const original: Transaction | undefined = data.transactions.find((t: Transaction) => t.id === originalId);
+    if (!original) {
+      addNotification('Este lançamento não está mais na lista. Nada foi pago.', 'error');
+      return false;
+    }
+    return registerPayment(original, paidAmount, method, notes, date);
+  };
+
+  const updateTransaction = async (t: Transaction, expected?: Pick<Transaction, 'amount' | 'status'>): Promise<boolean> => {
     const todayStr = formatISO(new Date());
-    const finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
-    const ut = { ...t, status: finalStatus };
-    const previous = data.transactions.find((i: Transaction) => i.id === ut.id);
+    let finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
+    const previous = data.transactions.find((i: Transaction) => i.id === t.id);
+    // `previous` acompanha a recarga da tela; o que o usuário viu ao abrir o formulário é `expected`.
+    const seen = expected ?? previous;
+    const payingNow = finalStatus === 'PAID' && !!seen && seen.status !== 'PAID';
+    // A edição não envia a observação do pagamento: vale a que está gravada. Voltar para em aberto a apaga, e pagar por aqui
+    // também: o texto que estava na linha em aberto é de outra baixa.
+    const clearNotes = !!previous?.paymentNotes && (finalStatus !== 'PAID' || payingNow);
+    // Marcar um boleto como pago por aqui também é baixa: vale a data do clique.
+    const paidNow = payingNow && isPayableBoleto(t);
+    // A baixa trocou o vencimento do boleto pela data do pagamento. Ao reabrir, a conta fixa volta ao vencimento gerado.
+    const reopened = previous?.status === 'PAID' && finalStatus !== 'PAID' && isPayableBoleto(t) && t.dueDate === previous.dueDate;
+    const generatedDueDate = reopened ? await readGeneratedDueDate(t.id) : null;
+    if (generatedDueDate === undefined) {
+      addNotification('Não foi possível ler o vencimento original desta conta. Nada foi alterado: tente de novo.', 'error');
+      return false;
+    }
+    if (generatedDueDate) finalStatus = generatedDueDate < todayStr ? 'LATE' : 'PENDING';
+    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : generatedDueDate ?? t.dueDate, paymentNotes: clearNotes ? undefined : previous?.paymentNotes };
     const orphan = orphanedAttachment(previous?.attachmentUrl, ut.attachmentUrl, ut.id, data.transactions);
 
-    setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
-
-    // Unificar atualização em uma única chamada robusta
-    const { error } = await supabase.from('transactions').update({
+    const showUpdated = () => setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
+    const fields = {
       description: ut.description,
       amount: ut.amount,
       type: ut.type,
@@ -917,17 +996,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: ut.date,
       due_date: ut.dueDate,
       status: ut.status,
+      has_boleto: !!ut.hasBoleto,
       // null limpa o anexo removido na tela (undefined não seria enviado).
       attachment_url: ut.attachmentUrl || null,
       account_type: ut.accountType || 'VARIABLE',
       installments_total: ut.installmentsTotal,
       current_installment: ut.currentInstallment,
-      payment_method: ut.paymentMethod
-    }).eq('id', ut.id);
+      payment_method: ut.paymentMethod,
+      ...(clearNotes ? { payment_notes: null } : {})
+    };
 
-    if (error && error.message.includes('account_type')) {
+    // Uma parcial sem confirmação pode já ter gravado a parte paga: quitar o valor cheio por cima pagaria duas vezes.
+    if (payingNow) {
+      const name = isPayableBoleto(t) ? 'boleto' : 'lançamento';
+      const doubt = await readPartialInDoubt(ut.id);
+      if (doubt === 'unread') return await boletoNotPaid('unknown', name);
+      if (doubt?.part && doubt.balance !== 'reduced') {
+        if (!doubt.keep) partialInDoubt.current.delete(ut.id);
+        await refreshData(true);
+        addNotification(partialInDoubtNotice(doubt, doubt.part, name), 'error');
+        return false;
+      }
+      if (doubt?.balance === 'reduced') {
+        partialInDoubt.current.delete(ut.id);
+        if (!isStillOpen(doubt.current, seen.amount)) return await boletoNotPaid('changed', name);
+      }
+    }
+
+    // Baixa de boleto: a tela só mostra como pago depois que o banco confirma.
+    if (paidNow) {
+      if (payingBoletos.current.has(ut.id)) return false;
+      payingBoletos.current.add(ut.id);
+      try {
+        const result = await updateOpenBoleto(ut.id, seen.amount, fields,
+          row => isPaidRow(row) && row.due_date === ut.dueDate && sameMoney(row.amount, ut.amount));
+        if (result !== 'ok') return await boletoNotPaid(result);
+        showUpdated();
+        if (orphan) await removeUnusedBoletoFile(orphan);
+        return true;
+      } finally {
+        payingBoletos.current.delete(ut.id);
+      }
+    }
+
+    // A tela só muda depois que o banco confirma: em falha, ela fica com o que está gravado.
+    const condition = expected && { amount: expected.amount, paid: expected.status === 'PAID' };
+    let refusal = '';
+    const onRefused = (message: string) => { refusal = message; };
+    let result = await updateTransactionRow(ut.id, fields, { expected: condition, onRefused });
+
+    if (result === 'refused' && refusal.includes('account_type')) {
       console.warn('Column account_type missing. Updating without it.');
-      await supabase.from('transactions').update({
+      result = await updateTransactionRow(ut.id, {
         description: ut.description,
         amount: ut.amount,
         type: ut.type,
@@ -937,16 +1057,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: ut.status,
         supplier_id: ut.supplierId,
         has_boleto: ut.hasBoleto,
-        attachment_url: ut.attachmentUrl,
+        attachment_url: ut.attachmentUrl || null,
         installments_total: ut.installmentsTotal,
-        current_installment: ut.currentInstallment
-      }).eq('id', ut.id);
-      addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
-    } else if (error) {
-      addNotification('Erro ao atualizar transação.', 'error');
-    } else if (orphan) {
-      await removeBoletoFiles([orphan]);
+        current_installment: ut.currentInstallment,
+        ...(clearNotes ? { payment_notes: null } : {})
+      }, { expected: condition, onRefused });
+      if (result === 'ok') addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
     }
+
+    if (result !== 'ok') {
+      console.error('Error updating transaction:', refusal || result);
+      await refreshData(true);
+      addNotification({
+        refused: 'Erro ao atualizar transação. Nada foi alterado.',
+        changed: 'Este lançamento mudou em outra aba ou aparelho. Nada foi salvo: confira os dados atualizados.',
+        unknown: 'Não foi possível confirmar se a alteração foi salva. Confira o lançamento antes de tentar de novo.',
+      }[result], 'error');
+      return false;
+    }
+    showUpdated();
+    if (orphan) await removeUnusedBoletoFile(orphan);
+    return true;
   };
 
   const deleteTransaction = async (id: string) => {
@@ -958,7 +1089,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addNotification('Erro ao excluir transação.', 'error');
       await refreshData(true);
     } else if (orphan) {
-      await removeBoletoFiles([orphan]);
+      await removeUnusedBoletoFile(orphan);
     }
   };
 
@@ -1422,18 +1553,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addDelivery = async (d: Delivery) => {
     setData((prev: any) => ({ ...prev, deliveries: [...prev.deliveries, d] }));
-    await supabase.from('deliveries').insert({
-      id: d.id,
-      customer_name: d.customerName,
-      address: d.address,
-      date: d.date,
-      scheduled_time: d.scheduledTime,
-      status: d.status,
-      sale_id: d.saleId,
-      production_order_id: d.productionOrderId,
-      notes: d.notes,
-      origin: d.origin
-    });
+    await supabase.from('deliveries').insert(deliveryToRow(d));
   };
 
   const updateDeliveryStatus = async (id: string, status: Delivery['status']) => {
@@ -1478,9 +1598,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const addProductionOrder = async (p: ProductionOrder) => {
+  // Devolve { error } ao chamador. Se o Supabase recusar ou a rede cair, a OS otimista é removida do estado local.
+  const addProductionOrder = async (p: ProductionOrder): Promise<{ error: PostgrestError | null }> => {
     setData((prev: any) => ({ ...prev, productionOrders: [...prev.productionOrders, p] }));
-    await supabase.from('production_orders').insert({
+    return insertOrRollback(() => supabase.from('production_orders').insert({
       id: p.id,
       sale_id: p.saleId,
       customer_name: p.customerName,
@@ -1496,6 +1617,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...(p.totalValue !== undefined ? { total_value: p.totalValue } : {}),
       ...(p.downPayment !== undefined ? { down_payment: p.downPayment } : {}),
       ...(p.attachments?.length ? { attachments: p.attachments } : {})
+    }), () => {
+      setData((prev: any) => ({ ...prev, productionOrders: prev.productionOrders.filter((o: ProductionOrder) => o.id !== p.id) }));
     });
   };
 
@@ -1504,66 +1627,110 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await supabase.from('production_orders').delete().eq('id', id);
   };
 
-  const updateProductionOrderStatus = (id: string, status: ProductionOrder['status']) => {
-    setData((prev: any) => {
-      let newDeliveries = [...prev.deliveries];
-      const order = prev.productionOrders.find((o: ProductionOrder) => o.id === id);
+  // Monta a entrega da OS concluída com o que o motorista precisa saber
+  const buildOrderDelivery = (order: ProductionOrder) => ({
+    id: order.id, // mesmo id da OS: impede entrega duplicada (ver ensureOrderDelivery)
+    customerName: order.customerName,
+    address: order.customerAddress && order.customerAddress.length > 5
+      ? order.customerAddress
+      : 'Retirada na Loja / Endereço não informado',
+    date: new Date().toISOString().split('T')[0],
+    status: 'PENDING' as const,
+    saleId: order.saleId,
+    productionOrderId: order.id,
+    // Telefone no formato que o link de WhatsApp do Deliveries.tsx reconhece: /\(\d{2}\)\s\d{4,5}-\d{4}/
+    notes: `Item: ${order.itemName}. Detalhes: ${formatSpecsForDelivery(order.specs)}. ${order.customerPhone ? `Contato: ${order.customerPhone}` : 'Contato não informado'}.`,
+    origin: 'PRODUCTION' as const
+  });
 
-      // --- AUTOMAÇÃO: CRIAR ENTREGA QUANDO CONCLUIR PRODUÇÃO (só com o módulo Entregas) ---
-      if (status === 'COMPLETED' && order && isModuleEnabled('deliveries')) {
-        // Verifica se já existe entrega para esta OS para evitar duplicidade
-        const existingDelivery = prev.deliveries.find((d: Delivery) => d.productionOrderId === id);
+  const savingOrders = useRef(new Set<string>()); // trava síncrona contra duplo clique
 
-        if (!existingDelivery) {
-          // Formata as especificações técnicas para que o motorista saiba o que está levando
-          const readableSpecs = formatSpecsForDelivery(order.specs);
+  // Grava primeiro e só depois muda a tela: o que aparece é o que está no banco.
+  const changeOrderStatus = async (order: ProductionOrder, status: ProductionOrder['status']): Promise<boolean> => {
+    const generation = loadGeneration.current;
+    const apply = (change: (prev: any) => any) => {
+      if (generation === loadGeneration.current) setData((prev: any) => ({ ...prev, ...change(prev) }));
+    };
+    const showDelivery = (delivery: Delivery) => apply(prev => ({
+      deliveries: [delivery, ...prev.deliveries.filter((d: Delivery) => d.id !== delivery.id)]
+    }));
+    const hideDelivery = () => apply(prev => ({ deliveries: prev.deliveries.filter((d: Delivery) => d.id !== order.id) }));
 
-          // Define endereço com fallback claro
-          const deliveryAddress = order.customerAddress && order.customerAddress.length > 5
-            ? order.customerAddress
-            : 'Retirada na Loja / Endereço não informado';
+    // --- AUTOMAÇÃO: CRIAR ENTREGA QUANDO CONCLUIR PRODUÇÃO (só com o módulo Entregas) ---
+    // A entrega vai antes da OS: se ela falhar, a OS continua na etapa em que estava.
+    let ensured: { delivery: Delivery; created: boolean } | null = null;
+    if (status === 'COMPLETED' && isModuleEnabled('deliveries')) {
+      const { data: result, error } = await ensureOrderDelivery(buildOrderDelivery(order));
+      if (error) {
+        console.error('Error creating delivery for production order:', error);
+        addNotification(error.code === '42501'
+          ? 'A OS não foi concluída: seu usuário não tem permissão para criar a entrega. Peça ao dono ou ao gerente.'
+          : 'A OS não foi concluída: não foi possível gravar a entrega. Tente de novo.', 'error');
+        return false;
+      }
+      ensured = result;
+    }
 
-          // Formata telefone para o link de WhatsApp funcionar (regex do Deliveries.tsx: /\(\d{2}\)\s\d{4,5}-\d{4}/)
-          const phoneInfo = order.customerPhone ? `Contato: ${order.customerPhone}` : 'Contato não informado';
-
-          newDeliveries.unshift({
-            id: getUUID(),
-            customerName: order.customerName,
-            address: deliveryAddress,
-            date: new Date().toISOString().split('T')[0],
-            status: 'PENDING',
-            saleId: order.saleId,
-            productionOrderId: order.id, // Link com a OS
-            // Monta uma nota bem detalhada
-            notes: `Item: ${order.itemName}. Detalhes: ${readableSpecs}. ${phoneInfo}.`,
-            origin: 'PRODUCTION'
-          });
+    const orderError = await saveOrderStatus(order.id, status);
+    if (orderError) {
+      console.error('Error updating production order:', orderError);
+      // A resposta pode ter se perdido depois de gravar, ou outro aparelho já mudou a etapa: vale o que está no banco.
+      const current = await readOrderStatus(order.id);
+      if (current.error || current.data.status !== status) {
+        let next = 'Tente de novo.';
+        if (ensured?.created && current.error) {
+          showDelivery(ensured.delivery);
+          next = 'Não deu para conferir a OS, então a entrega criada foi mantida. Confira a OS e conclua de novo se precisar.';
+        } else if (ensured?.created) {
+          const undo = await removePendingOrderDelivery(order.id);
+          if (undo.error || undo.data.left) {
+            showDelivery(undo.data?.left || ensured.delivery);
+            next = 'A entrega já foi criada e será aproveitada quando você concluir de novo.';
+          } else {
+            hideDelivery();
+          }
         }
+        addNotification(`Não foi possível mudar a etapa da OS. ${next}`, 'error');
+        return false;
       }
-      // --- REMOVER ENTREGA SE VOLTAR STATUS ---
-      else if ((status === 'IN_PROGRESS' || status === 'PENDING') && order) {
-        // Remove a entrega associada se ela ainda estiver como PENDING
-        newDeliveries = newDeliveries.filter(d => {
-          // Mantém se não for da OS atual
-          if (d.productionOrderId !== id) return true;
-          // Se for da OS atual, só remove se estiver como PENDING (se já saiu para entrega, mantém)
-          return d.status !== 'PENDING';
-        });
+    }
+
+    apply(prev => ({
+      productionOrders: prev.productionOrders.map((o: ProductionOrder) => o.id === order.id ? { ...o, status } : o)
+    }));
+    if (ensured) {
+      showDelivery(ensured.delivery);
+      const closed = ({ DELIVERED: 'entregue', CANCELED: 'cancelada' } as Record<string, string>)[ensured.delivery.status];
+      if (closed) addNotification(`OS concluída, mas a entrega dela já está ${closed}. Nenhuma entrega nova foi criada.`, 'error');
+    }
+
+    // --- REMOVER ENTREGA SE VOLTAR STATUS (só a criada ao concluir e ainda PENDING) ---
+    if (status !== 'COMPLETED') {
+      const { data: result, error } = await removePendingOrderDelivery(order.id);
+      if (error) {
+        console.error('Error removing delivery of production order:', error);
+        addNotification('A OS mudou de etapa, mas não foi possível apagar a entrega pendente. Confira em Entregas.', 'error');
+      } else if (result.left) {
+        showDelivery(result.left); // pode ter saído para entrega em outro aparelho
+        if (result.left.status === 'PENDING') {
+          addNotification('A OS mudou de etapa, mas a entrega pendente continua em Entregas: só o dono ou o gerente pode apagar.', 'error');
+        }
+      } else {
+        hideDelivery();
       }
+    }
+    return true;
+  };
 
-      const newOrders = prev.productionOrders.map((o: ProductionOrder) => o.id === id ? { ...o, status } : o);
-
-      // Persist to Supabase
-      supabase.from('production_orders').update({ status }).eq('id', id).then(({ error }) => {
-        if (error) console.error('Error updating production order:', error);
-      });
-
-      return {
-        ...prev,
-        productionOrders: newOrders,
-        deliveries: newDeliveries
-      };
-    });
+  const updateProductionOrderStatus = async (id: string, status: ProductionOrder['status']): Promise<boolean> => {
+    const order = data.productionOrders.find((o: ProductionOrder) => o.id === id);
+    if (!order || savingOrders.current.has(id)) return false;
+    savingOrders.current.add(id);
+    try {
+      return await changeOrderStatus(order, status);
+    } finally {
+      savingOrders.current.delete(id);
+    }
   };
 
   const updateCompanySettings = async (s: CompanySettings) => {
@@ -2178,6 +2345,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateTransaction,
       deleteTransaction,
       splitTransactionPayment,
+      payBoleto,
       addProduct,
       updateProduct,
       deleteProduct,

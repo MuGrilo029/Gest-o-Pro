@@ -14,12 +14,13 @@ describe('criação de loja no Personalizado (084)', () => {
       `SELECT public.admin_create_store_with_owner($1::uuid, $2::uuid, $3, $4, $5, $6::int) AS r`,
       [reqId, owner, `Loja ${plan} ${mode}`, plan, mode, days]);
 
+  // Timeout explícito de 60s: o setup do PGlite + edge double estoura o padrão de 10s quando o vitest roda a suíte completa.
   beforeAll(async () => {
     t = await createTestDb();
     fn = await loadManageUsers(t);
     admin = await t.createUser('admin.personalizado@teste.local', { platformAdmin: true });
     for (let i = 0; i < 8; i++) dono.push(await t.createUser(`dono${i}.personalizado@teste.local`));
-  });
+  }, 60_000);
 
   afterAll(async () => { await t.close(); });
 

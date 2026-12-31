@@ -1,3 +1,4 @@
+import { rpcContasFixas, TABELAS_099, type ContasFixasMock } from './contasFixasMock';
 import type { Page, Route } from '@playwright/test';
 import financeiroExemplo from '../../tests/fixtures/contrato-dashboard-financeiro-exemplo';
 
@@ -83,6 +84,8 @@ export class MockDb {
   stores: MockStore[] = [];
   members: MockMember[] = [];
   tables: Record<string, Row[]> = {};
+  /** Colunas que o banco ainda não tem (migração não aplicada): gravar nelas é recusado como no PostgREST. */
+  missingColumns: Record<string, string[]> = {};
   overrides: { storeId: string; module: string; enabled: boolean }[] = [];
   termsAccepted: { userId: string; version: string }[] = [];
   /** create_store: pedidos já atendidos (chave de repetição → resposta). */
@@ -103,6 +106,8 @@ export class MockDb {
   activeStore: Record<string, string> = {};
   calls: { name: string; args: Row }[] = [];
   signupRequests: MockSignupRequest[] = [];
+  /** Migração 099 (contas fixas): só existe depois de `ligarContasFixas`. */
+  contasFixas: ContasFixasMock | null = null;
 
   table(name: string) {
     if (!this.tables[name]) this.tables[name] = [];
@@ -664,6 +669,38 @@ const eqFilters = (url: URL) => {
   return out;
 };
 
+/** Lê or=(col.is.null,col.not.ilike.valor): basta uma condição valer. Operador que o mock não conhece não filtra. */
+const matchesOr = (url: URL, row: Row): boolean => url.searchParams.getAll('or').every(group =>
+  group.slice(1, -1).split(',').some(cond => {
+    const [col, ...rest] = cond.split('.');
+    const negate = rest[0] === 'not';
+    const [op, ...value] = negate ? rest.slice(1) : rest;
+    const cell = row[col] ?? null;
+    if (op === 'is' && value[0] === 'null') return (cell === null) !== negate;
+    if (op !== 'eq' && op !== 'ilike') return true;
+    if (cell === null) return false; // como no SQL: comparação com NULL nunca é verdadeira
+    const [a, b] = [String(cell), value.join('.')];
+    return (op === 'eq' ? a === b : a.toLowerCase() === b.toLowerCase()) !== negate;
+  }));
+
+/** Lê os filtros coluna=in.(a,b); valor com vírgula ou parêntese vem entre aspas. Lista vazia não casa com nada. */
+const inFilters = (url: URL) => {
+  const out: [string, string[]][] = [];
+  url.searchParams.forEach((v, k) => {
+    if (!v.startsWith('in.(') || !v.endsWith(')')) return;
+    const items = v.slice(4, -1).match(/"(?:\\.|[^"\\])*"|[^,]+/g) ?? [];
+    out.push([k, items.map(i => (i.startsWith('"') ? i.slice(1, -1).replace(/\\(.)/g, '$1') : i))]);
+  });
+  return out;
+};
+
+/** Lê coluna=gte.valor e coluna=lte.valor, comparando como texto (datas AAAA-MM-DD). */
+const matchesRange = (url: URL, row: Row): boolean => [...url.searchParams].every(([k, v]) => {
+  const [, op, value] = /^(gte|lte)\.(.*)$/.exec(v) ?? [];
+  if (!op) return true;
+  return row[k] != null && (op === 'gte' ? String(row[k]) >= value : String(row[k]) <= value);
+});
+
 const json = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) =>
   route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', ...headers }, body: body === undefined ? '' : JSON.stringify(body) });
 
@@ -759,6 +796,9 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
     if (path.startsWith('/rest/v1/rpc/')) {
       const name = path.slice('/rest/v1/rpc/'.length);
       db.calls.push({ name, args: body || {} });
+      const recurring = rpcContasFixas(name, body || {}, db);
+      if (recurring === 'perdida') return route.abort();
+      if (recurring) return json(route, recurring.status ?? 200, recurring.body);
       const h = RPC[name];
       if (name === 'admin_end_trial' && db.faults.endTrialDelayMs) await new Promise(r => setTimeout(r, db.faults.endTrialDelayMs));
       if (!h) return json(route, 404, { code: 'PGRST202', message: `Could not find the function public.${name}` });
@@ -769,9 +809,10 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
     // ---------------- Tabelas
     if (path.startsWith('/rest/v1/')) {
       const table = path.slice('/rest/v1/'.length);
+      if (TABELAS_099.includes(table) && !db.contasFixas) return json(route, 404, { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` });
       const rows = db.table(table);
       const filters = eqFilters(url);
-      const match = (r: Row) => filters.every(([k, v]) => String(r[k]) === v);
+      const match = (r: Row) => filters.every(([k, v]) => String(r[k]) === v) && matchesOr(url, r);
       const wantsObject = (req.headers()['accept'] || '').includes('vnd.pgrst.object');
 
       if (table === 'stores' && method === 'GET') {
@@ -797,9 +838,21 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       }
 
       if (method === 'GET' || method === 'HEAD') {
-        const found = rows.filter(match);
+        const lists = inFilters(url);
+        // Como o RLS: linha com loja só aparece na loja ativa. Sem store_id (maioria dos testes, uma loja só), aparece sempre.
+        const activeStore = db.activeStore[db.currentUserId!];
+        const visible = (r: Row) => !r.store_id || r.store_id === activeStore;
+        const found = rows.filter(r => visible(r) && match(r) && matchesRange(url, r) && lists.every(([k, values]) => values.includes(String(r[k]))));
         if (wantsObject) return found.length ? json(route, 200, found[0]) : json(route, 406, { code: 'PGRST116', message: 'no rows' });
         return json(route, 200, found, { 'content-range': `0-${Math.max(found.length - 1, 0)}/${found.length}` });
+      }
+      if (method === 'POST' || method === 'PATCH') {
+        const missing = (db.missingColumns[table] ?? []).find(c => (Array.isArray(body) ? body : [body]).some((r: Row) => r && c in r));
+        if (missing) return json(route, 400, { code: 'PGRST204', message: `Could not find the '${missing}' column of '${table}' in the schema cache` });
+        // 098: o limite conta caracteres, não unidades UTF-16.
+        if (table === 'transactions' && (Array.isArray(body) ? body : [body]).some((r: Row) => [...String(r?.payment_notes ?? '')].length > 500)) {
+          return json(route, 400, { code: '23514', message: 'new row for relation "transactions" violates check constraint "transactions_payment_notes_tamanho"' });
+        }
       }
       if (method === 'POST') {
         const list = (Array.isArray(body) ? body : [body]).map((r: Row) => ({ id: r.id || uuid(), ...r }));
@@ -817,7 +870,13 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       if (method === 'DELETE') {
         // 063: DELETE direto em sales negado para todos os papéis (só pela RPC delete_sale).
         if (table === 'sales') return json(route, 403, { code: '42501', message: 'permission denied for table sales' });
-        db.tables[table] = rows.filter(r => !match(r));
+        const inLists = inFilters(url);
+        // 099: excluir a conta deixa o mês marcado como excluído.
+        if (table === 'transactions') {
+          const gone = new Set(rows.filter(r => match(r) && inLists.every(([k, values]) => values.includes(String(r[k])))).map(r => r.id));
+          for (const link of db.table('recurring_bill_months')) if (gone.has(link.transaction_id)) link.transaction_id = null;
+        }
+        db.tables[table] = rows.filter(r => !(match(r) && inLists.every(([k, values]) => values.includes(String(r[k])))));
         return json(route, 200, []);
       }
     }

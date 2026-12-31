@@ -5,6 +5,7 @@ import { Card, Button, Modal, Input, Badge, confirmDialog } from '../components/
 import { Truck, MapPin, Phone, Clock, Calendar, CheckCircle, Navigation, Edit2, MessageCircle, Printer, FileText, Trash2, Kanban, RotateCcw } from 'lucide-react';
 import { Delivery } from '../types';
 import { formatISO, formatCurrency } from '../lib/utils';
+import { deliveryBalance } from '../lib/orderBalance';
 import { ManagerOnly } from '../components/ManagerOnly';
 
 const getWhatsAppLink = (notes?: string) => {
@@ -127,14 +128,9 @@ const getDeliveryStatusColor = (delivery: Delivery) => {
 };
 
 const DeliveryCard: React.FC<{ delivery: Delivery; onEdit: (d: Delivery) => void; onPrint: (d: Delivery) => void }> = ({ delivery, onEdit, onPrint }) => {
-  const { updateDeliveryStatus, deleteDelivery, sales, transactions } = useAppStore();
+  const { updateDeliveryStatus, deleteDelivery, sales, transactions, productionOrders } = useAppStore();
   const waLink = getWhatsAppLink(delivery.notes);
-  // Saldo em aberto da venda ligada à entrega: total menos pagamentos concluídos vinculados a ela
-  const linkedSale = delivery.saleId ? sales.find(s => s.id === delivery.saleId) : undefined;
-  const paidForSale = linkedSale
-    ? transactions.filter(t => t.type === 'INCOME' && t.status === 'PAID' && t.saleId === linkedSale.id).reduce((acc, t) => acc + t.amount, 0)
-    : 0;
-  const pendingBalance = linkedSale ? Math.max(0, linkedSale.total - paidForSale) : 0;
+  const pendingBalance = deliveryBalance(delivery, sales, transactions, productionOrders);
   const confirmDelivered = async () => {
     if (pendingBalance > 0) {
       const ok = await confirmDialog(

@@ -37,6 +37,7 @@ async function fullStore(name: string): Promise<Full> {
   await t.sql(`INSERT INTO customers (name, store_id) VALUES ('Cli', $1)`, [id]);
   const supplier = await one(`INSERT INTO suppliers (name, store_id) VALUES ('F', $1) RETURNING id`);
   await t.sql(`INSERT INTO card_fees (installments, percentage, store_id) VALUES (1, 2, $1)`, [id]);
+  await t.sql(`INSERT INTO custom_production_models (id, store_id, name) VALUES ('m-excluir', $1, 'Modelo')`, [id]); // 095
   await t.sql(`INSERT INTO simulations (description, amount, due_date, group_id, store_id) VALUES ('S', 1, now(), gen_random_uuid(), $1)`, [id]);
   await t.as(owner, `SELECT create_sale($1::jsonb, $2::jsonb)`, [
     JSON.stringify({ total: 120, payment_type: 'FULL', payment_method: 'PIX', delivery_type: 'DELIVERY' }),
