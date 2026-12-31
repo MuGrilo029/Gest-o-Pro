@@ -12,14 +12,14 @@ const db = vi.hoisted(() => ({
   // http500/http504: resposta de erro sem código, sem gravar
   fail: {} as Record<string, ('ok' | 'error' | 'blocked' | 'throws' | 'offline' | 'lost' | 'http500' | 'http504' | 'semColuna' | '*')[]>,
   // Outro aparelho age logo antes desta operação (uma vez).
-  before: {} as Record<string, () => void>,
+  before: {} as Record<string, () => void | Promise<void>>,
   calls: [] as string[],
   removed: [] as string[],
 }));
 
 vi.mock('../lib/supabase', () => {
   const query = (table: string) => {
-    let op = 'select', payload: any, single = false, notPaid = false;
+    let op = 'select', payload: any, single = false, paid: boolean | null = null;
     const filters: [string, any][] = [];
     const exec = async () => {
       if (table !== 'transactions') return { data: single ? null : [], error: null };
@@ -27,7 +27,7 @@ vi.mock('../lib/supabase', () => {
       if (op !== 'select') db.calls.push(key);
       const other = db.before[key];
       delete db.before[key];
-      other?.();
+      await other?.();
       const queue = db.fail[key] ?? [];
       const mode = queue[1] === '*' ? queue[0] : queue.shift();
       const semRede = { data: null, error: { code: '', message: 'TypeError: Failed to fetch' }, status: 0 };
@@ -37,7 +37,7 @@ vi.mock('../lib/supabase', () => {
       if (mode === 'semColuna') return { data: null, error: { code: 'PGRST204', message: "Could not find the 'account_type' column" }, status: 400 };
       if (mode === 'http500' || mode === 'http504') return { data: null, error: { message: 'falha' }, status: Number(mode.slice(4)) };
       if (mode === 'blocked') return { data: [], error: null };
-      const hit = (r: Row) => filters.every(([k, v]) => r[k] === v) && (!notPaid || String(r.status ?? '').toLowerCase() !== 'paid');
+      const hit = (r: Row) => filters.every(([k, v]) => r[k] === v) && (paid === null || (String(r.status ?? '').toLowerCase() === 'paid') === paid);
       if (op === 'insert' && db.rows.some(r => [payload].flat().some((p: Row) => p.id === r.id))) return { data: null, error: { code: '23505', message: 'duplicate key' }, status: 409 };
       if (op === 'insert') db.rows.push(...(Array.isArray(payload) ? payload : [payload]).map((r: Row) => ({ ...r })));
       const found = db.rows.filter(hit);
@@ -54,8 +54,8 @@ vi.mock('../lib/supabase', () => {
       delete: () => { op = 'delete'; return q; },
       eq: (k: string, v: any) => { filters.push([k, v]); return q; },
       or: (f: string) => {
-        if (f !== 'status.is.null,status.not.ilike.paid') throw new Error(`filtro sem dublê: ${f}`);
-        notPaid = true;
+        if (!['status.is.null,status.not.ilike.paid', 'status.ilike.paid'].includes(f)) throw new Error(`filtro sem dublê: ${f}`);
+        paid = f === 'status.ilike.paid';
         return q;
       },
       then: (ok: any, ko: any) => exec().then(ok, ko),
@@ -236,6 +236,28 @@ describe('payBoleto', () => {
     expect(erros()).toEqual([expect.stringContaining('mudou')]);
   });
 
+  it('delete e releitura sem resposta: a linha paga não conta como apagada', async () => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = ['error'];
+    db.fail['transactions.delete'] = ['offline'];
+    db.fail['transactions.select'] = ['ok', 'offline'];
+    expect(await pagar(40)).toBe(false);
+    expect(db.rows.map(r => [r.amount, r.status])).toEqual([[100, 'PENDING'], [40, 'PAID']]);
+    expect(erros()).toEqual([expect.stringContaining('parte dele pode ter sido gravada')]);
+  });
+
+  it('recarga que já trouxe a linha paga: ela não duplica na tela', async () => {
+    await abrir(boleto());
+    let trazidas = 0;
+    db.before['transactions.update'] = async () => {
+      await store.refreshData(true); // entra na fila de estado antes da atualização da baixa
+      trazidas = db.rows.length;
+    };
+    expect(await pagar(40)).toBe(true);
+    expect(trazidas).toBe(2);
+    expect(store.transactions.map(t => t.amount)).toEqual([40, 60]);
+  });
+
   it('valor acima do saldo é recusado sem gravar', async () => {
     await abrir(boleto());
     expect(await pagar(150)).toBe(false);
@@ -304,6 +326,148 @@ describe('outros caminhos de baixa', () => {
     expect(db.rows.map(r => [r.amount, r.status, r.due_date])).toEqual([
       [100, 'PAID', '2026-03-20'], [100, 'PAID', '2026-03-20'], [60, 'PENDING', '2026-03-20'], [40, 'PAID', '2026-03-05'],
     ]);
+  });
+});
+
+describe('updateTransaction com o que o formulário mostrou', () => {
+  type Esperado = Pick<Transaction, 'amount' | 'status'>;
+  const salvar = async (t: Transaction, esperado?: Esperado) => {
+    let ok: boolean | undefined;
+    await act(async () => { ok = await store.updateTransaction(t, esperado); });
+    return ok;
+  };
+  const quita = () => { Object.assign(linha('b1'), { status: 'PAID', due_date: '2026-03-05' }); };
+  const pagaParte = () => { linha('b1').amount = 60; db.rows.push(boleto({ id: 'outro', amount: 40, status: 'PAID' })); };
+
+  describe.each([['tela antiga', false], ['tela já recarregada', true]] as const)('%s', (_n, recarregada) => {
+    it.each([['quita os 100', quita], ['paga 40', pagaParte]] as const)('outro aparelho %s e aqui se salva só a descrição: nada é desfeito', async (_m, outro) => {
+      await abrir(boleto());
+      const aberto = naTela('b1');
+      outro();
+      const banco = structuredClone(db.rows);
+      if (recarregada) await act(async () => { await store.refreshData(true); });
+      expect(await salvar({ ...aberto, description: 'Novo' }, aberto)).toBe(false);
+      expect(db.rows).toEqual(banco);
+      expect(naTela('b1')).toMatchObject({ amount: banco[0].amount, status: banco[0].status, dueDate: banco[0].due_date, description: 'Tecido' });
+      expect(erros()).toEqual([expect.stringContaining('mudou')]);
+    });
+
+    it.each([['quita os 100', quita], ['paga 40', pagaParte]] as const)('outro aparelho %s e aqui se marca como pago: a baixa é recusada', async (_m, outro) => {
+      await abrir(boleto());
+      const aberto = naTela('b1');
+      outro();
+      const banco = structuredClone(db.rows);
+      if (recarregada) await act(async () => { await store.refreshData(true); });
+      expect(await salvar({ ...aberto, status: 'PAID' }, aberto)).toBe(false);
+      expect(db.rows).toEqual(banco);
+      expect(erros()).toEqual([expect.stringContaining('mudou')]);
+    });
+  });
+
+  it('formulário aberto como pago não refaz a baixa de quem foi reaberto em outro aparelho', async () => {
+    await abrir(boleto({ status: 'PAID' }));
+    const aberto = naTela('b1');
+    linha('b1').status = 'PENDING';
+    await act(async () => { await store.refreshData(true); });
+    expect(await salvar({ ...aberto, description: 'Novo' }, aberto)).toBe(false);
+    expect(linha('b1')).toMatchObject({ status: 'PENDING', description: 'Tecido', due_date: '2026-03-20' });
+  });
+
+  it.each([
+    ['em aberto', {}], ['atrasado só na tela', { due_date: '2026-03-01' }], ['pago', { status: 'PAID' }],
+    ['pago em minúsculo', { status: 'paid' }], ['sem status', { status: null }],
+  ] as [string, Row][])('sem mudança de fora, %s: grava valor e descrição e devolve true', async (_n, over) => {
+    await abrir(boleto(over));
+    const aberto = naTela('b1');
+    expect(await salvar({ ...aberto, description: 'Novo', amount: 80 }, aberto)).toBe(true);
+    expect(linha('b1')).toMatchObject({ description: 'Novo', amount: 80 });
+    expect(naTela('b1')).toMatchObject({ description: 'Novo', amount: 80, status: aberto.status });
+    expect(erros()).toEqual([]);
+  });
+
+  it('mudar o valor e marcar como pago: exige o valor da abertura e grava o do formulário', async () => {
+    await abrir(boleto());
+    const aberto = naTela('b1');
+    expect(await salvar({ ...aberto, amount: 105, status: 'PAID' }, aberto)).toBe(true);
+    expect(linha('b1')).toMatchObject({ amount: 105, status: 'PAID', due_date: '2026-03-10' });
+  });
+
+  describe.each([['com expected', true], ['sem expected', false]] as const)('retorno %s', (_n, com) => {
+    const editar = () => { const t = naTela('b1'); return salvar({ ...t, description: 'Novo', amount: 80 }, com ? t : undefined); };
+
+    it.each([
+      ['error', 'Erro ao atualizar'], ['blocked', 'Erro ao atualizar'], ['http500', 'Erro ao atualizar'],
+      ['offline', 'Não foi possível confirmar'], ['throws', 'Não foi possível confirmar'],
+    ] as const)('falha (%s): false, um aviso e a tela como no banco', async (modo, aviso) => {
+      await abrir(boleto());
+      const antes = store.transactions;
+      db.fail['transactions.update'] = [modo, '*'];
+      expect(await editar()).toBe(false);
+      expect(store.transactions).toEqual(antes);
+      expect(erros()).toEqual([expect.stringContaining(aviso)]);
+    });
+
+    it('sem rede também para recarregar: a tela não mostra o que não foi gravado', async () => {
+      await abrir(boleto());
+      db.fail['transactions.update'] = ['offline', '*'];
+      db.fail['transactions.select'] = ['offline', '*'];
+      expect(await editar()).toBe(false);
+      expect(naTela('b1')).toMatchObject({ description: 'Tecido', amount: 100 });
+    });
+
+    it('gravou e a resposta se perdeu: true', async () => {
+      await abrir(boleto());
+      db.fail['transactions.update'] = ['lost'];
+      expect(await editar()).toBe(true);
+      expect(naTela('b1')).toMatchObject({ description: 'Novo', amount: 80 });
+      expect(erros()).toEqual([]);
+    });
+
+    it('lançamento apagado em outro aparelho: false e sai da tela', async () => {
+      await abrir(boleto());
+      db.before['transactions.update'] = () => { db.rows = []; };
+      expect(await editar()).toBe(false);
+      expect(store.transactions).toEqual([]);
+      expect(erros()).toEqual([expect.stringContaining('mudou')]);
+    });
+
+    it.each([['ok', true], ['error', false]] as const)('banco sem account_type, segunda gravação %s: devolve %s', async (modo, esperado) => {
+      await abrir(boleto());
+      db.fail['transactions.update'] = ['semColuna', modo];
+      expect(await editar()).toBe(esperado);
+      expect(naTela('b1').amount).toBe(esperado ? 80 : 100);
+      expect(erros()).toHaveLength(esperado ? 0 : 1);
+    });
+  });
+
+  it('banco sem account_type: a segunda gravação também exige o que o formulário mostrou', async () => {
+    await abrir(boleto());
+    const aberto = naTela('b1');
+    quita();
+    db.fail['transactions.update'] = ['semColuna'];
+    expect(await salvar({ ...aberto, description: 'Novo' }, aberto)).toBe(false);
+    expect(linha('b1')).toMatchObject({ status: 'PAID', due_date: '2026-03-05', description: 'Tecido' });
+  });
+
+  it('sem expected e sem resposta: não repete a gravação por cima de outro aparelho', async () => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = ['offline'];
+    expect(await salvar({ ...naTela('b1'), description: 'Novo' })).toBe(false);
+    expect(db.calls).toEqual(['transactions.update']);
+  });
+
+  it('resposta perdida em que só a categoria mudou: não afirma que gravou', async () => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = ['offline', '*'];
+    const t = naTela('b1');
+    expect(await salvar({ ...t, category: 'Outra' }, t)).toBe(false);
+  });
+
+  it.each([[true, 'ok'], [false, 'error']] as const)('baixa pelo formulário devolve %s', async (esperado, modo) => {
+    await abrir(boleto());
+    db.fail['transactions.update'] = [modo];
+    const t = naTela('b1');
+    expect(await salvar({ ...t, status: 'PAID' }, t)).toBe(esperado);
   });
 });
 

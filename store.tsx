@@ -11,7 +11,7 @@ import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
 import { orphanedAttachment, removeUnusedBoletoFile } from './lib/boletoStorage';
 import { isPayableBoleto } from './lib/boletoActions';
-import { WriteResult, insertTransactionOnce, isPaidRow, isStillOpen, readTransactionRow, removeTransactionRow, sameMoney, updateOpenBoleto } from './lib/boletoPayment';
+import { WriteResult, insertTransactionOnce, isPaidRow, isStillOpen, readTransactionRow, removeTransactionRow, sameMoney, updateOpenBoleto, updateTransactionRow } from './lib/boletoPayment';
 import { LOAD_LIMITS } from './lib/loadLimits';
 
 interface AppState {
@@ -42,7 +42,11 @@ interface AppState {
 
   /** true só com a gravação confirmada no banco; em falha, avisa e tira da tela o que não foi gravado. */
   addTransaction: (t: Transaction) => Promise<boolean>;
-  updateTransaction: (t: Transaction) => void;
+  /**
+   * true só com a gravação confirmada; em falha, avisa e a tela fica com o que está no banco.
+   * `expected`: valor e status de quando o formulário abriu. Se o banco já mudou, nada é gravado.
+   */
+  updateTransaction: (t: Transaction, expected?: Pick<Transaction, 'amount' | 'status'>) => Promise<boolean>;
   deleteTransaction: (id: string) => void;
   splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<void>;
   /** Baixa de boleto (total ou parcial) com a data de hoje em Brasília. false = pagamento não confirmado (o motivo já foi avisado). */
@@ -1021,12 +1025,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   };
 
-  const updateTransaction = async (t: Transaction) => {
+  const updateTransaction = async (t: Transaction, expected?: Pick<Transaction, 'amount' | 'status'>): Promise<boolean> => {
     const todayStr = formatISO(new Date());
     const finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
     const previous = data.transactions.find((i: Transaction) => i.id === t.id);
     // Marcar um boleto como pago por aqui também é baixa: vale a data do clique.
-    const paidNow = finalStatus === 'PAID' && !!previous && previous.status !== 'PAID' && isPayableBoleto(t);
+    // `previous` acompanha a recarga da tela; o que o usuário viu ao abrir o formulário é `expected`.
+    const seen = expected ?? previous;
+    const paidNow = finalStatus === 'PAID' && !!seen && seen.status !== 'PAID' && isPayableBoleto(t);
     const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate };
     const orphan = orphanedAttachment(previous?.attachmentUrl, ut.attachmentUrl, ut.id, data.transactions);
 
@@ -1049,31 +1055,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Baixa de boleto: a tela só mostra como pago depois que o banco confirma.
     if (paidNow) {
-      if (payingBoletos.current.has(ut.id)) return;
+      if (payingBoletos.current.has(ut.id)) return false;
       payingBoletos.current.add(ut.id);
       try {
-        const result = await updateOpenBoleto(ut.id, previous.amount, fields,
+        const result = await updateOpenBoleto(ut.id, seen.amount, fields,
           row => isPaidRow(row) && row.due_date === ut.dueDate && sameMoney(row.amount, ut.amount));
-        if (result !== 'ok') {
-          await boletoNotPaid(result);
-          return;
-        }
+        if (result !== 'ok') return await boletoNotPaid(result);
         showUpdated();
         if (orphan) await removeUnusedBoletoFile(orphan);
+        return true;
       } finally {
         payingBoletos.current.delete(ut.id);
       }
-      return;
     }
 
-    showUpdated();
+    // A tela só muda depois que o banco confirma: em falha, ela fica com o que está gravado.
+    const condition = expected && { amount: expected.amount, paid: expected.status === 'PAID' };
+    let refusal = '';
+    const onRefused = (message: string) => { refusal = message; };
+    let result = await updateTransactionRow(ut.id, fields, { expected: condition, onRefused });
 
-    // Unificar atualização em uma única chamada robusta
-    const { error } = await supabase.from('transactions').update(fields).eq('id', ut.id);
-
-    if (error && error.message.includes('account_type')) {
+    if (result === 'refused' && refusal.includes('account_type')) {
       console.warn('Column account_type missing. Updating without it.');
-      await supabase.from('transactions').update({
+      result = await updateTransactionRow(ut.id, {
         description: ut.description,
         amount: ut.amount,
         type: ut.type,
@@ -1083,16 +1087,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: ut.status,
         supplier_id: ut.supplierId,
         has_boleto: ut.hasBoleto,
-        attachment_url: ut.attachmentUrl,
+        attachment_url: ut.attachmentUrl || null,
         installments_total: ut.installmentsTotal,
         current_installment: ut.currentInstallment
-      }).eq('id', ut.id);
-      addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
-    } else if (error) {
-      addNotification('Erro ao atualizar transação.', 'error');
-    } else if (orphan) {
-      await removeUnusedBoletoFile(orphan);
+      }, { expected: condition, onRefused });
+      if (result === 'ok') addNotification('Aviso: Funcionalidade de conta fixa indisponível (Banco desatualizado).', 'info');
     }
+
+    if (result !== 'ok') {
+      console.error('Error updating transaction:', refusal || result);
+      await refreshData(true);
+      addNotification({
+        refused: 'Erro ao atualizar transação. Nada foi alterado.',
+        changed: 'Este lançamento mudou em outra aba ou aparelho. Nada foi salvo: confira os dados atualizados.',
+        unknown: 'Não foi possível confirmar se a alteração foi salva. Confira o lançamento antes de tentar de novo.',
+      }[result], 'error');
+      return false;
+    }
+    showUpdated();
+    if (orphan) await removeUnusedBoletoFile(orphan);
+    return true;
   };
 
   const deleteTransaction = async (id: string) => {

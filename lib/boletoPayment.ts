@@ -44,30 +44,51 @@ export const readTransactionRow = async (id: string): Promise<Row | null | undef
 /** O boleto ainda está em aberto e com o valor que a tela mostrou? */
 export const isStillOpen = (row: Row | null, amountRead: number): boolean => !!row && !isPaidRow(row) && sameMoney(row.amount, amountRead);
 
-/**
- * Altera o boleto só se ele continua em aberto e com o valor lido. `isApplied` reconhece a linha já alterada
- * por esta chamada, para uma resposta perdida não ser confundida com mudança de outro aparelho.
- */
-export const updateOpenBoleto = async (id: string, amountRead: number, fields: Row, isApplied: (row: Row) => boolean): Promise<WriteResult> => {
-  const attempt = () => run(supabase.from('transactions').update(fields).eq('id', id).eq('amount', amountRead).or(NOT_PAID).select('id'));
+/** Todos os campos enviados já estão na linha. Na dúvida (formato diferente), responde que não. */
+const hasFields = (row: Row, fields: Row): boolean => Object.entries(fields).every(([key, value]) =>
+  value === undefined || (typeof value === 'number' ? sameMoney(row[key], value) : (row[key] ?? null) === value));
+
+interface UpdateOptions {
+  /** Valor e situação que o banco precisa ter. "Atrasado" é calculado na tela, então só importa se está pago ou não. */
+  expected?: { amount: number; paid: boolean };
+  /** Reconhece a linha já alterada por esta chamada, para resposta perdida não parecer mudança de outro aparelho. */
+  isApplied?: (row: Row) => boolean;
+  /** Recebe a mensagem do banco quando ele recusa. */
+  onRefused?: (message: string) => void;
+}
+
+/** Altera um lançamento e confirma. Com `expected`, só grava se ele continua como foi lido. */
+export const updateTransactionRow = async (id: string, fields: Row, { expected, isApplied = row => hasFields(row, fields), onRefused }: UpdateOptions = {}): Promise<WriteResult> => {
+  const attempt = () => {
+    const query = supabase.from('transactions').update(fields).eq('id', id);
+    return run((expected ? query.eq('amount', expected.amount).or(expected.paid ? 'status.ilike.paid' : NOT_PAID) : query).select('id'));
+  };
+  const isAsRead = (row: Row) => !expected || (isPaidRow(row) === expected.paid && sameMoney(row.amount, expected.amount));
 
   const first = await attempt();
   if (first !== 'unknown' && first.code !== NO_REASON) {
     if (first.rows.length) return 'ok';
-    if (first.code) return 'refused';
-    // Zero linhas: o boleto mudou, ou o RLS barrou (nesse caso a linha continua igual).
+    if (first.code) {
+      onRefused?.(first.message ?? '');
+      return 'refused';
+    }
+    // Zero linhas: o lançamento mudou, ou o RLS barrou (nesse caso a linha continua igual).
     const row = await readTransactionRow(id);
-    return row && isStillOpen(row, amountRead) ? 'refused' : 'changed';
+    return row && isAsRead(row) ? 'refused' : 'changed';
   }
 
-  // Resposta perdida: repetir é seguro, porque a condição falha se a primeira tentativa já gravou.
-  const second = await attempt();
+  // Resposta perdida: repetir só é seguro com a condição; sem ela, a repetição poderia passar por cima de outro aparelho.
+  const second = expected ? await attempt() : first;
   if (second !== 'unknown' && second.rows.length) return 'ok';
   const row = await readTransactionRow(id);
   if (row && isApplied(row)) return 'ok';
   // Só é recusa se o servidor respondeu às duas tentativas; sem resposta, uma delas ainda pode chegar atrasada.
-  return first !== 'unknown' && second !== 'unknown' && row && isStillOpen(row, amountRead) ? 'refused' : 'unknown';
+  return first !== 'unknown' && second !== 'unknown' && row && isAsRead(row) ? 'refused' : 'unknown';
 };
+
+/** Altera o boleto só se ele continua em aberto e com o valor lido. */
+export const updateOpenBoleto = (id: string, amountRead: number, fields: Row, isApplied: (row: Row) => boolean): Promise<WriteResult> =>
+  updateTransactionRow(id, fields, { expected: { amount: amountRead, paid: false }, isApplied });
 
 /**
  * Insere uma vez só: na segunda tentativa, id repetido quer dizer que a primeira gravou. Uma lista entra inteira ou não entra.
