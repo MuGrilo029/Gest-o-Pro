@@ -26,6 +26,8 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   const [isSaving, runSave] = useSingleRun();
   // Formulário aberto por "Duplicar": nada é gravado antes de Salvar.
   const [isCopy, setIsCopy] = useState(false);
+  // O lançamento como estava ao abrir o formulário: se o banco já mudou, a edição é recusada.
+  const [opened, setOpened] = useState<Transaction>();
   const [isPaying, runPayment] = useSingleRun();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [openedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
@@ -330,6 +332,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
   // --- CRUD HANDLERS ---
   const handleOpenModal = (transaction?: Transaction) => {
+    setOpened(transaction);
     if (transaction) {
       setFormData({ ...transaction });
     } else {
@@ -385,7 +388,9 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
       }
 
       if (formData.id) {
-        updateTransaction(transactionData as Transaction);
+        const saved = await updateTransaction(transactionData as Transaction, opened);
+        finish(transactionData.attachmentUrl);
+        if (!saved) return; // a store já avisou; o formulário fica aberto
         addNotification('Lançamento atualizado com sucesso!', 'success');
       } else {
         const saved = await addTransaction(transactionData as Transaction);
@@ -905,7 +910,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isBoleto(t)) runPayment(() => payBoleto(t.id, t.amount, t.paymentMethod || 'BOLETO'));
-                          else updateTransaction({ ...t, status: 'PAID' });
+                          else runPayment(() => updateTransaction({ ...t, status: 'PAID' }, t));
                         }}
                         className="p-1 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/30 rounded"
                       >

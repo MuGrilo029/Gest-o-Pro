@@ -22,6 +22,12 @@ const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) aw
 /** O banco recusa as gravações desse tipo em transactions. */
 const refuseWrites = (page: Page, method: 'PATCH' | 'POST') => page.route('**/rest/v1/transactions*', route =>
   route.request().method() === method ? route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"code":"42501","message":"falha simulada"}' }) : route.fallback());
+// Editar: o aviso de sucesso e o fechamento do formulário esperam a resposta do banco.
+const failedEdits = [
+  ['banco recusa', /erro ao atualizar transação/i, async (page: Page) => { await refuseWrites(page, 'PATCH'); }],
+  ['outro aparelho pagou tudo', /mudou em outra aba ou aparelho/i, async (_page: Page, row: any) => { Object.assign(row, { status: 'PAID', due_date: plus(spDay(), -1) }); }],
+  ['outro aparelho pagou uma parte', /mudou em outra aba ou aparelho/i, async (_page: Page, row: any) => { row.amount = 120; }],
+] as const;
 /** Segura as gravações desse tipo até chamar a função devolvida. */
 const holdWrites = async (page: Page, method: 'PATCH' | 'POST') => {
   let release = () => {};
@@ -223,6 +229,33 @@ test.describe('boletos no desktop', () => {
     await expect(page.getByText(/cópia salva/i)).toHaveCount(1);
     expect(rowsOf(mock, 'Boleto E2E')).toHaveLength(2);
   });
+
+  for (const [name, warning, fail] of failedEdits) {
+    test(`editar e ${name}: avisa, mantém o formulário e não diz que atualizou`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      const b = seed(mock, {});
+      await login(page, 'owner');
+      await open(page, 'Boletos');
+      await line(page, 'Boleto E2E').click();
+      const dialog = page.getByRole('dialog', { name: 'Editar Lançamento' });
+      await dialog.getByLabel(/descrição/i).fill('Descrição nova');
+      await fail(page, one(mock, b.id));
+      const saved = { ...one(mock, b.id) };
+      await dialog.getByRole('button', { name: /^salvar$/i }).click();
+      await expect(page.getByText(warning)).toHaveCount(1);
+      await expect(dialog.getByLabel(/descrição/i)).toHaveValue('Descrição nova');
+      await expect(page.getByText(/lançamento atualizado/i)).toHaveCount(0);
+      expect(one(mock, b.id)).toEqual(saved);
+      // A tela já recarregou; salvar de novo com os valores antigos continua recusado.
+      const retry = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/rest/v1/transactions'));
+      await dialog.getByRole('button', { name: /^salvar$/i }).click();
+      await retry;
+      await expect(dialog.getByRole('button', { name: /^salvar$/i })).toBeEnabled();
+      await expect(page.getByText(warning)).toBeVisible();
+      await expect(page.getByText(/lançamento atualizado/i)).toHaveCount(0);
+      expect(one(mock, b.id)).toEqual(saved);
+    });
+  }
 
   test('cancelar durante o envio e abrir outro boleto: o arquivo não entra no outro', async ({ page, db }) => {
     const mock = mustMock(db);
@@ -719,6 +752,33 @@ test.describe('boletos no celular', () => {
     await expect.poll(() => mock.removedFiles).toEqual([mock.uploads[0]]);
     expect(mock.table('transactions')).toHaveLength(total);
   });
+
+  for (const [name, warning, fail] of failedEdits) {
+    test(`Contas a Pagar: editar e ${name}: avisa, mantém o formulário e não diz que atualizou`, async ({ page, db }) => {
+      const mock = mustMock(db);
+      mock.stores[0].plan = 'inicio'; // neste plano o boleto em aberto aparece em Contas a Pagar
+      const b = seed(mock, {});
+      await open(page, /contas a pagar/i);
+      await item(page, 'Boleto E2E').getByRole('button', { name: /boleto e2e/i }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Editar Lançamento' });
+      await dialog.getByLabel(/descrição/i).fill('Descrição nova');
+      await fail(page, one(mock, b.id));
+      const saved = { ...one(mock, b.id) };
+      await dialog.getByRole('button', { name: /^salvar$/i }).click();
+      await expect(page.getByText(warning)).toHaveCount(1);
+      await expect(dialog.getByLabel(/descrição/i)).toHaveValue('Descrição nova');
+      await expect(page.getByText(/lançamento atualizado/i)).toHaveCount(0);
+      expect(one(mock, b.id)).toEqual(saved);
+      // A tela já recarregou; salvar de novo com os valores antigos continua recusado.
+      const retry = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/rest/v1/transactions'));
+      await dialog.getByRole('button', { name: /^salvar$/i }).click();
+      await retry;
+      await expect(dialog.getByRole('button', { name: /^salvar$/i })).toBeEnabled();
+      await expect(page.getByText(warning)).toBeVisible();
+      await expect(page.getByText(/lançamento atualizado/i)).toHaveCount(0);
+      expect(one(mock, b.id)).toEqual(saved);
+    });
+  }
 
   test('editar em Contas a Pagar mantém anexo, fornecedor e forma de pagamento', async ({ page, db }) => {
     const mock = mustMock(db);

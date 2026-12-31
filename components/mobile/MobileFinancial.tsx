@@ -60,6 +60,8 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const [formData, setFormData] = useState<Partial<Transaction>>({});
   // Formulário aberto por "Duplicar" (só boleto): nada é gravado antes de Salvar.
   const [isCopy, setIsCopy] = useState(false);
+  // O lançamento como estava ao abrir o formulário: se o banco já mudou, a edição é recusada.
+  const [opened, setOpened] = useState<Transaction>();
   const canBoletos = useBoletoAccess();
   const { isUploading, upload, finish } = useBoletoUploads(activeStore?.id, addNotification);
 
@@ -111,6 +113,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   }), [filteredData]);
 
   const openNewForm = (tx?: Transaction) => {
+    setOpened(tx);
     const today = formatISO(new Date());
     if (tx) {
       setFormData({ ...tx });
@@ -167,7 +170,9 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
     };
     await runSave(async () => {
       if (formData.id) {
-        updateTransaction(tx);
+        const saved = await updateTransaction(tx, opened);
+        finish(tx.attachmentUrl);
+        if (!saved) return; // a store já avisou; o formulário fica aberto
         addNotification('Lançamento atualizado!', 'success');
       } else {
         const saved = await addTransaction(tx);
