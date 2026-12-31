@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
 import { ProductionOrder, Delivery } from '../types';
 import { Card, Button, Modal, Badge, alertDialog, confirmDialog } from './UI';
 import { getUUID, formatBrazilDateTime, formatCurrency } from '../lib/utils';
 import { supabase } from '../lib/supabase';
+import { loadCustomProductionModels } from '../lib/customProductionModels';
 import { Wrench, Plus, Paperclip, Calendar, User, ArrowRight, ArrowLeft } from 'lucide-react';
 import {
   ConfigModel,
   CustomProductionAnswers,
   CustomProductionFlow,
+  ModelAnswersDetails,
   formatModelAnswersSummary,
 } from './CustomProductionConfigurator';
 
@@ -113,6 +115,8 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
   const [attachmentUrls, setAttachmentUrls] = useState<Record<number, string | null>>({});
   const [showForm, setShowForm] = useState(false);
   const [selected, setSelected] = useState<ProductionOrder | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   // Gera as URLs assinadas dos anexos do pedido aberto
   useEffect(() => {
@@ -142,12 +146,15 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
     answers: CustomProductionAnswers;
     files: File[];
   }) => {
+    if (savingRef.current) return;
     const totalValue = Number(String(payload.totalValue).replace(',', '.')) || 0;
     const downPayment = Number(String(payload.downPayment).replace(',', '.')) || 0;
     if (totalValue < 0 || downPayment < 0 || downPayment > totalValue) {
       alertDialog('Confira os valores: o sinal não pode ser maior que o total.');
       return;
     }
+    savingRef.current = true;
+    setSaving(true);
     try {
       const storeId = activeStore?.id;
       if (payload.files.length > 0 && !storeId) {
@@ -187,6 +194,9 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
     } catch (err) {
       console.error('Erro ao criar produção configurada:', err);
       addNotification('Erro ao criar a ordem. Tente novamente.', 'error');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -270,6 +280,11 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
   };
 
   const selectedSpec = selected ? parseCustomSpecs(selected.specs) : null;
+  const selectedModel = useMemo(() => {
+    if (!selectedSpec?.modelId) return undefined;
+    const storeModels = loadCustomProductionModels(activeStore?.id) as ConfigModel[];
+    return storeModels.find(m => m.id === selectedSpec.modelId);
+  }, [selectedSpec?.modelId, activeStore?.id]);
 
   return (
     <div className="space-y-6">
@@ -309,13 +324,25 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
       {/* Detalhes */}
       <Modal isOpen={!!selected} onClose={() => setSelected(null)} title="Pedido sob medida">
         {selected && (
-          <div className="space-y-3 text-sm">
-            <p className="text-lg font-bold text-slate-800 dark:text-white">{selected.itemName}</p>
+          <div className="space-y-3 text-sm max-h-[75vh] overflow-y-auto pr-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-lg font-bold text-slate-800 dark:text-white">{selected.itemName}</p>
+              {selectedSpec?.modelName && (
+                <Badge color="blue">
+                  {selectedSpec.modelName}
+                  {selectedSpec.modelVersion ? ` v${selectedSpec.modelVersion}` : ''}
+                </Badge>
+              )}
+            </div>
             <p><span className="font-semibold">Cliente:</span> {selected.customerName}{selected.customerPhone ? ` · ${selected.customerPhone}` : ''}</p>
             <p><span className="font-semibold">Prazo:</span> {selected.deadline ? new Date(selected.deadline + 'T00:00:00').toLocaleDateString('pt-BR') : 'não informado'}</p>
-            <p><span className="font-semibold">Material:</span> {selectedSpec?.material || '-'}</p>
-            <p><span className="font-semibold">Medidas:</span> {selectedSpec?.measures || '-'}</p>
-            <p className="whitespace-pre-wrap"><span className="font-semibold">Descrição:</span> {selectedSpec?.description || '-'}</p>
+            {selectedSpec?.material && <p><span className="font-semibold">Material:</span> {selectedSpec.material}</p>}
+            {selectedSpec?.measures && <p><span className="font-semibold">Medidas:</span> {selectedSpec.measures}</p>}
+            {selectedModel && selectedSpec?.answers ? (
+              <ModelAnswersDetails model={selectedModel} answers={selectedSpec.answers} />
+            ) : (
+              <p className="whitespace-pre-wrap"><span className="font-semibold">Descrição:</span> {selectedSpec?.description || '-'}</p>
+            )}
             <p><span className="font-semibold">Total:</span> {money(selected.totalValue)} · <span className="font-semibold">Sinal:</span> {money(selected.downPayment)} · <span className="font-semibold">Saldo:</span> {money((selected.totalValue || 0) - (selected.downPayment || 0))}</p>
             {(selected.attachments?.length || 0) > 0 && (
               <div>
@@ -336,7 +363,13 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
 
       {/* Novo pedido: modelo publicado -> campos -> checklist -> ordem */}
       <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Nova produção sob medida">
-        <CustomProductionFlow customers={customers} onCancel={() => setShowForm(false)} onSubmit={handleConfiguredSave} />
+        <CustomProductionFlow
+          key={activeStore?.id || 'no-store'}
+          customers={customers}
+          saving={saving}
+          onCancel={() => setShowForm(false)}
+          onSubmit={handleConfiguredSave}
+        />
       </Modal>
     </div>
   );

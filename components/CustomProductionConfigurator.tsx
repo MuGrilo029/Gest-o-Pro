@@ -96,28 +96,120 @@ export const isAnswerFilled = (field: ConfigField, value: string | boolean | str
   return String(value || '').trim().length > 0;
 };
 
+const MATERIAL_LABEL_TERMS = ['material', 'cor', 'tecido', 'acabamento'];
+
+const formatAnswerValue = (field: ConfigField, value: string | boolean | string[] | undefined): string => {
+  if (value === undefined || value === '' || value === false) return '';
+  if (field.type === 'measure') return `${value}${field.unit ? ` ${field.unit}` : ''}`;
+  if (Array.isArray(value)) return value.join(', ');
+  if (value === true) return 'OK';
+  return String(value);
+};
+
+export interface ModelAnswerSubcategorySection {
+  id: string;
+  name: string;
+  fields: { id: string; label: string; value: string }[];
+  checklist: { label: string; checked: boolean }[];
+}
+
+export interface ModelAnswerCategorySection {
+  id: string;
+  name: string;
+  fields: { id: string; label: string; value: string }[];
+  checklist: { label: string; checked: boolean }[];
+  subcategories: ModelAnswerSubcategorySection[];
+}
+
+export interface ModelAnswerBlockSection {
+  id: string;
+  name: string;
+  categories: ModelAnswerCategorySection[];
+}
+
+export const buildModelAnswerSections = (
+  model: ConfigModel | undefined,
+  answers: CustomProductionAnswers | undefined
+): ModelAnswerBlockSection[] => {
+  if (!model || !answers) return [];
+  const blocks: ModelAnswerBlockSection[] = [];
+
+  for (const block of model.blocks) {
+    const categories: ModelAnswerCategorySection[] = [];
+    for (const category of block.categories) {
+      const catFields = category.fields
+        .map(field => ({ id: field.id, label: field.label, value: formatAnswerValue(field, answers[field.id]) }))
+        .filter(item => item.value.length > 0);
+      const catChecklist = category.checklist.map((label, idx) => ({
+        label,
+        checked: answers[`${category.id}:check:${idx}`] === true,
+      }));
+      const subcategories: ModelAnswerSubcategorySection[] = [];
+
+      for (const sub of category.subcategories || []) {
+        const subFields = sub.fields
+          .map(field => ({ id: field.id, label: field.label, value: formatAnswerValue(field, answers[field.id]) }))
+          .filter(item => item.value.length > 0);
+        const subChecklist = sub.checklist.map((label, idx) => ({
+          label,
+          checked: answers[`${sub.id}:check:${idx}`] === true,
+        }));
+        if (subFields.length > 0 || subChecklist.length > 0) {
+          subcategories.push({ id: sub.id, name: sub.name, fields: subFields, checklist: subChecklist });
+        }
+      }
+
+      if (catFields.length > 0 || catChecklist.length > 0 || subcategories.length > 0) {
+        categories.push({
+          id: category.id,
+          name: category.name,
+          fields: catFields,
+          checklist: catChecklist,
+          subcategories,
+        });
+      }
+    }
+    if (categories.length > 0) {
+      blocks.push({ id: block.id, name: block.name, categories });
+    }
+  }
+
+  return blocks;
+};
+
 export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomProductionAnswers) => {
   const lines: string[] = [];
-  let measures: string[] = [];
+  const measures: string[] = [];
+  const materials: string[] = [];
+
+  const processField = (field: ConfigField, prefix?: string) => {
+    const val = answers[field.id];
+    const formatted = formatAnswerValue(field, val);
+    if (!formatted) return;
+
+    if (field.type === 'measure') {
+      measures.push(`${field.label}: ${formatted}`);
+      return;
+    }
+
+    if (
+      field.type !== 'checklist' &&
+      MATERIAL_LABEL_TERMS.some(term => field.label.toLowerCase().includes(term))
+    ) {
+      materials.push(formatted);
+    }
+
+    lines.push(`${prefix ? `${prefix} - ` : ''}${field.label}: ${formatted}`);
+  };
 
   for (const block of model.blocks) {
     for (const category of block.categories) {
       for (const field of category.fields) {
-        const val = answers[field.id];
-        if (field.type === 'measure' && val) {
-          measures.push(`${field.label}: ${val}${field.unit ? ` ${field.unit}` : ''}`);
-        } else if (val !== undefined && val !== '' && (!Array.isArray(val) || val.length > 0)) {
-          lines.push(`${field.label}: ${Array.isArray(val) ? val.join(', ') : val === true ? 'OK' : val}`);
-        }
+        processField(field);
       }
       for (const sub of category.subcategories || []) {
         for (const field of sub.fields) {
-          const val = answers[field.id];
-          if (field.type === 'measure' && val) {
-            measures.push(`${field.label}: ${val}${field.unit ? ` ${field.unit}` : ''}`);
-          } else if (val !== undefined && val !== '' && (!Array.isArray(val) || val.length > 0)) {
-            lines.push(`${sub.name} - ${field.label}: ${Array.isArray(val) ? val.join(', ') : val === true ? 'OK' : val}`);
-          }
+          processField(field, sub.name);
         }
       }
     }
@@ -126,8 +218,92 @@ export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomPro
   return {
     description: `Modelo: ${model.name} (v${model.version})${lines.length ? '\n' + lines.join('\n') : ''}`,
     measures: measures.join(' · '),
-    material: String(answers.cor || ''),
+    material: materials.join(' · '),
   };
+};
+
+export const ModelAnswersDetails: React.FC<{
+  model?: ConfigModel;
+  answers?: CustomProductionAnswers;
+}> = ({ model, answers }) => {
+  const sections = useMemo(() => buildModelAnswerSections(model, answers), [model, answers]);
+  if (sections.length === 0) return null;
+
+  return (
+    <div className="space-y-3 pt-1">
+      {sections.map(block => (
+        <div key={block.id} className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
+          <div className="bg-gray-50 dark:bg-slate-700 px-3 py-1.5 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase text-slate-700 dark:text-slate-100">
+            {block.name}
+          </div>
+          <div className="p-2.5 space-y-2.5 bg-white dark:bg-slate-800">
+            {block.categories.map(category => (
+              <div key={category.id} className="space-y-1.5">
+                <p className="text-xs font-bold uppercase text-wine-900 dark:text-wine-300">{category.name}</p>
+                {category.fields.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                    {category.fields.map(f => (
+                      <p key={f.id}>
+                        <span className="font-semibold text-slate-600 dark:text-slate-300">{f.label}:</span>{' '}
+                        <span className="text-slate-800 dark:text-white">{f.value}</span>
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {category.subcategories.map(sub => (
+                  <div key={sub.id} className="pl-2.5 border-l-2 border-wine-100 dark:border-slate-600 space-y-1 mt-1">
+                    <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">{sub.name}</p>
+                    {sub.fields.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                        {sub.fields.map(f => (
+                          <p key={f.id}>
+                            <span className="font-semibold text-slate-600 dark:text-slate-300">{f.label}:</span>{' '}
+                            <span className="text-slate-800 dark:text-white">{f.value}</span>
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {sub.checklist.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-0.5">
+                        {sub.checklist.map((item, idx) => (
+                          <span
+                            key={idx}
+                            className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded ${
+                              item.checked
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                                : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'
+                            }`}
+                          >
+                            {item.checked ? '✓' : '○'} {item.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {category.checklist.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {category.checklist.map((item, idx) => (
+                      <span
+                        key={idx}
+                        className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded ${
+                          item.checked
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                            : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'
+                        }`}
+                      >
+                        {item.checked ? '✓' : '○'} {item.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 };
 
 // --- Renderizador dinâmico de campos no padrão visual da OS ---
@@ -1124,6 +1300,7 @@ export const CustomProductionConfigurator: React.FC = () => {
 // --- Fluxo de Nova produção (Produção sob medida) ---
 type CustomProductionFlowProps = {
   customers: { id: string; name: string; phone?: string }[];
+  saving?: boolean;
   onCancel: () => void;
   onSubmit: (payload: {
     customerName: string;
@@ -1138,9 +1315,9 @@ type CustomProductionFlowProps = {
   }) => Promise<void>;
 };
 
-export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ customers, onCancel, onSubmit }) => {
+export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ customers, saving = false, onCancel, onSubmit }) => {
   const { activeStore } = useStore();
-  const [models] = useState<ConfigModel[]>(() =>
+  const [models, setModels] = useState<ConfigModel[]>(() =>
     (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(item => item.status === 'PUBLICADO')
   );
   const [modelId, setModelId] = useState('');
@@ -1152,6 +1329,15 @@ export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ cust
   const [downPayment, setDownPayment] = useState('');
   const [answers, setAnswers] = useState<CustomProductionAnswers>({});
   const [files, setFiles] = useState<File[]>([]);
+
+  useEffect(() => {
+    setModels(
+      (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(item => item.status === 'PUBLICADO')
+    );
+    setModelId('');
+    setAnswers({});
+    setFiles([]);
+  }, [activeStore?.id]);
 
   const model = models.find(item => item.id === modelId);
   const requiredFields = useMemo(() => collectRequiredFields(model), [model]);
@@ -1262,12 +1448,15 @@ export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ cust
       </div>
 
       <div className="flex justify-end gap-2 pt-2 border-t border-wine-100 dark:border-slate-700">
-        <Button variant="outline" onClick={onCancel}>Cancelar</Button>
+        <Button variant="outline" onClick={onCancel} disabled={saving}>Cancelar</Button>
         <Button
-          disabled={!canSubmit}
-          onClick={() => onSubmit({ customerName, customerPhone, itemName, deadline, totalValue, downPayment, model, answers, files })}
+          disabled={!canSubmit || saving}
+          onClick={() => {
+            if (saving) return;
+            onSubmit({ customerName, customerPhone, itemName, deadline, totalValue, downPayment, model, answers, files });
+          }}
         >
-          Criar ordem
+          {saving ? 'Criando...' : 'Criar ordem'}
         </Button>
       </div>
     </div>
