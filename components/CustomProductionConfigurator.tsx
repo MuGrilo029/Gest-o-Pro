@@ -102,6 +102,37 @@ export const parseChecklistItemsInput = (raw: string): { items: string[]; hasDup
   return { items, hasDuplicate };
 };
 
+/** Valida só ao sair do campo: durante a digitação, "Item 10" passa por "Item 1" e não pode ser barrado. */
+const ChecklistItemsInput: React.FC<{ items: string[]; onCommit: (items: string[]) => void }> = ({ items, onCommit }) => {
+  const saved = items.join(', ');
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+
+  const commit = () => {
+    if (text === saved) return;
+    const parsed = parseChecklistItemsInput(text);
+    if (parsed.hasDuplicate) {
+      setText(saved);
+      alertDialog('Itens do checklist não podem se repetir. A lista anterior foi mantida.');
+      return;
+    }
+    setText(parsed.items.join(', '));
+    onCommit(parsed.items);
+  };
+
+  return (
+    <label className="block space-y-1">
+      <span className="text-[11px] text-slate-500 dark:text-slate-400">Itens do checklist (separados por vírgula):</span>
+      <input
+        className="w-full text-xs px-2 py-1 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
+        value={text}
+        onChange={e => setText(e.target.value)}
+        onBlur={commit}
+      />
+    </label>
+  );
+};
+
 export const isAnswerFilled = (field: ConfigField, value: string | boolean | string[] | undefined): boolean => {
   if (field.type === 'checklist') {
     const items = field.checklistItems && field.checklistItems.length > 0 ? [...new Set(field.checklistItems)] : [field.label];
@@ -1300,23 +1331,14 @@ export const CustomProductionConfigurator: React.FC = () => {
                             )}
 
                             {field.type === 'checklist' && (
-                              <div className="space-y-1">
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400">Itens do checklist (separados por vírgula):</span>
-                                <input
-                                  className="w-full text-xs px-2 py-1 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
-                                  value={(field.checklistItems || []).join(', ')}
-                                  onChange={e => {
-                                    const { items, hasDuplicate } = parseChecklistItemsInput(e.target.value);
-                                    if (hasDuplicate) {
-                                      alertDialog('Itens do checklist não podem se repetir. Ajuste os itens duplicados.');
-                                      return;
-                                    }
-                                    updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, checklistItems: items } : f))
-                                    );
-                                  }}
-                                />
-                              </div>
+                              <ChecklistItemsInput
+                                items={field.checklistItems || []}
+                                onCommit={items =>
+                                  updateTargetFields(fields =>
+                                    fields.map(f => (f.id === field.id ? { ...f, checklistItems: items } : f))
+                                  )
+                                }
+                              />
                             )}
                           </div>
                         ))}
