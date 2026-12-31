@@ -34,6 +34,9 @@ export interface CustomProductionCategory {
 export interface CustomProductionBlock {
   id: string;
   name: string;
+  /** Campos direto no bloco, sem categoria (ex.: bloco "Medida" com um campo numérico). Ausente em modelos antigos. */
+  fields?: CustomProductionField[];
+  /** Pode ser lista vazia: bloco só com campos diretos. */
   categories: CustomProductionCategory[];
 }
 
@@ -177,14 +180,19 @@ export const applyModelEdit = <T extends CustomProductionModel>(model: T, mutate
   return { ...draft, status: model.status, version: model.version };
 };
 
+/** Todos os campos de um bloco: campos diretos, de categorias e de subcategorias. */
+export const collectBlockFields = (block: CustomProductionBlock): CustomProductionField[] => [
+  ...(block.fields ?? []),
+  ...block.categories.flatMap(category => [
+    ...category.fields,
+    ...(category.subcategories ?? []).flatMap(sub => sub.fields),
+  ]),
+];
+
 /** Motivos pelos quais o modelo não pode ser publicado. Lista vazia = pode publicar. */
 export const publishProblems = (model: CustomProductionModel): string[] => {
-  const hasFieldStructure = model.blocks.some(block =>
-    block.categories.some(category =>
-      category.fields.length > 0 || (category.subcategories || []).some(sub => sub.fields.length > 0),
-    ),
-  );
-  return hasFieldStructure ? [] : ['Inclua pelo menos um bloco com uma categoria e um campo antes de publicar.'];
+  const hasField = model.blocks.some(block => collectBlockFields(block).length > 0);
+  return hasField ? [] : ['Inclua pelo menos um bloco com um campo (direto no bloco ou em uma categoria) antes de publicar.'];
 };
 
 /** Publica o modelo se a validação passar. Não altera o modelo original. */

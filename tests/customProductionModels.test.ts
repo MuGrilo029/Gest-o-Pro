@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CustomProductionBlock,
   CustomProductionDb,
   CustomProductionModel,
   applyModelEdit,
+  collectBlockFields,
   deleteCustomProductionModels,
   fromModelRow,
   loadCustomProductionModels,
@@ -121,6 +123,47 @@ describe('publicação', () => {
       }],
     }];
     expect(publishProblems(model)).toEqual([]);
+  });
+
+  it('bloco sem categoria com campo direto publica (ex.: bloco Medida com um campo numérico)', () => {
+    const model = emptyStructure();
+    model.blocks = [{ id: 'b1', name: 'Medida', categories: [], fields: [{ id: 'f1', label: 'Altura', type: 'number', required: true }] }];
+    expect(publishProblems(model)).toEqual([]);
+    const result = publishModel(model);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.model.blocks[0].fields).toEqual([{ id: 'f1', label: 'Altura', type: 'number', required: true }]);
+  });
+
+  it('bloco sem categoria e sem nenhum campo não publica', () => {
+    const model = emptyStructure();
+    model.blocks = [{ id: 'b1', name: 'Medida', categories: [], fields: [] }];
+    expect(publishProblems(model)).not.toHaveLength(0);
+    expect(publishModel(model).ok).toBe(false);
+  });
+
+  it('campos obrigatórios do bloco e de categorias são todos coletados', () => {
+    const block: CustomProductionBlock = {
+      id: 'b1',
+      name: 'Misto',
+      fields: [{ id: 'fb', label: 'Peso', type: 'number', required: true }],
+      categories: [{
+        id: 'c1',
+        name: 'Cat',
+        fields: [{ id: 'fc', label: 'Cor', type: 'text', required: true }],
+        checklist: [],
+        subcategories: [{ id: 's1', name: 'Sub', fields: [{ id: 'fs', label: 'Tom', type: 'text' }], checklist: [] }],
+      }],
+    };
+    expect(collectBlockFields(block).map(f => f.id)).toEqual(['fb', 'fc', 'fs']);
+    expect(collectBlockFields({ id: 'b2', name: 'Antigo', categories: [] })).toEqual([]);
+  });
+
+  it('bloco com campos diretos sobrevive à ida e volta no banco (snapshot de linha)', () => {
+    const model = emptyStructure();
+    model.blocks = [{ id: 'b1', name: 'Medida', categories: [], fields: [{ id: 'f1', label: 'Altura', type: 'number', unit: 'cm' }] }];
+    const published = publishModel({ ...model, status: 'PUBLICADO' });
+    expect(published.ok).toBe(true);
+    if (published.ok) expect(fromModelRow({ ...toModelRow('loja-1', published.model) })).toEqual(published.model);
   });
 
   it('publicar com estrutura válida marca PUBLICADO sem mudar a versão nem o original', () => {
