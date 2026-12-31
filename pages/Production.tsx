@@ -968,6 +968,7 @@ export const Production: React.FC = () => {
       {/* MODAL: DEFINIR ESPECIFICAÇÕES (REUSANDO FORM) */}
       <Modal isOpen={showSpecsModal} onClose={() => setShowSpecsModal(false)} title="Especificações da Produção">
         <ServiceConfigForm 
+          key={activeStore?.id || 'no-store'}
           item={{ name: manualForm.itemName || 'Produto Manual', category: 'Produção' } as Product}
           initialSpecs={manualSpecs?.data}
           onConfirm={(type, data) => {

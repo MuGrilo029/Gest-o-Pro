@@ -632,7 +632,7 @@ export const Sales: React.FC = () => {
 
       {showServiceModal && serviceItems[currentServiceIndex] && (
         <Modal isOpen={showServiceModal} onClose={() => setShowServiceModal(false)} title="Configuração de Serviço">
-          <ServiceConfigForm item={serviceItems[currentServiceIndex]} onConfirm={updateServiceDetails} />
+          <ServiceConfigForm key={activeStore?.id || 'no-store'} item={serviceItems[currentServiceIndex]} onConfirm={updateServiceDetails} />
         </Modal>
       )}
 

@@ -25,7 +25,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
   const detailed = isModuleEnabled('custom_production');
   const [type, setType] = useState<'INTERNAL' | 'OUTSOURCED'>(detailed ? 'INTERNAL' : 'OUTSOURCED');
   const [specs, setSpecs] = useState('');
-  const [models] = useState<ConfigModel[]>(() =>
+  const [models, setModels] = useState<ConfigModel[]>(() =>
     (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(m => m.status === 'PUBLICADO')
   );
   const [selectedModelId, setSelectedModelId] = useState('');
@@ -35,6 +35,16 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
   const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
+    setModels(
+      (loadCustomProductionModels(activeStore?.id) as ConfigModel[]).filter(m => m.status === 'PUBLICADO')
+    );
+    setSelectedModelId('');
+    setAnswers({});
+    setVisualReference('');
+    setObservations('');
+  }, [activeStore?.id]);
+
+  useEffect(() => {
     if (!detailed) {
       setType('OUTSOURCED');
     }
@@ -42,16 +52,16 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
       try {
         const parsed = JSON.parse(initialSpecs);
         if (typeof parsed === 'object' && parsed !== null) {
-          if (parsed.custom && parsed.modelId) {
+          if (detailed && parsed.custom && parsed.modelId) {
             setSelectedModelId(String(parsed.modelId));
             setAnswers(parsed.answers || {});
             setVisualReference(parsed.visualReference || '');
             setObservations(parsed.observations || '');
-            if (detailed) setType('INTERNAL');
-          } else {
+            setType('INTERNAL');
+          } else if (detailed) {
             setObservations(parsed.observations || '');
             setVisualReference(parsed.visualReference || '');
-            if (detailed) setType('INTERNAL');
+            setType('INTERNAL');
           }
         } else {
           setSpecs(initialSpecs);
@@ -88,7 +98,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
 
   const handleSubmit = () => {
     if (!detailed) {
-      onConfirm('OUTSOURCED', specs || initialSpecs || '');
+      onConfirm('OUTSOURCED', specs);
       return;
     }
     if (type === 'INTERNAL') {
