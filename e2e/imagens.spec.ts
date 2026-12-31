@@ -64,11 +64,23 @@ test.describe('imagens na pasta da loja', () => {
     const mock = mustMock(db);
     mock.stores[0].plan = 'avancado'; // ficha detalhada (sob medida) com foto de referência
     mock.table('products').push({ id: uuid(), name: 'Reforma E2E', sku: 'E2E-SRV', price: 300, cost: 0, quantity: 0, min_stock: 0, category: 'Serviços' });
+    // A foto de referência só aparece depois de escolher um modelo publicado da loja: semeia um no localStorage.
+    const storeId = mock.stores[0].id;
+    await page.addInitScript(({ key, models }) => {
+      localStorage.setItem(key, JSON.stringify(models));
+    }, {
+      key: `gestao-pro:custom-production-models:${storeId}`,
+      models: [{
+        id: 'modelo-e2e-mesa', name: 'Mesa E2E', description: '', version: 1, status: 'PUBLICADO',
+        blocks: [{ id: 'b1', name: 'Briefing', categories: [{ id: 'c1', name: 'Dimensões', fields: [{ id: 'f1', label: 'Medida', type: 'text', required: false }], checklist: [] }] }],
+      }],
+    });
     await login(page, 'owner'); await ready(page);
     await goTo(page, 'Vendas / PDV');
     await page.getByPlaceholder('Buscar produtos...').fill('Reforma E2E');
     await page.getByRole('heading', { name: 'Reforma E2E' }).click();
     await page.getByRole('button', { name: /^continuar$/i }).click();
+    await page.getByRole('button', { name: /^Mesa E2E/ }).click();
     await page.locator('input[type="file"][accept=".jpg,.jpeg,.png,.webp"]').setInputFiles(png);
     await expect.poll(() => mock.uploads.length).toBe(1);
     expect(mock.uploads[0]).toMatch(inStoreFolder(mock, mock.stores[0].id, 'os-ref-'));
