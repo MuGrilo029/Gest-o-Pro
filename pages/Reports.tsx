@@ -3,7 +3,7 @@ import { useAppStore } from '../store';
 import { Product } from '../types';
 import { Card, Button, Input, Modal } from '../components/UI';
 import { formatISO, parseISO, isInRange as utilsIsInRange, formatDisplayDate } from '../lib/utils';
-import { isAfterThisMonth } from '../lib/recurringDates';
+import { countsUntilToday, splitExpenses } from '../lib/expenseTotals';
 import { isDirectCost, matchCategory } from '../lib/reportRules';
 import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../lib/salesSeries';
 import { creditIndicators, paymentMethodLabel, productTurnover, salesRevenue } from '../lib/salesIndicators';
@@ -476,9 +476,9 @@ export const Reports: React.FC = () => {
         const completedSales = (sales || []).filter(s => s.status === 'COMPLETED');
         const avgMonthlyRevenue = monthlyAverage(completedSales.map(s => ({ date: s.date, amount: Number(s.total) || 0 })), today);
 
-        // 2. Período do filtro, até hoje: contas que ainda vão vencer não entram contra vendas que ainda não aconteceram.
+        // 2. Período do filtro, até hoje: contas em aberto que ainda vão vencer não entram contra vendas que ainda não aconteceram.
         // Despesas pelo vencimento (pagas ou não) e vendas concluídas pela data da venda.
-        const periodExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && isInRange(expenseDate(t)) && expenseDate(t).slice(0, 10) <= formatISO(today));
+        const periodExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && isInRange(expenseDate(t)) && countsUntilToday(t.status, expenseDate(t)));
         const periodSales = completedSales.filter(s => isInRange(s.date));
         const { total: totalSalesAmount, credit: creditSalesAmount, installment: installmentSalesAmount, dependency: creditDependency } = creditIndicators(periodSales);
 
@@ -1303,14 +1303,8 @@ export const Reports: React.FC = () => {
             });
         }
         // As contas fixas do ano já ficam gravadas: as de depois deste mês não entram no total.
-        const isFuture = (t: { status: string; dueDate: string }) => t.status !== 'PAID' && isAfterThisMonth(t.dueDate);
-        const future = expenseTrans.filter(isFuture).reduce((acc, t) => acc + t.amount, 0);
-        expenseTrans = expenseTrans.filter(t => !isFuture(t));
-        const totals = {
-            total: expenseTrans.reduce((acc, t) => acc + t.amount, 0),
-            paid: expenseTrans.filter(t => t.status === 'PAID').reduce((acc, t) => acc + t.amount, 0),
-            pending: expenseTrans.filter(t => t.status === 'PENDING' || t.status === 'LATE').reduce((acc, t) => acc + t.amount, 0)
-        };
+        const { counted, future, ...totals } = splitExpenses(expenseTrans);
+        expenseTrans = counted;
 
         return (
             <div className="space-y-6">

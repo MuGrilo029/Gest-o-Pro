@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { AttachmentLink } from '../AttachmentLink';
-import { formatDisplayDate, formatISO } from '../../lib/utils';
+import { formatDisplayDate } from '../../lib/utils';
 import { Transaction } from '../../types';
 import { useStore } from '../../contexts/StoreContext';
 import { useBoletoAccess } from '../../hooks/useBoletoAccess';
@@ -10,7 +10,8 @@ import { useBoletoUploads } from '../../hooks/useBoletoUploads';
 import { useSingleRun } from '../../hooks/useSingleRun';
 import { BoletoAttachmentField } from './BoletoAttachmentField';
 import { useBillRepeat, type RepeatMode } from '../../hooks/useBillRepeat';
-import { monthOf, todayInBrazil } from '../../lib/recurringDates';
+import { useToday } from '../../hooks/useToday';
+import { BOLETO_PERIODS, boletoStatus, inBoletoPeriod, periodShowing, type BoletoPeriod } from '../../lib/boletoPeriod';
 import { RepeatFields } from '../recurring/RepeatFields';
 import { RecurringBillsView } from '../recurring/RecurringBillsView';
 import {
@@ -28,12 +29,15 @@ import {
 
 const money = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const matchesSearch = (t: { description: string; category?: string }, term: string) =>
+  t.description.toLowerCase().includes(term.toLowerCase()) || (t.category || '').toLowerCase().includes(term.toLowerCase());
+
 export const MobileBoletos: React.FC = () => {
   const { transactions, addTransaction, payBoleto, categories, addNotification } = useAppStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'PENDING' | 'LATE' | 'PAID'>('ALL');
   // Sem limite, as contas do ano inteiro entrariam na lista e nos totais.
-  const [period, setPeriod] = useState<'MONTH' | 'YEAR' | 'ALL'>('MONTH');
+  const [period, setPeriod] = useState<BoletoPeriod>('MONTH');
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState<Partial<Transaction>>({});
   // Formulário aberto por "Duplicar": nada é gravado antes de Salvar.
@@ -67,20 +71,32 @@ export const MobileBoletos: React.FC = () => {
     [categories],
   );
 
-  const today = todayInBrazil();
+  const today = useToday();
   const matching = useMemo(() => {
     return transactions
       .filter(isPayableBoleto)
-      .filter(t => !searchTerm || t.description.toLowerCase().includes(searchTerm.toLowerCase()) || (t.category || '').toLowerCase().includes(searchTerm.toLowerCase()))
+      .map(t => ({ ...t, status: boletoStatus(t.status, t.dueDate, today) }))
+      .filter(t => matchesSearch(t, searchTerm))
       .filter(t => filterStatus === 'ALL' || t.status === filterStatus)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  }, [transactions, searchTerm, filterStatus]);
-  // Vencidos aparecem sempre: continuam por pagar.
+  }, [transactions, searchTerm, filterStatus, today]);
   const boletos = useMemo(
-    () => matching.filter(t => period === 'ALL' || t.status === 'LATE' || (period === 'MONTH' ? monthOf(t.dueDate) === monthOf(today) : t.dueDate.slice(0, 4) === today.slice(0, 4))),
+    () => matching.filter(t => inBoletoPeriod(t, period, today)),
     [matching, period, today],
   );
-  const outsidePeriod = matching.length - boletos.length;
+  // Só o que falta pagar: os pagos antigos se acumulam e não pedem ação.
+  const outsidePeriod = matching.filter(t => t.status !== 'PAID' && !inBoletoPeriod(t, period, today)).length;
+
+  /** O boleto recém-salvo não pode sumir atrás dos filtros. Devolve o aviso quando o período da lista muda. */
+  const revealSaved = (saved: { description: string; category: string; dueDate: string }) => {
+    const status = boletoStatus('PENDING', saved.dueDate, today);
+    if (filterStatus !== 'ALL' && filterStatus !== status) setFilterStatus('ALL');
+    if (!matchesSearch(saved, searchTerm)) setSearchTerm('');
+    const next = periodShowing({ status, dueDate: saved.dueDate }, period, today);
+    if (next === period) return '';
+    setPeriod(next);
+    return `A lista agora mostra "${BOLETO_PERIODS[next]}".`;
+  };
 
   const totals = useMemo(() => ({
     pending: boletos.filter(b => b.status === 'PENDING').reduce((s, b) => s + b.amount, 0),
@@ -130,7 +146,6 @@ export const MobileBoletos: React.FC = () => {
       const missing = repeat.problem();
       if (missing) return repeat.setError(missing);
     }
-    const today = formatISO(new Date());
     const dueDate = formData.dueDate || today;
     await runSave(async () => {
       if (isRule) {
@@ -139,14 +154,16 @@ export const MobileBoletos: React.FC = () => {
         setShowRecurring(true);
         return;
       }
+      const description = formData.description!.trim();
+      const category = formData.category || 'Geral';
       const saved = await addTransaction({
         ...formData,
         // O mesmo id em toda tentativa: repetir sem resposta não cria outro boleto.
         id: repeat.draftId.current,
-        description: formData.description.trim(),
+        description,
         amount: Number(formData.amount),
         type: 'EXPENSE',
-        category: formData.category || 'Geral',
+        category,
         date: formData.date || today,
         dueDate,
         status: 'PENDING',
@@ -157,7 +174,9 @@ export const MobileBoletos: React.FC = () => {
       finish(formData.attachmentUrl);
       if (!saved) return; // a store já avisou; o formulário fica aberto
       // Parcelados: a store já disse quantas parcelas criou.
-      if (!isInstallments) addNotification(isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!', 'success');
+      const done = isInstallments ? '' : isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!';
+      const message = [done, revealSaved({ description, category, dueDate })].filter(Boolean).join(' ');
+      if (message) addNotification(message, 'success');
       setShowForm(false);
     });
   };
@@ -222,10 +241,8 @@ export const MobileBoletos: React.FC = () => {
         </button>
       )}
 
-      <select aria-label="Período" value={period} onChange={e => setPeriod(e.target.value as typeof period)} className={inputClass}>
-        <option value="MONTH">Este mês</option>
-        <option value="YEAR">Este ano</option>
-        <option value="ALL">Todos os períodos</option>
+      <select aria-label="Período" value={period} onChange={e => setPeriod(e.target.value as BoletoPeriod)} className={inputClass}>
+        {Object.entries(BOLETO_PERIODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
 
       <div className="grid grid-cols-3 gap-2">
@@ -287,7 +304,7 @@ export const MobileBoletos: React.FC = () => {
 
       {outsidePeriod > 0 && (
         <button type="button" onClick={() => setPeriod('ALL')} className="min-h-[44px] text-xs text-slate-300 underline text-left">
-          {`${outsidePeriod === 1 ? '1 boleto fora deste período' : `${outsidePeriod} boletos fora deste período`}. Ver todos`}
+          {`${outsidePeriod === 1 ? '1 boleto em aberto fora deste período' : `${outsidePeriod} boletos em aberto fora deste período`}. Ver todos`}
         </button>
       )}
 
@@ -432,7 +449,7 @@ export const MobileBoletos: React.FC = () => {
                 <span>Valor (R$)</span>
                 <input type="number" step="0.01" max={payingTx.amount} value={paymentAmount} onChange={e => setPaymentAmount(Math.min(parseFloat(e.target.value) || 0, payingTx.amount))} className={inputClass} />
               </label>
-              <p className="text-sm text-slate-300" data-testid="payment-date-today">Data do pagamento: <strong className="text-white">hoje, {formatDisplayDate(formatISO(new Date()))}</strong></p>
+              <p className="text-sm text-slate-300" data-testid="payment-date-today">Data do pagamento: <strong className="text-white">hoje, {formatDisplayDate(today)}</strong></p>
               <label className="block text-xs text-slate-300 space-y-1">
                 <span>Observações</span>
                 <input type="text" value={paymentNotes} onChange={e => setPaymentNotes(e.target.value)} maxLength={PAYMENT_NOTES_MAX} placeholder="Ex: Pago via app" className={inputClass} />

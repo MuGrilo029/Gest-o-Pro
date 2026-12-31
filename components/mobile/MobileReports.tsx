@@ -2,7 +2,8 @@ import React, { Suspense, useMemo, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { formatCurrency, formatDisplayDate, isInRange } from '../../lib/utils';
-import { isAfterThisMonth } from '../../lib/recurringDates';
+import type { Transaction } from '../../types';
+import { splitExpenses } from '../../lib/expenseTotals';
 import { stagnantProducts } from '../../lib/reportCalc';
 import { isDirectCost, matchCategory } from '../../lib/reportRules';
 import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../../lib/salesSeries';
@@ -131,14 +132,9 @@ export const MobileReports: React.FC = () => {
     const stagnant = stagnantProducts(prods, sales || [], today);
 
     // Despesas por grupo (sem custos diretos, como no desktop)
-    const allExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && inPeriod(t.dueDate));
+    const allExpenses: Transaction[] = (transactions || []).filter(t => t.type === 'EXPENSE' && inPeriod(t.dueDate));
     // As contas fixas do ano já ficam gravadas: as de depois deste mês não entram no total.
-    const isFuture = (t: { status: string; dueDate: string }) => t.status !== 'PAID' && isAfterThisMonth(t.dueDate);
-    const expFuture = allExpenses.filter(isFuture).reduce((a, t) => a + (Number(t.amount) || 0), 0);
-    const expenseTrans = allExpenses.filter(t => !isFuture(t));
-    const expTotal = expenseTrans.reduce((a, t) => a + (Number(t.amount) || 0), 0);
-    const expPaid = expenseTrans.filter(t => t.status === 'PAID').reduce((a, t) => a + (Number(t.amount) || 0), 0);
-    const expPending = expenseTrans.filter(t => t.status === 'PENDING' || t.status === 'LATE').reduce((a, t) => a + (Number(t.amount) || 0), 0);
+    const { counted: expenseTrans, total: expTotal, paid: expPaid, pending: expPending, future: expFuture } = splitExpenses(allExpenses);
     const byGroup = new Map<string, number>();
     for (const t of expenseTrans) {
       if (t.status !== 'PAID') continue;

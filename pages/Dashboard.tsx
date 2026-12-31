@@ -3,7 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
 import { Card, Button, Input } from '../components/UI';
 import { parseISO, isInRange as utilsIsInRange, yearOptions } from '../lib/utils';
-import { isAfterThisMonth } from '../lib/recurringDates';
+import { splitExpenses } from '../lib/expenseTotals';
 import {
   DollarSign,
   Package,
@@ -134,7 +134,8 @@ export const Dashboard: React.FC = () => {
     const filteredSales = (sales || []).filter(s => isInRange(s.date, start, end));
 
     const income = filteredTrans.filter(t => t.type === 'INCOME' && t.status === 'PAID').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    const expenses = filteredTrans.filter(t => t.type === 'EXPENSE' && t.status === 'PAID').reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    // Contas fixas do ano já nascem em aberto: as de depois deste mês ficam à parte.
+    const { paid: expenses, pending: pendingExpenses, future: futureExpenses } = splitExpenses(filteredTrans.filter(t => t.type === 'EXPENSE'));
 
     // Contagem de vendas e itens (considerando apenas vendas não canceladas)
     const activeSales = filteredSales.filter(s => s.status !== 'CANCELLED');
@@ -149,10 +150,6 @@ export const Dashboard: React.FC = () => {
     const ticketMedia = salesCount > 0 ? revenue / salesCount : 0;
 
     const pendingIncome = filteredTrans.filter(t => t.type === 'INCOME' && (t.status === 'PENDING' || t.status === 'LATE')).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    // Contas fixas do ano já nascem em aberto: as de depois deste mês ficam à parte.
-    const openExpenses = filteredTrans.filter(t => t.type === 'EXPENSE' && (t.status === 'PENDING' || t.status === 'LATE'));
-    const futureExpenses = openExpenses.filter(t => isAfterThisMonth(t.dueDate)).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    const pendingExpenses = openExpenses.filter(t => !isAfterThisMonth(t.dueDate)).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
     const cmv = filteredTrans.filter(t => t.type === 'EXPENSE' && t.status === 'PAID').filter(t => {
         const category = matchCategory(t.category || '', categories || []);
