@@ -269,6 +269,8 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
     onConfirm('OUTSOURCED', specs);
   };
 
+  const legacyDescription = cleanLegacyChecklistText(legacyCustomSpecs?.description || '').trim();
+
   return (
     <div className="space-y-4 max-h-[80vh] overflow-y-auto p-1 custom-scrollbar">
       <div className="p-3 bg-wine-50 dark:bg-slate-700/50 rounded border border-wine-100 dark:border-slate-600">
@@ -312,9 +314,9 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
                   <p className="text-xs font-bold uppercase text-amber-900 dark:text-amber-200">
                     Dados do modelo anterior{legacyCustomSpecs.modelName ? `: ${legacyCustomSpecs.modelName}` : ''}
                   </p>
-                  {legacyCustomSpecs.description && (
+                  {legacyDescription && (
                     <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line">
-                      <span className="font-semibold">Descrição:</span> {cleanLegacyChecklistText(legacyCustomSpecs.description)}
+                      <span className="font-semibold">Descrição:</span> {legacyDescription}
                     </p>
                   )}
                   {legacyCustomSpecs.measures && (

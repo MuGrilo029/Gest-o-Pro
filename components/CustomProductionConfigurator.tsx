@@ -376,15 +376,12 @@ export const cleanLegacyChecklistText = (description: string): string =>
     .join('\n');
 
 /** Nome da categoria ou subcategoria, com os itens marcados do checklist na mesma linha ("Tipo: Soft"). */
-const AnswerSectionTitle: React.FC<{ name: string; checked: string[]; className: string }> = ({ name, checked, className }) =>
-  checked.length > 0 ? (
-    <p className="text-xs">
-      <span className="font-semibold text-slate-600 dark:text-slate-300">{name}:</span>{' '}
-      <span className="text-slate-800 dark:text-white">{checked.join(', ')}</span>
-    </p>
-  ) : (
-    <p className={`font-bold uppercase ${className}`}>{name}</p>
-  );
+const AnswerSectionTitle: React.FC<{ name: string; checked: string[]; className: string }> = ({ name, checked, className }) => (
+  <p className="text-xs">
+    <span className={`font-bold uppercase ${className}`}>{name}{checked.length > 0 && ':'}</span>
+    {checked.length > 0 && <span className="text-slate-800 dark:text-white"> {checked.join(', ')}</span>}
+  </p>
+);
 
 const AnswerFieldsGrid: React.FC<{ fields: { id: string; label: string; value: string }[] }> = ({ fields }) => (
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">

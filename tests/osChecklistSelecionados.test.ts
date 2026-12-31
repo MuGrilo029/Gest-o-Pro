@@ -24,7 +24,7 @@ vi.mock('../store', () => ({
 import { Production } from '../pages/Production';
 import { MobileProduction } from '../components/mobile/MobileProduction';
 import { ServiceConfigForm } from '../components/ServiceConfigForm';
-import { ConfigModel, cleanLegacyChecklistText } from '../components/CustomProductionConfigurator';
+import { ConfigModel, ModelAnswersDetails, cleanLegacyChecklistText } from '../components/CustomProductionConfigurator';
 import { buildCustomSpecs } from '../components/CustomProductionBoard';
 
 const modelo: ConfigModel = {
@@ -34,7 +34,7 @@ const modelo: ConfigModel = {
       id: 'b1', name: 'Espuma',
       categories: [
         { id: 'tipo', name: 'Tipo', fields: [], checklist: ['Soft', 'Selada'] },
-        { id: 'esp', name: 'Espessura', fields: [], checklist: ['10', '15', '20'] },
+        { id: 'esp', name: 'Espessura', fields: [], checklist: ['Fina', 'Média', 'Grossa'] },
       ],
     },
     {
@@ -88,9 +88,9 @@ describe.each(telas)('checklist da OS sob medida: %s', (tela, abrir) => {
     abrirOS(novaOS({ 'tipo:check:0': true, 'esp:check:2': true }));
     const t = texto();
     expect(t).toContain('Tipo: Soft');
-    expect(t).toContain('Espessura: 20');
+    expect(t).toContain('Espessura: Grossa');
     expect(vezes(t, 'Tipo')).toBe(1);
-    expect(t).not.toMatch(/Selada|10|15/);
+    expect(t).not.toMatch(/Selada|Fina|Média/);
   });
 
   it('várias marcadas: separadas por vírgula', () => {
@@ -117,9 +117,36 @@ describe.each(telas)('checklist da OS sob medida: %s', (tela, abrir) => {
   it('OS antiga sem snapshot: limpa a descrição gravada', () => {
     abrirOS({
       custom: true, modelName: 'Almofada', modelVersion: 1,
-      description: 'Modelo: Almofada (v1)\nCor: Azul\nTipo - Checklist: ✓ Soft, ○ Selada\nEspessura - Checklist: ○ 10, ○ 15\nDimensões / Braço - Checklist: ✓ Aprovado, ✓ Refazer',
+      description: 'Modelo: Almofada (v1)\nCor: Azul\nTipo - Checklist: ✓ Soft, ○ Selada\nEspessura - Checklist: ○ Fina, ○ Média\nDimensões / Braço - Checklist: ✓ Aprovado, ✓ Refazer',
     });
     expect(texto()).toContain('Modelo: Almofada (v1)\nCor: Azul\nTipo: Soft\nDimensões / Braço: Aprovado, Refazer');
+  });
+});
+
+describe('título com checklist marcado e campos', () => {
+  it('o nome mantém o visual de título, diferente do rótulo dos campos', () => {
+    const cor = { id: 'cor', label: 'Cor', type: 'text' as const, required: false };
+    const lado = { id: 'lado', label: 'Lado', type: 'text' as const, required: false };
+    const misto: ConfigModel = {
+      ...modelo,
+      blocks: [{
+        id: 'b1', name: 'Espuma',
+        categories: [
+          { id: 'tipo', name: 'Tipo', fields: [cor], checklist: ['Soft', 'Selada'], subcategories: [{ id: 'braco', name: 'Braço', fields: [lado], checklist: ['Aprovado'] }] },
+          { id: 'acab', name: 'Acabamento', fields: [{ ...cor, id: 'linha', label: 'Linha' }], checklist: ['Conferido'], subcategories: [{ id: 'pe', name: 'Pé', fields: [{ ...lado, id: 'altura', label: 'Altura' }], checklist: ['Conferido'] }] },
+        ],
+      }],
+    };
+    const { container } = render(React.createElement(ModelAnswersDetails, {
+      model: misto,
+      answers: { cor: 'Azul', lado: 'Direito', linha: 'Branca', altura: 'Baixo', 'tipo:check:0': true, 'braco:check:0': true },
+    }));
+    expect(container.textContent).toContain('Tipo: SoftCor: AzulBraço: AprovadoLado: Direito');
+    // Mesmo visual da categoria e da subcategoria sem nada marcado
+    expect(screen.getByText('Tipo:').className).toBe(screen.getByText('Acabamento').className);
+    expect(screen.getByText('Braço:').className).toBe(screen.getByText('Pé').className);
+    expect(screen.getByText('Tipo:').className).toContain('font-bold');
+    expect(screen.getByText('Tipo:').className).not.toBe(screen.getByText('Cor:').className);
   });
 });
 
@@ -137,5 +164,15 @@ describe('texto antigo do checklist', () => {
     }));
     expect(container.textContent).toContain('Descrição: Tipo: Soft');
     expect(container.textContent).not.toMatch(/[✓○]|Selada/);
+  });
+
+  it('formulário de serviço não mostra "Descrição:" quando nada estava marcado', () => {
+    const { container } = render(React.createElement(ServiceConfigForm, {
+      item: { id: 'p1', name: 'Almofada' } as any,
+      initialSpecs: JSON.stringify({ custom: true, description: 'Tipo - Checklist: ○ Soft, ○ Selada', measures: '2 x 3 m' }),
+      onConfirm: () => {},
+    }));
+    expect(container.textContent).toContain('Medidas: 2 x 3 m');
+    expect(container.textContent).not.toContain('Descrição:');
   });
 });
