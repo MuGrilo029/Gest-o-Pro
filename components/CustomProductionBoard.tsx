@@ -56,7 +56,11 @@ export const resolveOrderDetailModel = (
   if (!spec) return undefined;
   if (spec.modelSnapshot) return spec.modelSnapshot;
   if (!spec.modelId) return undefined;
-  return storeModels.find(m => m.id === spec.modelId);
+  // Sem snapshot, o modelo vivo só serve se for exatamente a versão usada no pedido.
+  // Se ele mudou, o chamador cai no spec.description gravado na OS.
+  const live = storeModels.find(m => m.id === spec.modelId);
+  if (!live || live.version !== spec.modelVersion) return undefined;
+  return live;
 };
 
 export const resolveFallbackDescription = (spec: CustomSpecs | null): string => {

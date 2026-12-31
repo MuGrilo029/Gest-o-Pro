@@ -270,4 +270,25 @@ describe('Configurador de Produção sob medida', () => {
     expect(fallback).toContain('Dimensões - Checklist: ✓ Medidas confirmadas');
     expect(fallback).toContain('Dimensões / Braço - Checklist: ○ Braço aprovado');
   });
+
+  it('OS sem snapshot não usa o modelo vivo quando a versão mudou e cai na descrição gravada', () => {
+    const legacySpec = {
+      custom: true as const,
+      description: 'Modelo: Sofá sob medida (v2)\nReferência: Sala',
+      measures: '',
+      material: '',
+      modelId: 'm1',
+      modelName: 'Sofá sob medida',
+      modelVersion: 2,
+      answers: { 'f-text': 'Sala' },
+    };
+
+    // Mesma versão: o modelo vivo ainda descreve a OS
+    expect(resolveOrderDetailModel(legacySpec, [sampleModel])).toBe(sampleModel);
+
+    // Modelo editado depois (v3): não reinterpreta as respostas antigas com a estrutura nova
+    const editedLive = { ...sampleModel, version: 3 };
+    expect(resolveOrderDetailModel(legacySpec, [editedLive])).toBeUndefined();
+    expect(resolveFallbackDescription(legacySpec)).toBe('Modelo: Sofá sob medida (v2)\nReferência: Sala');
+  });
 });
