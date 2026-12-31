@@ -160,13 +160,11 @@ describe('Configurador de Produção sob medida', () => {
     expect(sections).toHaveLength(1);
     expect(sections[0].name).toBe('Briefing');
     expect(sections[0].categories[0].fields).toEqual([{ id: 'f-text', label: 'Referência', value: 'Sala' }]);
-    expect(sections[0].categories[0].checklist).toEqual([{ label: 'Medidas confirmadas', checked: true }]);
+    expect(sections[0].categories[0].checklist).toEqual(['Medidas confirmadas']);
     expect(sections[0].categories[0].subcategories[0].fields).toEqual([
       { id: 'f-measure', label: 'Largura do braço', value: '15 cm' },
     ]);
-    expect(sections[0].categories[0].subcategories[0].checklist).toEqual([
-      { label: 'Braço aprovado', checked: false },
-    ]);
+    expect(sections[0].categories[0].subcategories[0].checklist).toEqual([]);
   });
 
   it('impede publicação de bloco + categoria + checklist sem campos e incrementa versão ao editar publicado', () => {
@@ -218,8 +216,11 @@ describe('Configurador de Produção sob medida', () => {
     expect(parsed?.modelName).toBe('Sofá sob medida');
     expect(parsed?.modelVersion).toBe(2);
     expect(parsed?.modelSnapshot).toBeDefined();
-    expect(parsed?.description).toContain('Dimensões - Checklist: ✓ Medidas confirmadas');
-    expect(parsed?.description).toContain('Dimensões / Braço - Checklist: ○ Braço aprovado');
+    expect(parsed?.description?.split('\n')).toContain('Dimensões: Medidas confirmadas');
+    expect(parsed?.description).not.toMatch(/[✓○]|Checklist|Braço aprovado/);
+    // O que não foi marcado some só do texto: snapshot e respostas continuam inteiros
+    expect(parsed?.modelSnapshot?.blocks[0].categories[0].subcategories?.[0].checklist).toEqual(['Braço aprovado']);
+    expect(parsed?.answers).toEqual(answers);
 
     const editedModel: ConfigModel = {
       ...sampleModel,
@@ -256,20 +257,18 @@ describe('Configurador de Produção sob medida', () => {
 
     const sections = buildModelAnswerSections(detailFromDeleted, parsed?.answers);
     expect(sections[0].categories[0].fields).toEqual([{ id: 'f-text', label: 'Referência', value: 'Sala' }]);
-    expect(sections[0].categories[0].checklist).toEqual([{ label: 'Medidas confirmadas', checked: true }]);
+    expect(sections[0].categories[0].checklist).toEqual(['Medidas confirmadas']);
     expect(sections[0].categories[0].subcategories[0].fields).toEqual([
       { id: 'f-measure', label: 'Largura do braço', value: '15 cm' },
     ]);
-    expect(sections[0].categories[0].subcategories[0].checklist).toEqual([
-      { label: 'Braço aprovado', checked: false },
-    ]);
+    expect(sections[0].categories[0].subcategories[0].checklist).toEqual([]);
 
     const fallback = resolveFallbackDescription(parsed);
     expect(parsed?.measures).toContain('Largura do braço: 15 cm');
     expect(fallback).toContain('Modelo: Sofá sob medida (v2)');
     expect(fallback).toContain('Referência: Sala');
-    expect(fallback).toContain('Dimensões - Checklist: ✓ Medidas confirmadas');
-    expect(fallback).toContain('Dimensões / Braço - Checklist: ○ Braço aprovado');
+    expect(fallback.split('\n')).toContain('Dimensões: Medidas confirmadas');
+    expect(fallback).not.toMatch(/[✓○]|Checklist|Braço aprovado/);
   });
 
   it('snapshot sem respostas não mostra seções vazias e cai na descrição gravada', () => {

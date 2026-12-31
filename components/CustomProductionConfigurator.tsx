@@ -161,14 +161,16 @@ export interface ModelAnswerSubcategorySection {
   id: string;
   name: string;
   fields: { id: string; label: string; value: string }[];
-  checklist: { label: string; checked: boolean }[];
+  /** Só os itens marcados. */
+  checklist: string[];
 }
 
 export interface ModelAnswerCategorySection {
   id: string;
   name: string;
   fields: { id: string; label: string; value: string }[];
-  checklist: { label: string; checked: boolean }[];
+  /** Só os itens marcados. */
+  checklist: string[];
   subcategories: ModelAnswerSubcategorySection[];
 }
 
@@ -179,6 +181,10 @@ export interface ModelAnswerBlockSection {
   fields: { id: string; label: string; value: string }[];
   categories: ModelAnswerCategorySection[];
 }
+
+/** Itens marcados do checklist da categoria ou subcategoria `ownerId`. */
+const checkedItems = (items: string[], ownerId: string, answers: CustomProductionAnswers): string[] =>
+  items.filter((_, idx) => answers[`${ownerId}:check:${idx}`] === true);
 
 export const buildModelAnswerSections = (
   model: ConfigModel | undefined,
@@ -196,20 +202,14 @@ export const buildModelAnswerSections = (
       const catFields = category.fields
         .map(field => ({ id: field.id, label: field.label, value: formatAnswerValue(field, answers[field.id]) }))
         .filter(item => item.value.length > 0);
-      const catChecklist = category.checklist.map((label, idx) => ({
-        label,
-        checked: answers[`${category.id}:check:${idx}`] === true,
-      }));
+      const catChecklist = checkedItems(category.checklist, category.id, answers);
       const subcategories: ModelAnswerSubcategorySection[] = [];
 
       for (const sub of category.subcategories || []) {
         const subFields = sub.fields
           .map(field => ({ id: field.id, label: field.label, value: formatAnswerValue(field, answers[field.id]) }))
           .filter(item => item.value.length > 0);
-        const subChecklist = sub.checklist.map((label, idx) => ({
-          label,
-          checked: answers[`${sub.id}:check:${idx}`] === true,
-        }));
+        const subChecklist = checkedItems(sub.checklist, sub.id, answers);
         if (subFields.length > 0 || subChecklist.length > 0) {
           subcategories.push({ id: sub.id, name: sub.name, fields: subFields, checklist: subChecklist });
         }
@@ -329,12 +329,9 @@ export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomPro
     lines.push(`${prefix ? `${prefix} - ` : ''}${field.label}: ${formatted}`);
   };
 
-  const formatChecklistLine = (items: string[], idPrefix: string, labelPrefix: string) => {
-    if (items.length === 0) return;
-    const formattedItems = items.map(
-      (item, idx) => `${answers[`${idPrefix}:check:${idx}`] === true ? '✓' : '○'} ${item}`
-    );
-    lines.push(`${labelPrefix} - Checklist: ${formattedItems.join(', ')}`);
+  const formatChecklistLine = (items: string[], ownerId: string, label: string) => {
+    const checked = checkedItems(items, ownerId, answers);
+    if (checked.length > 0) lines.push(`${label}: ${checked.join(', ')}`);
   };
 
   for (const block of model.blocks) {
@@ -361,6 +358,33 @@ export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomPro
     material: materials.join(' · '),
   };
 };
+
+/**
+ * Descrição gravada no formato antigo ("Tipo - Checklist: ✓ Soft, ○ Selada") para exibição: "Tipo: Soft".
+ * Linha de checklist sem item marcado some; as demais ficam como estão.
+ */
+export const cleanLegacyChecklistText = (description: string): string =>
+  description
+    .split('\n')
+    .flatMap(line => {
+      const match = line.match(/^(.+) - Checklist: ([✓○] .*)$/);
+      if (!match) return [line];
+      // Separa só na vírgula seguida de marca: o nome do item pode ter vírgula.
+      const checked = match[2].split(/, (?=[✓○] )/).filter(item => item.startsWith('✓')).map(item => item.slice(2));
+      return checked.length > 0 ? [`${match[1]}: ${checked.join(', ')}`] : [];
+    })
+    .join('\n');
+
+/** Nome da categoria ou subcategoria, com os itens marcados do checklist na mesma linha ("Tipo: Soft"). */
+const AnswerSectionTitle: React.FC<{ name: string; checked: string[]; className: string }> = ({ name, checked, className }) =>
+  checked.length > 0 ? (
+    <p className="text-xs">
+      <span className="font-semibold text-slate-600 dark:text-slate-300">{name}:</span>{' '}
+      <span className="text-slate-800 dark:text-white">{checked.join(', ')}</span>
+    </p>
+  ) : (
+    <p className={`font-bold uppercase ${className}`}>{name}</p>
+  );
 
 const AnswerFieldsGrid: React.FC<{ fields: { id: string; label: string; value: string }[] }> = ({ fields }) => (
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
@@ -391,46 +415,14 @@ export const ModelAnswersDetails: React.FC<{
             {block.fields.length > 0 && <AnswerFieldsGrid fields={block.fields} />}
             {block.categories.map(category => (
               <div key={category.id} className="space-y-1.5">
-                <p className="text-xs font-bold uppercase text-wine-900 dark:text-wine-300">{category.name}</p>
+                <AnswerSectionTitle name={category.name} checked={category.checklist} className="text-xs text-wine-900 dark:text-wine-300" />
                 {category.fields.length > 0 && <AnswerFieldsGrid fields={category.fields} />}
                 {category.subcategories.map(sub => (
                   <div key={sub.id} className="pl-2.5 border-l-2 border-wine-100 dark:border-slate-600 space-y-1 mt-1">
-                    <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">{sub.name}</p>
+                    <AnswerSectionTitle name={sub.name} checked={sub.checklist} className="text-[11px] text-slate-500 dark:text-slate-400" />
                     {sub.fields.length > 0 && <AnswerFieldsGrid fields={sub.fields} />}
-                    {sub.checklist.length > 0 && (
-                      <div className="flex flex-wrap gap-2 pt-0.5">
-                        {sub.checklist.map((item, idx) => (
-                          <span
-                            key={idx}
-                            className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded ${
-                              item.checked
-                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                                : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'
-                            }`}
-                          >
-                            {item.checked ? '✓' : '○'} {item.label}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 ))}
-                {category.checklist.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {category.checklist.map((item, idx) => (
-                      <span
-                        key={idx}
-                        className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded ${
-                          item.checked
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                            : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'
-                        }`}
-                      >
-                        {item.checked ? '✓' : '○'} {item.label}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
             ))}
           </div>

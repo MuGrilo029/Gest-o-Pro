@@ -11,6 +11,7 @@ import {
   ModelFieldsRenderer,
   ModelsLoadStatus,
   buildModelSnapshot,
+  cleanLegacyChecklistText,
   collectRequiredFields,
   isAnswerFilled,
 } from './CustomProductionConfigurator';
@@ -313,7 +314,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
                   </p>
                   {legacyCustomSpecs.description && (
                     <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line">
-                      <span className="font-semibold">Descrição:</span> {legacyCustomSpecs.description}
+                      <span className="font-semibold">Descrição:</span> {cleanLegacyChecklistText(legacyCustomSpecs.description)}
                     </p>
                   )}
                   {legacyCustomSpecs.measures && (

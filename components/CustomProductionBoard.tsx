@@ -13,6 +13,7 @@ import {
   ModelsLoadStatus,
   buildModelSnapshot,
   buildModelAnswerSections,
+  cleanLegacyChecklistText,
   formatModelAnswersSummary,
 } from './CustomProductionConfigurator';
 
@@ -76,7 +77,7 @@ export const resolveFallbackDescription = (spec: CustomSpecs | null): string => 
   if (spec.modelSnapshot && spec.answers) {
     return formatModelAnswersSummary(spec.modelSnapshot, spec.answers).description;
   }
-  return spec.description || '-';
+  return cleanLegacyChecklistText(spec.description || '') || '-';
 };
 
 /** Medidas e material: do snapshot quando houver, senão do resumo gravado na OS. */
