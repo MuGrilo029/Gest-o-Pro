@@ -89,9 +89,22 @@ export const collectRequiredFields = (model?: ConfigModel): ConfigField[] => {
   return fields;
 };
 
+/** Itens digitados separados por vírgula. Itens repetidos (ignorando maiúsculas) sinalizam erro: o checklist exige itens distintos. */
+export const parseChecklistItemsInput = (raw: string): { items: string[]; hasDuplicate: boolean } => {
+  const items = raw.split(',').map(s => s.trim()).filter(Boolean);
+  const seen = new Set<string>();
+  let hasDuplicate = false;
+  for (const item of items) {
+    const key = item.toLocaleLowerCase('pt-BR');
+    if (seen.has(key)) hasDuplicate = true;
+    seen.add(key);
+  }
+  return { items, hasDuplicate };
+};
+
 export const isAnswerFilled = (field: ConfigField, value: string | boolean | string[] | undefined): boolean => {
   if (field.type === 'checklist') {
-    const items = field.checklistItems && field.checklistItems.length > 0 ? field.checklistItems : [field.label];
+    const items = field.checklistItems && field.checklistItems.length > 0 ? [...new Set(field.checklistItems)] : [field.label];
     if (Array.isArray(value)) return items.every(item => value.includes(item));
     return value === true;
   }
@@ -1293,7 +1306,11 @@ export const CustomProductionConfigurator: React.FC = () => {
                                   className="w-full text-xs px-2 py-1 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
                                   value={(field.checklistItems || []).join(', ')}
                                   onChange={e => {
-                                    const items = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                                    const { items, hasDuplicate } = parseChecklistItemsInput(e.target.value);
+                                    if (hasDuplicate) {
+                                      alertDialog('Itens do checklist não podem se repetir. Ajuste os itens duplicados.');
+                                      return;
+                                    }
                                     updateTargetFields(fields =>
                                       fields.map(f => (f.id === field.id ? { ...f, checklistItems: items } : f))
                                     );
