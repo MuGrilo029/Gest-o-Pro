@@ -135,6 +135,31 @@ test.describe('contas fixas no computador', () => {
     await expect(linha(page, 'Aluguel').getByText('1.600,00', { exact: true })).toHaveCount(9);
   });
 
+  test('logo depois de editar, a lista antiga não abre outra edição nem acusa mudança em outro aparelho', async ({ page, db }) => {
+    const mock = ligar(db);
+    const rule = semear(mock);
+    await abrir(page);
+    await page.getByRole('button', { name: 'Contas fixas' }).click();
+    const encerrar = linha(page, 'Aluguel').getByRole('button', { name: /encerrar ou mudar o fim/i });
+    await linha(page, 'Aluguel').getByRole('button', { name: 'Editar Aluguel' }).click();
+    const edit = page.getByRole('dialog', { name: 'Editar conta fixa' });
+    await edit.getByLabel(/valor/i).fill('1600');
+    await edit.getByRole('button', { name: 'Ver o que muda' }).click();
+    // Recarga da lista lenta: a regra na tela ainda é a versão anterior.
+    await page.route(/\/rest\/v1\/recurring_bills\?/, async route => {
+      await new Promise(r => setTimeout(r, 1500));
+      await route.fallback();
+    });
+    await edit.getByRole('button', { name: 'Confirmar mudança' }).click();
+    await expect(edit).toHaveCount(0);
+    expect(rule.version).toBe(2);
+    await encerrar.click();
+    const fim = page.getByRole('dialog', { name: 'Encerrar ou mudar o fim' });
+    await fim.getByRole('button', { name: 'Ver o que muda' }).click();
+    await expect(fim.getByRole('button', { name: 'Confirmar' })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/mudou em outra aba ou aparelho/i)).toHaveCount(0);
+  });
+
   test('encerrar remove só as em aberto depois do fim; cancelar a que não começou', async ({ page, db }) => {
     const mock = ligar(db);
     semear(mock);
@@ -229,6 +254,7 @@ test.describe('contas fixas no computador', () => {
     await form.getByRole('button', { name: /^salvar/i }).click();
     await expect(form).toHaveCount(0);
     expect(contas(mock, 'Avulsa')).toHaveLength(1);
+    expect(chamadas(mock, 'generate_my_recurring_bills')).toHaveLength(0);
   });
 });
 
