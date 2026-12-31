@@ -352,7 +352,9 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
         </div>
         <div className="flex items-center gap-3">
           {customProductionEnabled && <ProductionModeTabs mode={mode} onChange={onModeChange} />}
-          <Button onClick={() => setShowForm(true)} className="flex items-center gap-2"><Plus size={18} /> Nova produção</Button>
+          {customProductionEnabled && (
+            <Button onClick={() => setShowForm(true)} className="flex items-center gap-2"><Plus size={18} /> Nova produção</Button>
+          )}
         </div>
       </div>
 

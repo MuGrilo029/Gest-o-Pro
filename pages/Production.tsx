@@ -243,7 +243,8 @@ export const Production: React.FC = () => {
 
   // --- FILTRAGEM ---
   const filteredOrders = productionOrders.filter(o => {
-    // Pedidos sob medida têm o próprio quadro (aba "Sob medida")
+    // Pedidos sob medida têm o próprio quadro (aba "Sob medida"). Com o módulo desligado eles não aparecem
+    // em nenhum quadro: os dados ficam no banco e voltam ao religar o módulo.
     if (parseCustomSpecs(o.specs)) return false;
 
     // Filtro de Texto
