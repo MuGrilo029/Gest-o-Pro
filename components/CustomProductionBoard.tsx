@@ -147,7 +147,8 @@ const resolveAttachmentUrl = async (ref: string): Promise<string | null> => {
 
 export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onModeChange: (m: 'STANDARD' | 'CUSTOM') => void }> = ({ mode, onModeChange }) => {
   const { productionOrders, deliveries, customers, addProductionOrder, updateProductionOrderStatus, updateDeliveryStatus, addNotification, navigateTo } = useAppStore();
-  const { activeStore } = useStore();
+  const { activeStore, isModuleEnabled } = useStore();
+  const customProductionEnabled = isModuleEnabled('custom_production');
   const [attachmentUrls, setAttachmentUrls] = useState<Record<number, string | null>>({});
   const [showForm, setShowForm] = useState(false);
   const [selected, setSelected] = useState<ProductionOrder | null>(null);
@@ -336,7 +337,7 @@ export const CustomProductionBoard: React.FC<{ mode: 'STANDARD' | 'CUSTOM'; onMo
           <p className="text-wine-ink dark:text-slate-400 text-sm mt-1">Acompanhe cada pedido: orçado, em produção, pronto e entregue.</p>
         </div>
         <div className="flex items-center gap-3">
-          <ProductionModeTabs mode={mode} onChange={onModeChange} />
+          {customProductionEnabled && <ProductionModeTabs mode={mode} onChange={onModeChange} />}
           <Button onClick={() => setShowForm(true)} className="flex items-center gap-2"><Plus size={18} /> Nova produção</Button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import { useAppStore } from '../store';
+import { useStore } from '../contexts/StoreContext';
 import { Card, Badge, Button, Input, formatPhone, confirmDialog, alertDialog } from '../components/UI';
 import { Wrench, CheckCircle, Clock, PlayCircle, ArrowRight, ArrowLeft, FileText, Image as ImageIcon, User, MapPin, Phone, Calendar, ZoomIn, X, Search, Printer, Plus } from 'lucide-react';
 import { ProductionOrder, FurnitureSpecs, Product } from '../types';
@@ -184,6 +185,8 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
 
 export const Production: React.FC = () => {
   const { productionOrders, updateProductionOrderStatus, customers, addCustomer, addProductionOrder, addNotification, companySettings } = useAppStore();
+  const { isModuleEnabled } = useStore();
+  const customProductionEnabled = isModuleEnabled('custom_production');
   const [selectedOrder, setSelectedOrder] = useState<ProductionOrder | null>(null);
   const [isImageZoomed, setIsImageZoomed] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -580,7 +583,7 @@ export const Production: React.FC = () => {
   }
 
   // --- CUSTOM (SOB MEDIDA) BOARD VIEW ---
-  if (mode === 'CUSTOM') {
+  if (mode === 'CUSTOM' && customProductionEnabled) {
     return <CustomProductionBoard mode={mode} onModeChange={setMode} />;
   }
 
@@ -599,7 +602,7 @@ export const Production: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <ProductionModeTabs mode={mode} onChange={setMode} />
+            {customProductionEnabled && <ProductionModeTabs mode={mode} onChange={setMode} />}
             <Button onClick={() => setShowManualModal(true)} className="flex items-center gap-2">
               <Plus size={18} /> Nova Produção
             </Button>
