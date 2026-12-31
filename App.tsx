@@ -8,6 +8,7 @@ import { AppView } from './types';
 import { NoStore } from './pages/NoStore';
 import { AccessExpired } from './pages/AccessExpired';
 import { DialogHost } from './components/UI';
+import { useDailyBillGeneration } from './hooks/useDailyBillGeneration';
 import { SubscriptionBanner } from './components/SubscriptionBanner';
 import { Login } from './pages/Login';
 import { NovoLogin } from './pages/NovoLogin';
@@ -188,6 +189,7 @@ const AppContent: React.FC = () => {
     switchStore,
     subscription,
   } = useStore();
+  useDailyBillGeneration();
   // Em tela estreita o menu cobre a tela inteira: começa fechado e abre pelo botão do topo.
   const [isSidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
   // Dono do SaaS fora de uma loja: só o painel de assinaturas.

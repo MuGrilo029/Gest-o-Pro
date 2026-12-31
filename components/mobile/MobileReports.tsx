@@ -2,6 +2,7 @@ import React, { Suspense, useMemo, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { formatCurrency, formatDisplayDate, isInRange } from '../../lib/utils';
+import { isAfterThisMonth } from '../../lib/recurringDates';
 import { stagnantProducts } from '../../lib/reportCalc';
 import { isDirectCost, matchCategory } from '../../lib/reportRules';
 import { buildSalesSeries, computeSalesKpis, SeriesGranularity } from '../../lib/salesSeries';
@@ -49,7 +50,7 @@ const Empty: React.FC<{ text: string }> = ({ text }) => (
  * - Vendas e Clientes: vendas COMPLETED do período.
  * - Estoque: valor (qtd x custo), estoque baixo (qtd <= mínimo) e baixo giro (com saldo e sem venda há mais de 90 dias).
  * - Despesas: despesas pagas do período por grupo, sem custos diretos (como o desktop).
- * - Boletos: boletos a pagar pendentes ou atrasados. As simulações ficam no desktop.
+ * - Boletos: boletos a vencer no período e todos os atrasados. As simulações ficam no desktop.
  */
 export const MobileReports: React.FC = () => {
   const { sales, transactions, products, categories, categoryGroups } = useAppStore();
@@ -130,7 +131,11 @@ export const MobileReports: React.FC = () => {
     const stagnant = stagnantProducts(prods, sales || [], today);
 
     // Despesas por grupo (sem custos diretos, como no desktop)
-    const expenseTrans = (transactions || []).filter(t => t.type === 'EXPENSE' && inPeriod(t.dueDate));
+    const allExpenses = (transactions || []).filter(t => t.type === 'EXPENSE' && inPeriod(t.dueDate));
+    // As contas fixas do ano já ficam gravadas: as de depois deste mês não entram no total.
+    const isFuture = (t: { status: string; dueDate: string }) => t.status !== 'PAID' && isAfterThisMonth(t.dueDate);
+    const expFuture = allExpenses.filter(isFuture).reduce((a, t) => a + (Number(t.amount) || 0), 0);
+    const expenseTrans = allExpenses.filter(t => !isFuture(t));
     const expTotal = expenseTrans.reduce((a, t) => a + (Number(t.amount) || 0), 0);
     const expPaid = expenseTrans.filter(t => t.status === 'PAID').reduce((a, t) => a + (Number(t.amount) || 0), 0);
     const expPending = expenseTrans.filter(t => t.status === 'PENDING' || t.status === 'LATE').reduce((a, t) => a + (Number(t.amount) || 0), 0);
@@ -144,9 +149,9 @@ export const MobileReports: React.FC = () => {
     }
     const groupRows = [...byGroup.entries()].sort((a, b) => b[1] - a[1]);
 
-    // Boletos pendentes ou atrasados (reais)
+    // Boletos a vencer no período, e todos os atrasados (reais)
     const boletos = (transactions || [])
-      .filter(t => t.type === 'EXPENSE' && t.hasBoleto === true && (t.status === 'PENDING' || t.status === 'LATE'))
+      .filter(t => t.type === 'EXPENSE' && t.hasBoleto === true && (t.status === 'LATE' || (t.status === 'PENDING' && inPeriod(t.dueDate))))
       .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
     const boletosTotal = boletos.reduce((a, t) => a + (Number(t.amount) || 0), 0);
 
@@ -154,7 +159,7 @@ export const MobileReports: React.FC = () => {
       revenue, directCosts, grossProfit, opex, netProfit,
       salesRevenue, salesCount: periodSales.length, topProducts, customers, hasSales: periodSales.length > 0,
       stockValue, lowStock, stagnant,
-      expTotal, expPaid, expPending, groupRows,
+      expTotal, expPaid, expPending, expFuture, groupRows,
       boletos, boletosTotal,
     };
   }, [sales, transactions, products, categories, categoryGroups, period]);
@@ -263,6 +268,7 @@ export const MobileReports: React.FC = () => {
             <Kpi label="Total de despesas" value={formatCurrency(data.expTotal)} wide />
             <Kpi label="Pago" value={formatCurrency(data.expPaid)} />
             <Kpi label="Pendente" value={formatCurrency(data.expPending)} />
+            {data.expFuture > 0 && <Kpi label="Vence depois deste mês (fora do total)" value={formatCurrency(data.expFuture)} wide />}
           </div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pagas por grupo (sem custos diretos)</p>
           {data.groupRows.length === 0 ? <Empty text="Nenhuma despesa no período." /> : (
@@ -296,8 +302,8 @@ export const MobileReports: React.FC = () => {
 
       {tab === 'BOLETOS' && (
         <div className="space-y-3">
-          <Kpi label="Boletos pendentes ou atrasados" value={formatCurrency(data.boletosTotal)} />
-          {data.boletos.length === 0 ? <Empty text="Nenhum boleto pendente." /> : (
+          <Kpi label="Boletos do período e todos os atrasados" value={formatCurrency(data.boletosTotal)} />
+          {data.boletos.length === 0 ? <Empty text="Nenhum boleto pendente no período." /> : (
             <ul className="rounded-2xl bg-[#111827]/80 border border-white/10 divide-y divide-white/5 overflow-hidden">
               {data.boletos.map(t => (
                 <li key={t.id} className="px-4 py-3 flex items-center justify-between gap-3">

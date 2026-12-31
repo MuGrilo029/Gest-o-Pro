@@ -2,18 +2,26 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { useStore } from '../../contexts/StoreContext';
 import { useHideBoleto } from '../../hooks/useHideBoleto';
-import { formatDisplayDate, formatISO, getUUID, isInRange as utilsIsInRange } from '../../lib/utils';
+import { formatDisplayDate, formatISO, isInRange as utilsIsInRange } from '../../lib/utils';
 import { Transaction } from '../../types';
 import { useBoletoAccess } from '../../hooks/useBoletoAccess';
 import { PAYMENT_NOTES_MAX, duplicateBoletoDraft, isPayableBoleto, paymentNotesLabel } from '../../lib/boletoActions';
 import { useBoletoUploads } from '../../hooks/useBoletoUploads';
 import { useSingleRun } from '../../hooks/useSingleRun';
 import { BoletoAttachmentField } from './BoletoAttachmentField';
+import { useBillRepeat, type RepeatMode } from '../../hooks/useBillRepeat';
+import { useBillRule } from '../../hooks/useBillRule';
+import type { RecurringBill, RuleFields } from '../../lib/recurringBills';
+import { RepeatFields } from '../recurring/RepeatFields';
+import { RecurringBillsView } from '../recurring/RecurringBillsView';
+import { RuleEditDialog, type OpenBill } from '../recurring/RuleEditDialog';
+import { BillRuleNotice, typedFields } from '../recurring/BillRuleNotice';
 import {
   AlertCircle,
   ArrowDownCircle,
   ArrowUpCircle,
   Calendar,
+  CalendarCheck,
   CheckCircle,
   Clock,
   Copy,
@@ -83,6 +91,16 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const [isPaying, runPayment] = useSingleRun();
   const [isSaving, runSave, isSaveBusy] = useSingleRun();
 
+  // Cadastro novo de despesa: só uma vez, conta fixa ou parcelada. A cópia é sempre uma conta só.
+  const repeat = useBillRepeat(formData, false);
+  const showRepeat = isPayable && !formData.id && !isCopy;
+  const isRule = showRepeat && repeat.mode === 'RECURRING';
+  const isInstallments = showRepeat && repeat.mode === 'INSTALLMENTS';
+  const [showRecurring, setShowRecurring] = useState(false);
+  const [ruleEdit, setRuleEdit] = useState<{ rule: RecurringBill; bill: OpenBill; initial: Partial<RuleFields> } | null>(null);
+  const billRule = useBillRule(showForm && isPayable ? formData.id : undefined, repeat.canRecur);
+  useEffect(() => { setShowRecurring(false); }, [type]);
+
   const selectedMonth = new Date().getMonth();
   const selectedYear = new Date().getFullYear();
 
@@ -121,8 +139,9 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   }), [filteredData]);
 
   // Durante a gravação nenhum outro formulário abre: o fim dela o fecharia e perderia o que foi digitado.
-  const openNewForm = (tx?: Transaction) => {
+  const openNewForm = (tx?: Transaction, mode?: RepeatMode) => {
     if (isSaveBusy()) return;
+    repeat.reset(mode);
     setOpened(tx);
     const today = formatISO(new Date());
     if (tx) {
@@ -146,6 +165,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
 
   const openCopy = (tx: Transaction) => {
     if (isSaveBusy()) return;
+    repeat.reset();
     setFormData(duplicateBoletoDraft(tx));
     setIsCopy(true);
     setShowDeleteConfirm(false);
@@ -164,11 +184,24 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       addNotification('Informe descrição e valor maior que zero.', 'error');
       return;
     }
+    if (showRepeat) {
+      const missing = repeat.problem();
+      if (missing) return repeat.setError(missing);
+    }
+    if (isRule) {
+      await runSave(async () => {
+        if (!await repeat.saveRule()) return; // o motivo aparece no formulário, que fica aberto
+        setShowForm(false);
+        setShowRecurring(true);
+      });
+      return;
+    }
     const todayStr = formatISO(new Date());
     const tx: Transaction = {
       // Mantém os campos que este formulário não mostra (anexo, forma de pagamento, fornecedor, parcelas).
       ...formData,
-      id: formData.id || getUUID(),
+      // O mesmo id em toda tentativa: repetir sem resposta não cria outra conta.
+      id: formData.id || repeat.draftId.current,
       description: formData.description.trim(),
       amount: Number(formData.amount),
       type: isPayable ? 'EXPENSE' : 'INCOME',
@@ -178,6 +211,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
       status: (formData.status as Transaction['status']) || 'PENDING',
       hasBoleto: formData.hasBoleto || false,
       accountType: formData.accountType || 'VARIABLE',
+      ...(isInstallments ? repeat.fields() : {}),
     };
     await runSave(async () => {
       if (formData.id) {
@@ -189,7 +223,8 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
         const saved = await addTransaction(tx);
         finish(tx.attachmentUrl);
         if (!saved) return; // a store já avisou; o formulário fica aberto
-        addNotification(isCopy
+        // Parceladas: a store já disse quantas parcelas criou.
+        if (!isInstallments) addNotification(isCopy
           ? `Cópia salva com vencimento em ${formatDisplayDate(tx.dueDate)}.${hideBoleto ? '' : ' Ela está na tela Boletos.'}`
           : 'Lançamento adicionado!', 'success');
       }
@@ -236,6 +271,13 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
     setShowForm(false);
   };
 
+  // Fecha o formulário da conta e leva o que já foi digitado para a mudança das próximas.
+  const openRuleEdit = () => {
+    if (!billRule || billRule === 'error' || !formData.id || isSaveBusy()) return;
+    setRuleEdit({ rule: billRule.rule, bill: { transactionId: formData.id, month: billRule.month.month }, initial: typedFields(formData, opened) });
+    closeForm();
+  };
+
   const statusBadge = (status: string) => {
     if (status === 'PAID') {
       return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">{isPayable ? 'Pago' : 'Recebido'}</span>;
@@ -250,6 +292,19 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
 
   const inputClass =
     'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50';
+
+  const categoryNames = availableCategories.map(c => c.name);
+  if (showRecurring) {
+    return (
+      <RecurringBillsView
+        mobile
+        categories={categoryNames}
+        allowBoleto={!hideBoleto}
+        onBack={() => setShowRecurring(false)}
+        onNew={() => { setShowRecurring(false); openNewForm(undefined, 'RECURRING'); }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4" data-testid="mobile-financial">
@@ -270,6 +325,12 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
           <span>{isPayable ? 'Nova Despesa' : 'Nova Receita'}</span>
         </button>
       </div>
+
+      {isPayable && repeat.canRecur && (
+        <button type="button" onClick={() => setShowRecurring(true)} className="w-full min-h-[44px] px-4 rounded-xl border border-white/15 text-slate-100 text-sm font-bold flex items-center justify-center gap-1.5">
+          <CalendarCheck size={18} aria-hidden="true" /> Contas fixas
+        </button>
+      )}
 
       {/* Resumo compacto 2x2 */}
       <div className="grid grid-cols-2 gap-2.5">
@@ -474,6 +535,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-3">
+              <BillRuleNotice link={billRule} mobile disabled={isSaving || isUploading} onChangeNext={openRuleEdit} />
               <label className="block text-xs text-slate-300 space-y-1">
                 <span>Descrição *</span>
                 <input
@@ -511,15 +573,16 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
                 </select>
               </label>
 
-              <label className="block text-xs text-slate-300 space-y-1">
-                <span>Vencimento</span>
+              {!isRule && <label className="block text-xs text-slate-300 space-y-1">
+                <span>{isInstallments ? 'Vencimento da 1ª parcela' : 'Vencimento'}</span>
                 <input
                   type="date"
                   value={formData.dueDate ? formData.dueDate.slice(0, 10) : ''}
                   onChange={e => setFormData({ ...formData, dueDate: e.target.value })}
                   className={inputClass}
                 />
-              </label>
+              </label>}
+              {showRepeat && <RepeatFields repeat={repeat} mobile disabled={isSaving} />}
 
               {isCopy && !hideBoleto && (
                 <BoletoAttachmentField
@@ -694,6 +757,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
           </div>
         </div>
       )}
+      {ruleEdit && <RuleEditDialog {...ruleEdit} mobile categories={categoryNames} allowBoleto={!hideBoleto} onDone={() => setRuleEdit(null)} />}
     </div>
   );
 };

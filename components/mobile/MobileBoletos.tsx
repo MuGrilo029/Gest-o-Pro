@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../store';
 import { AttachmentLink } from '../AttachmentLink';
-import { formatDisplayDate, formatISO, getUUID } from '../../lib/utils';
+import { formatDisplayDate, formatISO } from '../../lib/utils';
 import { Transaction } from '../../types';
 import { useStore } from '../../contexts/StoreContext';
 import { useBoletoAccess } from '../../hooks/useBoletoAccess';
@@ -9,9 +9,14 @@ import { PAYMENT_NOTES_MAX, duplicateBoletoDraft, isPayableBoleto, paymentNotesL
 import { useBoletoUploads } from '../../hooks/useBoletoUploads';
 import { useSingleRun } from '../../hooks/useSingleRun';
 import { BoletoAttachmentField } from './BoletoAttachmentField';
+import { useBillRepeat, type RepeatMode } from '../../hooks/useBillRepeat';
+import { monthOf, todayInBrazil } from '../../lib/recurringDates';
+import { RepeatFields } from '../recurring/RepeatFields';
+import { RecurringBillsView } from '../recurring/RecurringBillsView';
 import {
   AlertCircle,
   Calendar,
+  CalendarCheck,
   CheckCircle,
   Clock,
   Copy,
@@ -27,6 +32,8 @@ export const MobileBoletos: React.FC = () => {
   const { transactions, addTransaction, payBoleto, categories, addNotification } = useAppStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'PENDING' | 'LATE' | 'PAID'>('ALL');
+  // Sem limite, as contas do ano inteiro entrariam na lista e nos totais.
+  const [period, setPeriod] = useState<'MONTH' | 'YEAR' | 'ALL'>('MONTH');
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState<Partial<Transaction>>({});
   // Formulário aberto por "Duplicar": nada é gravado antes de Salvar.
@@ -49,18 +56,31 @@ export const MobileBoletos: React.FC = () => {
   const [isPaying, runPayment] = useSingleRun();
   const [isSaving, runSave, isSaveBusy] = useSingleRun();
 
+  // Cadastro novo: só uma vez, conta fixa ou parcelada. A cópia é sempre um boleto só.
+  const repeat = useBillRepeat(formData, true);
+  const isRule = !isCopy && repeat.mode === 'RECURRING';
+  const isInstallments = !isCopy && repeat.mode === 'INSTALLMENTS';
+  const [showRecurring, setShowRecurring] = useState(false);
+
   const supplierCategories = useMemo(
     () => categories.filter(c => c.type === 'SUPPLIER' || c.type === 'EXPENSE').sort((a, b) => a.name.localeCompare(b.name)),
     [categories],
   );
 
-  const boletos = useMemo(() => {
+  const today = todayInBrazil();
+  const matching = useMemo(() => {
     return transactions
       .filter(isPayableBoleto)
       .filter(t => !searchTerm || t.description.toLowerCase().includes(searchTerm.toLowerCase()) || (t.category || '').toLowerCase().includes(searchTerm.toLowerCase()))
       .filter(t => filterStatus === 'ALL' || t.status === filterStatus)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }, [transactions, searchTerm, filterStatus]);
+  // Vencidos aparecem sempre: continuam por pagar.
+  const boletos = useMemo(
+    () => matching.filter(t => period === 'ALL' || t.status === 'LATE' || (period === 'MONTH' ? monthOf(t.dueDate) === monthOf(today) : t.dueDate.slice(0, 4) === today.slice(0, 4))),
+    [matching, period, today],
+  );
+  const outsidePeriod = matching.length - boletos.length;
 
   const totals = useMemo(() => ({
     pending: boletos.filter(b => b.status === 'PENDING').reduce((s, b) => s + b.amount, 0),
@@ -69,9 +89,9 @@ export const MobileBoletos: React.FC = () => {
   }), [boletos]);
 
   // Durante a gravação nenhum outro formulário abre: o fim dela o fecharia e perderia o que foi digitado.
-  const openNew = () => {
+  const openNew = (mode?: RepeatMode) => {
     if (isSaveBusy()) return;
-    const today = formatISO(new Date());
+    repeat.reset(mode);
     setFormData({
       type: 'EXPENSE',
       status: 'PENDING',
@@ -88,6 +108,7 @@ export const MobileBoletos: React.FC = () => {
 
   const openCopy = (tx: Transaction) => {
     if (isSaveBusy()) return;
+    repeat.reset();
     setFormData(duplicateBoletoDraft(tx));
     setIsCopy(true);
     setShowForm(true);
@@ -105,12 +126,23 @@ export const MobileBoletos: React.FC = () => {
       addNotification('Informe descrição e valor do boleto.', 'error');
       return;
     }
+    if (!isCopy) {
+      const missing = repeat.problem();
+      if (missing) return repeat.setError(missing);
+    }
     const today = formatISO(new Date());
     const dueDate = formData.dueDate || today;
     await runSave(async () => {
+      if (isRule) {
+        if (!await repeat.saveRule()) return; // o motivo aparece no formulário, que fica aberto
+        setShowForm(false);
+        setShowRecurring(true);
+        return;
+      }
       const saved = await addTransaction({
         ...formData,
-        id: getUUID(),
+        // O mesmo id em toda tentativa: repetir sem resposta não cria outro boleto.
+        id: repeat.draftId.current,
         description: formData.description.trim(),
         amount: Number(formData.amount),
         type: 'EXPENSE',
@@ -120,10 +152,12 @@ export const MobileBoletos: React.FC = () => {
         status: 'PENDING',
         hasBoleto: true,
         accountType: formData.accountType || 'VARIABLE',
+        ...(isInstallments ? repeat.fields() : {}),
       });
       finish(formData.attachmentUrl);
       if (!saved) return; // a store já avisou; o formulário fica aberto
-      addNotification(isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!', 'success');
+      // Parcelados: a store já disse quantas parcelas criou.
+      if (!isInstallments) addNotification(isCopy ? `Cópia salva com vencimento em ${formatDisplayDate(dueDate)}.` : 'Boleto cadastrado!', 'success');
       setShowForm(false);
     });
   };
@@ -150,6 +184,18 @@ export const MobileBoletos: React.FC = () => {
   const inputClass =
     'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-white/10 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/50';
 
+  if (showRecurring) {
+    return (
+      <RecurringBillsView
+        mobile
+        categories={supplierCategories.map(c => c.name)}
+        allowBoleto
+        onBack={() => setShowRecurring(false)}
+        onNew={() => { setShowRecurring(false); openNew('RECURRING'); }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4" data-testid="mobile-boletos">
       <div className="flex items-center justify-between gap-2">
@@ -162,13 +208,25 @@ export const MobileBoletos: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={openNew}
+          onClick={() => openNew()}
           className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-red-900 via-wine-900 to-rose-900 text-white text-sm font-bold flex items-center gap-1.5 shrink-0"
         >
           <Plus size={18} aria-hidden="true" />
           <span>Novo Boleto</span>
         </button>
       </div>
+
+      {repeat.canRecur && (
+        <button type="button" onClick={() => setShowRecurring(true)} className="w-full min-h-[44px] px-4 rounded-xl border border-white/15 text-slate-100 text-sm font-bold flex items-center justify-center gap-1.5">
+          <CalendarCheck size={18} aria-hidden="true" /> Contas fixas
+        </button>
+      )}
+
+      <select aria-label="Período" value={period} onChange={e => setPeriod(e.target.value as typeof period)} className={inputClass}>
+        <option value="MONTH">Este mês</option>
+        <option value="YEAR">Este ano</option>
+        <option value="ALL">Todos os períodos</option>
+      </select>
 
       <div className="grid grid-cols-3 gap-2">
         <div className="p-3 rounded-2xl bg-[#111827] border border-amber-500/20">
@@ -226,6 +284,12 @@ export const MobileBoletos: React.FC = () => {
           </button>
         )}
       </div>
+
+      {outsidePeriod > 0 && (
+        <button type="button" onClick={() => setPeriod('ALL')} className="min-h-[44px] text-xs text-slate-300 underline text-left">
+          {`${outsidePeriod === 1 ? '1 boleto fora deste período' : `${outsidePeriod} boletos fora deste período`}. Ver todos`}
+        </button>
+      )}
 
       {boletos.length === 0 ? (
         <div className="p-6 rounded-2xl bg-[#111827]/80 border border-white/10 text-center space-y-2">
@@ -326,10 +390,11 @@ export const MobileBoletos: React.FC = () => {
                   {supplierCategories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                 </select>
               </label>
-              <label className="block text-xs text-slate-300 space-y-1">
-                <span>Vencimento</span>
+              {!isRule && <label className="block text-xs text-slate-300 space-y-1">
+                <span>{isInstallments ? 'Vencimento da 1ª parcela' : 'Vencimento'}</span>
                 <input type="date" value={formData.dueDate ? formData.dueDate.slice(0, 10) : ''} onChange={e => setFormData({ ...formData, dueDate: e.target.value })} className={inputClass} />
-              </label>
+              </label>}
+              {!isCopy && <RepeatFields repeat={repeat} mobile disabled={isSaving} />}
               {isCopy ? (
                 <BoletoAttachmentField
                   attachment={formData.attachmentUrl}
@@ -340,7 +405,7 @@ export const MobileBoletos: React.FC = () => {
                   onRemove={() => setFormData(prev => ({ ...prev, attachmentUrl: undefined }))}
                   onError={m => addNotification(m, 'error')}
                 />
-              ) : (
+              ) : !isRule && (
                 <p className="text-[11px] text-slate-400">Anexo de arquivo PDF/imagem do boleto é feito no desktop.</p>
               )}
               <div className="flex justify-end gap-2 pt-2">

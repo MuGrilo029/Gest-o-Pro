@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { useAppStore } from '../store';
 import { Card, Button, Input } from '../components/UI';
 import { parseISO, isInRange as utilsIsInRange, yearOptions } from '../lib/utils';
+import { isAfterThisMonth } from '../lib/recurringDates';
 import {
   DollarSign,
   Package,
@@ -148,7 +149,10 @@ export const Dashboard: React.FC = () => {
     const ticketMedia = salesCount > 0 ? revenue / salesCount : 0;
 
     const pendingIncome = filteredTrans.filter(t => t.type === 'INCOME' && (t.status === 'PENDING' || t.status === 'LATE')).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    const pendingExpenses = filteredTrans.filter(t => t.type === 'EXPENSE' && (t.status === 'PENDING' || t.status === 'LATE')).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    // Contas fixas do ano já nascem em aberto: as de depois deste mês ficam à parte.
+    const openExpenses = filteredTrans.filter(t => t.type === 'EXPENSE' && (t.status === 'PENDING' || t.status === 'LATE'));
+    const futureExpenses = openExpenses.filter(t => isAfterThisMonth(t.dueDate)).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const pendingExpenses = openExpenses.filter(t => !isAfterThisMonth(t.dueDate)).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
     const cmv = filteredTrans.filter(t => t.type === 'EXPENSE' && t.status === 'PAID').filter(t => {
         const category = matchCategory(t.category || '', categories || []);
@@ -156,7 +160,7 @@ export const Dashboard: React.FC = () => {
         return isDirectCost(category, t.category || '', group?.name);
     }).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
-    return { income, expenses, balance, margin, ticketMedia, salesCount, itemsCount, revenue, pendingIncome, pendingExpenses, cmv };
+    return { income, expenses, balance, margin, ticketMedia, salesCount, itemsCount, revenue, pendingIncome, pendingExpenses, futureExpenses, cmv };
   };
 
   const currentStats = useMemo(() => getStats(startDate, endDate), [transactions, sales, timeRange, selectedMonth, selectedYear, customStart, customEnd, categories, categoryGroups]);
@@ -353,6 +357,9 @@ export const Dashboard: React.FC = () => {
           <MetricMiniCard label="Despesas" value={currentStats.expenses} prevValue={prevStats.expenses} icon={<ArrowDownCircle size={14} />} isCurrency inverseColor />
           <MetricMiniCard label="A Receber" value={currentStats.pendingIncome} prevValue={prevStats.pendingIncome} icon={<Clock size={14} />} isCurrency />
           <MetricMiniCard label="A Pagar" value={currentStats.pendingExpenses} prevValue={prevStats.pendingExpenses} icon={<Calendar size={14} />} isCurrency inverseColor />
+          {currentStats.futureExpenses > 0 && (
+            <MetricMiniCard label="A Pagar depois deste mês" value={currentStats.futureExpenses} icon={<Calendar size={14} />} isCurrency />
+          )}
         </SummaryPanel>
 
         {/* PANEL 2: PERFORMANCE COMERCIAL */}

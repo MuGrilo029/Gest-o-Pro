@@ -19,6 +19,8 @@ export const buildInstallments = (t: Transaction, today: string): Transaction[] 
       date: addMonthsToDate(t.date, i),
       dueDate,
       status: dueDate < today ? 'LATE' : 'PENDING',
+      // Um arquivo não pode ser de duas contas: excluir uma apagaria o anexo da outra.
+      attachmentUrl: i === 0 ? t.attachmentUrl : undefined,
       paymentMethod: undefined,
       currentInstallment: i + 1,
     } as Transaction;

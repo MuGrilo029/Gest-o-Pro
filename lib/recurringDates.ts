@@ -53,6 +53,17 @@ export const longMonthLabel = (month: string): string => `${monthName(month)} de
 export const startMonthOptions = (today: string): string[] => monthsBetween(monthOf(today), addMonths(monthOf(today), START_MONTHS_AHEAD));
 
 const later = (a: string, b: string) => (a > b ? a : b);
+/** Conta futura: vence depois do mês atual. As contas fixas do ano inteiro já ficam gravadas em aberto. */
+export const isAfterThisMonth = (dueDate: string | undefined, today = todayInBrazil()): boolean => !!dueDate && monthOf(dueDate) > monthOf(today);
+
+/** Vence de hoje até daqui a `days` dias. */
+export const dueWithinDays = (dueDate: string, days: number, today = todayInBrazil()): boolean => {
+  const due = dueDate.slice(0, 10);
+  const last = new Date(`${today}T00:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + days);
+  return due >= today && due <= last.toISOString().slice(0, 10);
+};
+
 const earlier = (a: string, b: string) => (a < b ? a : b);
 
 /** Meses que nascem agora: do início (ou do mês atual) até dezembro deste ano, ou até o fim da regra. */
