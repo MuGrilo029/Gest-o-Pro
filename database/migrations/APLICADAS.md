@@ -120,3 +120,13 @@ Método: o banco local (PGlite) foi montado com `MASTER_SCHEMA.sql.example` + as
 - Antes/depois: 1 loja nos planos fixos ("caio", Início, limite nulo, 10 liberações ativas, assinatura cancelada). Depois: plano `customizado`, limite 1, `manual_contract`, assinatura `customizado` com `price_cents` 0 e `price_pending` true. As 10 liberações ativas continuam iguais.
 - Planos `inicio`, `crescimento` e `avancado` ficaram com `active = false`. Gatilhos `*_bloqueia_plano_fixo` e `subscriptions_preco_a_definir` existem.
 - Teste de criação em transação desfeita (nada gravado; conferido: 0 contas e 0 lojas de teste, 23 lojas no total): paga no Personalizado criada com limite 1, cobrança manual e sem linha de assinatura; teste criado sem plano; plano Início recusado com "Loja paga entra no plano Personalizado."
+
+## Aplicação da 089, 098 e 099 (31/12/2026, SeniorDev, com aprovação do dono via Tonny Stark)
+
+- **Projeto:** `gestao-pro-teste` (ref yfyckreoprwfwhjadfkl). Produção não foi tocada.
+- **Snapshot antes:** schema `snapshot_20261231_099` (tabelas de `public`, mais `_functions` e `_policies`), sem acesso para anon e authenticated. 24 lojas, 7 lançamentos.
+- **089_edge_rate_limit_e_billing** aplicada antes, porque faltava no banco e a 099 exige `check_rate_limit`. **098** em duas transações e **099** em seguida, todas sem erro. Os arquivos 098 e 099 seguem em `pendentes/` (os testes usam esse caminho).
+- **Verificação:** `payment_notes` existe e o CHECK está validado; RLS ligado nas 4 tabelas novas; anon sem EXECUTE; `_store_delete_tables` inclui as contas fixas; 0 funções com acento quebrado; lançamentos iguais ao snapshot.
+- **Teste em transação desfeita:** dono cria regra e grava observação; 501 caracteres recusado; INSERT direto recusado; vendedor recusado.
+- **pg_cron real (1.6.4):** job temporário que falha de propósito rodou 3 vezes, sem trava presa; removido depois.
+- **099b ligado:** job `contas-fixas-diario` (`15 3 * * *`, usuário postgres). Primeira execução manual pelo próprio pg_cron: sucesso, 0 falhas. Aviso diário fora do pg_cron: rotina do SeniorDev no OpenBot às 08:00, no chat do dono (depende do computador ligado).
