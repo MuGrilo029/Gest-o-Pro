@@ -13,6 +13,7 @@ import {
 import { Product, Customer, FurnitureSpecs, CardFee } from '../types';
 import { formatBrazilDateTime, formatISO, formatDisplayDate, getUUID, formatCurrency } from '../lib/utils';
 import { docProblem, findDocOwner } from '../lib/documents';
+import { modelLabel, parseCustomSpecs } from '../components/CustomProductionBoard';
 
 interface CartItem extends Product {
   cartQty: number;
@@ -24,6 +25,12 @@ interface CartItem extends Product {
   variantId?: string;
   variantName?: string;
 }
+
+/** "Mesa v2" quando o item foi configurado a partir de um modelo da loja; vazio nos demais. */
+const itemModelLabel = (serviceSpecs?: string): string => {
+  const spec = serviceSpecs ? parseCustomSpecs(serviceSpecs) : null;
+  return spec ? modelLabel(spec) : '';
+};
 
 type SalesStep = 'POS' | 'CHECKOUT' | 'CONFIRM';
 
@@ -370,6 +377,17 @@ export const Sales: React.FC = () => {
   const [showCustomItemModal, setShowCustomItemModal] = useState(false);
   const [customItemForm, setCustomItemForm] = useState({ name: '', price: '', observations: '' });
 
+  // Modelo publicado da loja no item avulso: só com o módulo Produção sob medida.
+  const customProductionEnabled = useStore().isModuleEnabled('custom_production');
+  const [customItemSpecs, setCustomItemSpecs] = useState('');
+  const [showCustomItemModel, setShowCustomItemModel] = useState(false);
+
+  const confirmCustomItemModel = (_type: 'INTERNAL' | 'OUTSOURCED', specs: string) => {
+    setCustomItemSpecs(specs);
+    setCustomItemForm(prev => ({ ...prev, name: prev.name || parseCustomSpecs(specs)?.modelName || '' }));
+    setShowCustomItemModel(false);
+  };
+
   const handleAddCustomItem = () => {
     if (!customItemForm.name || !customItemForm.price) return alertDialog('Nome e Valor são obrigatórios');
 
@@ -390,12 +408,15 @@ export const Sales: React.FC = () => {
       category: 'Personalizado',
       image: '',
       description: customItemForm.observations,
-      entryDate: formatISO(new Date())
+      entryDate: formatISO(new Date()),
+      // INTERNAL faz o servidor gerar a OS com o snapshot do modelo (create_sale), como nos serviços.
+      ...(customProductionEnabled && customItemSpecs ? { serviceType: 'INTERNAL' as const, serviceSpecs: customItemSpecs } : {})
     };
 
     setCart(prev => [...prev, newItem]);
     setShowCustomItemModal(false);
     setCustomItemForm({ name: '', price: '', observations: '' });
+    setCustomItemSpecs('');
   };
 
   const categories = useMemo(() => ['Todos', ...Array.from(new Set(allCategories?.filter(c => c.type === 'PRODUCT').map(c => c.name) || []))], [allCategories]);
@@ -507,17 +528,9 @@ export const Sales: React.FC = () => {
       deliveryType,
       date: editingSaleId ? (sales.find(s => s.id === editingSaleId)?.date || formatBrazilDateTime()) : formatBrazilDateTime(),
       items: finalCart.map(item => {
-        // CRITICAL FIX: Ensure productId is preserved from the CartItem
-        // The CartItem might have a 'productId' property (from our load logic) OR inherit 'id' from the Product type if it was just added.
-        // We need to be sure we are grabbing the database ID of the product.
-
-        const dbProductId = item.productId || item.id;
-
-        // Validation log
-        if (!dbProductId) console.warn('⚠️ SALES: Item sem ID de produto detectado:', item);
-
         return {
-          productId: dbProductId,
+          // Item avulso não tem produto: o id da linha do carrinho não pode ir como produto (o create_sale recusa a venda).
+          productId: item.productId,
           productName: item.name,
           description: item.description,
           quantity: item.cartQty,
@@ -675,11 +688,32 @@ export const Sales: React.FC = () => {
             value={customItemForm.observations}
             onChange={e => setCustomItemForm({ ...customItemForm, observations: e.target.value })}
           />
+          {customProductionEnabled && (
+            <div className="p-3 rounded-lg border border-dashed border-wine-300 dark:border-slate-600 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm">
+                <p className="font-bold text-wine-900 dark:text-white">Modelo da loja (opcional)</p>
+                <p className="text-xs text-wine-ink dark:text-slate-300">{itemModelLabel(customItemSpecs) || 'Com um modelo, a venda gera a ordem de produção.'}</p>
+              </div>
+              <div className="flex gap-2">
+                {customItemSpecs && <Button variant="ghost" size="sm" onClick={() => setCustomItemSpecs('')}>Remover modelo</Button>}
+                <Button variant="outline" size="sm" onClick={() => setShowCustomItemModel(true)}>{customItemSpecs ? 'Alterar modelo' : 'Escolher modelo'}</Button>
+              </div>
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-4">
             <Button variant="outline" onClick={() => setShowCustomItemModal(false)}>Cancelar</Button>
             <Button onClick={handleAddCustomItem}>Adicionar ao Carrinho</Button>
           </div>
         </div>
+      </Modal>
+
+      <Modal isOpen={customProductionEnabled && showCustomItemModal && showCustomItemModel} onClose={() => setShowCustomItemModel(false)} title="Modelo do Item Avulso">
+        <ServiceConfigForm
+          item={{ name: customItemForm.name || 'Item avulso', category: 'Personalizado' } as Product}
+          initialSpecs={customItemSpecs || undefined}
+          modelOnly
+          onConfirm={confirmCustomItemModel}
+        />
       </Modal>
 
       {step === 'CONFIRM' ? (
@@ -931,6 +965,7 @@ export const Sales: React.FC = () => {
                   <div className="flex justify-between items-center">
                     <div className="flex-1">
                       <p className="font-bold text-sm truncate">{item.name}</p>
+                      {itemModelLabel(item.serviceSpecs) && <p className="text-xs text-wine-ink dark:text-slate-300 truncate">Modelo: {itemModelLabel(item.serviceSpecs)}</p>}
                       <div className="flex items-center gap-1 mt-1">
                         <span className="text-xs text-gray-500">R$</span>
                         <input
@@ -1035,11 +1070,12 @@ export const Sales: React.FC = () => {
                       <td className="py-1 align-top">
                         <div className="font-bold">{item.productName}</div>
                         {item.description && <div className="text-[9px] text-gray-600 italic leading-tight mb-1">{item.description}</div>}
-                        {item.category === 'Serviços' && item.serviceSpecs && (() => {
+                        {(item.category === 'Serviços' || item.serviceType === 'INTERNAL') && item.serviceSpecs && (() => {
                           try {
                             const s = JSON.parse(item.serviceSpecs);
                             return (
                               <div className="ml-2 text-[9px] text-gray-600 grid grid-cols-2 gap-x-2">
+                                {itemModelLabel(item.serviceSpecs) && <span>MODELO: {itemModelLabel(item.serviceSpecs)}</span>}
                                 {s.foam && <span>ESP: {s.foam.join(', ')}</span>}
                                 {s.arm?.types && <span>BRÇ: {s.arm.types.join(', ')}</span>}
                                 {s.seatConfig?.types && <span>ASS: {s.seatConfig.types.join(', ')}</span>}

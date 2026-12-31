@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useAppStore } from '../store';
 import { useStore } from '../contexts/StoreContext';
 import { Card, Badge, Button, Input, formatPhone, confirmDialog, alertDialog } from '../components/UI';
@@ -8,7 +8,20 @@ import { ProductionOrder, FurnitureSpecs, Product } from '../types';
 import { Modal } from '../components/UI';
 import { ServiceConfigForm } from '../components/ServiceConfigForm';
 import { getUUID, formatBrazilDateTime, formatISO } from '../lib/utils';
-import { CustomProductionBoard, ProductionModeTabs, parseCustomSpecs } from '../components/CustomProductionBoard';
+import {
+  ATTACHMENT_ACCEPT,
+  CUSTOM_ATTACHMENTS_BUCKET,
+  CustomSpecsDetails,
+  OrderCardExtras,
+  OrderDetailExtras,
+  modelLabel,
+  parseCustomSpecs,
+  resolveFallbackDescription,
+  resolveMeasuresAndMaterial,
+  uploadAttachment,
+} from '../components/CustomProductionBoard';
+import { handleFailedOrder } from '../lib/failedOrderCleanup';
+import { supabase } from '../lib/supabase';
 import { ManagerOnly } from '../components/ManagerOnly';
 
 // Helper to safely parse specs
@@ -26,8 +39,12 @@ const parseSpecs = (specsStr: string): FurnitureSpecs | null => {
 
 // --- SUB-COMPONENT: KANBAN CARD ---
 const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionOrder) => void; onPrint: (order: ProductionOrder) => void }> = ({ order, onClick, onPrint }) => {
-  const { updateProductionOrderStatus, deleteProductionOrder } = useAppStore();
+  const { updateProductionOrderStatus, deleteProductionOrder, deliveries } = useAppStore();
+  const { isModuleEnabled } = useStore();
   const furnitureSpecs = parseSpecs(order.specs);
+  const customSpecs = parseCustomSpecs(order.specs);
+  const visualReference = furnitureSpecs?.visualReference || customSpecs?.visualReference;
+  const customMeasures = customSpecs ? resolveMeasuresAndMaterial(customSpecs).measures : '';
   const [showConfirm, setShowConfirm] = useState(false);
 
   return (
@@ -75,9 +92,9 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
       </div>
 
       {/* Visual Reference Preview (Thumbnail) */}
-      {furnitureSpecs?.visualReference && (
+      {visualReference && (
         <div className="h-20 w-full bg-wine-50 dark:bg-slate-900 rounded overflow-hidden mt-1 border border-wine-100 dark:border-slate-600 relative group-hover:opacity-90 transition-opacity">
-          <img src={furnitureSpecs.visualReference} alt="Ref" className="w-full h-full object-cover opacity-80" />
+          <img src={visualReference} alt="Ref" className="w-full h-full object-cover opacity-80" />
           <div className="absolute inset-0 flex items-center justify-center">
             <ImageIcon className="text-wine-900/50 dark:text-white/50" />
           </div>
@@ -96,12 +113,22 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
             </div>
           </div>
         </div>
+      ) : customSpecs ? (
+        <div className="bg-wine-50 dark:bg-slate-700/50 p-2 rounded text-xs text-wine-800 dark:text-slate-200 mt-1 border border-wine-100 dark:border-slate-600">
+          {modelLabel(customSpecs) && <div className="truncate"><span className="font-bold">Modelo:</span> {modelLabel(customSpecs)}</div>}
+          {customMeasures && <div className="truncate"><span className="font-bold">Medidas:</span> {customMeasures}</div>}
+          <div className="text-wine-ink dark:text-slate-300 text-[10px] text-center mt-1 font-medium uppercase tracking-wide">
+            Ver OS Completa
+          </div>
+        </div>
       ) : (
         <div className="bg-wine-50 dark:bg-slate-700 p-2 rounded text-xs text-wine-800 dark:text-slate-300 mb-2 whitespace-pre-wrap line-clamp-3">
           <span className="font-semibold block mb-1">Especificações:</span>
           {order.specs}
         </div>
       )}
+
+      {isModuleEnabled('custom_production') && <OrderCardExtras order={order} deliveries={deliveries} />}
 
       {/* Action Buttons */}
       <div className="flex justify-between items-center pt-2 border-t border-wine-50 dark:border-slate-700 mt-1">
@@ -184,8 +211,8 @@ const OrderCard: React.FC<{ order: ProductionOrder; onClick: (order: ProductionO
 };
 
 export const Production: React.FC = () => {
-  const { productionOrders, updateProductionOrderStatus, customers, addCustomer, addProductionOrder, addNotification, companySettings } = useAppStore();
-  const { isModuleEnabled } = useStore();
+  const { productionOrders, updateProductionOrderStatus, customers, addCustomer, addProductionOrder, addNotification, companySettings, refreshData } = useAppStore();
+  const { isModuleEnabled, activeStore } = useStore();
   const customProductionEnabled = isModuleEnabled('custom_production');
   const [selectedOrder, setSelectedOrder] = useState<ProductionOrder | null>(null);
   const [isImageZoomed, setIsImageZoomed] = useState(false);
@@ -198,15 +225,19 @@ export const Production: React.FC = () => {
     customerPhone: '',
     itemName: '',
     quantity: 1,
-    deadline: ''
+    deadline: '',
+    totalValue: '',
+    downPayment: ''
   });
+  // Anexos, total e sinal só existem com o módulo Produção sob medida (o banco recusa sem ele).
+  const [manualFiles, setManualFiles] = useState<File[]>([]);
+  const [savingManual, setSavingManual] = useState(false);
+  const savingManualRef = useRef(false); // trava síncrona contra duplo clique
   const [manualSpecs, setManualSpecs] = useState<{ type: 'INTERNAL' | 'OUTSOURCED', data: string } | null>(null);
   const [showSpecsModal, setShowSpecsModal] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
   const [showCustomerResults, setShowCustomerResults] = useState(false);
   const [isNewCustomer, setIsNewCustomer] = useState(false);
-  // 'STANDARD' = OS padrão (kanban atual); 'CUSTOM' = produção sob medida
-  const [mode, setMode] = useState<'STANDARD' | 'CUSTOM'>('STANDARD');
 
   // Date Filter State
   type TimeRange = 'TODAY' | 'WEEK' | 'MONTH' | 'YEAR' | 'CUSTOM';
@@ -243,9 +274,9 @@ export const Production: React.FC = () => {
 
   // --- FILTRAGEM ---
   const filteredOrders = productionOrders.filter(o => {
-    // Pedidos sob medida têm o próprio quadro (aba "Sob medida"). Com o módulo desligado eles não aparecem
-    // em nenhum quadro: os dados ficam no banco e voltam ao religar o módulo.
-    if (parseCustomSpecs(o.specs)) return false;
+    // OS sob medida ficam no mesmo quadro. Com o módulo desligado elas não aparecem:
+    // os dados ficam no banco e voltam ao religar o módulo.
+    if (!customProductionEnabled && parseCustomSpecs(o.specs)) return false;
 
     // Filtro de Texto
     const matchesSearch = o.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -296,30 +327,65 @@ export const Production: React.FC = () => {
       return;
     }
 
-    const newOrder: ProductionOrder = {
-      id: getUUID(),
-      customerName: manualForm.customerName,
-      customerPhone: manualForm.customerPhone,
-      itemName: manualForm.itemName,
-      quantity: manualForm.quantity,
-      specs: manualSpecs?.data || `Produção manual: ${manualForm.itemName}`,
-      deadline: manualForm.deadline,
-      status: 'PENDING',
-      date: formatBrazilDateTime()
-    };
-
-    const { error } = await addProductionOrder(newOrder);
-    if (error) {
-      console.error('Erro ao criar ordem de produção:', error);
-      addNotification('Erro ao criar ordem de produção. Tente novamente.', 'error');
+    const totalValue = Number(manualForm.totalValue.replace(',', '.')) || 0;
+    const downPayment = Number(manualForm.downPayment.replace(',', '.')) || 0;
+    if (customProductionEnabled && (totalValue < 0 || downPayment < 0 || downPayment > totalValue)) {
+      alertDialog('Confira os valores: o sinal não pode ser maior que o total.');
       return;
     }
-    addNotification('Ordem de produção manual criada!', 'success');
-    
-    // Reset state
-    setShowManualModal(false);
-    setManualForm({ customerId: '', customerName: '', customerPhone: '', itemName: '', quantity: 1, deadline: '' });
-    setManualSpecs(null);
+    const files = customProductionEnabled ? manualFiles : [];
+    if (files.length > 0 && !activeStore?.id) {
+      alertDialog('Selecione uma loja antes de anexar arquivos.');
+      return;
+    }
+
+    if (savingManualRef.current) return;
+    savingManualRef.current = true;
+    setSavingManual(true);
+
+    const resetManualForm = () => {
+      setShowManualModal(false);
+      setManualForm({ customerId: '', customerName: '', customerPhone: '', itemName: '', quantity: 1, deadline: '', totalValue: '', downPayment: '' });
+      setManualSpecs(null);
+      setManualFiles([]);
+    };
+
+    const attachments: string[] = [];
+    let submittedOrderId: string | null = null;
+    try {
+      for (const file of files) attachments.push(await uploadAttachment(file, activeStore!.id));
+
+      const newOrder: ProductionOrder = {
+        id: getUUID(),
+        customerName: manualForm.customerName,
+        customerPhone: manualForm.customerPhone,
+        itemName: manualForm.itemName,
+        quantity: manualForm.quantity,
+        specs: manualSpecs?.data || `Produção manual: ${manualForm.itemName}`,
+        deadline: manualForm.deadline,
+        status: 'PENDING',
+        date: formatBrazilDateTime(),
+        ...(customProductionEnabled ? { totalValue, downPayment, attachments } : {})
+      };
+
+      submittedOrderId = newOrder.id;
+      const { error } = await addProductionOrder(newOrder);
+      if (error) throw error;
+      addNotification('Ordem de produção manual criada!', 'success');
+      resetManualForm();
+    } catch (err) {
+      console.error('Erro ao criar ordem de produção:', err);
+      // A resposta pode ter se perdido depois de gravar: confere no servidor antes de apagar os anexos.
+      const { status, message } = await handleFailedOrder(supabase, CUSTOM_ATTACHMENTS_BUCKET, submittedOrderId, attachments);
+      addNotification(message, status === 'exists' ? 'success' : 'error');
+      if (status === 'exists') {
+        resetManualForm();
+        void refreshData(true);
+      }
+    } finally {
+      savingManualRef.current = false;
+      setSavingManual(false);
+    }
   };
 
   const matchingCustomers = customerSearch.trim()
@@ -359,11 +425,13 @@ export const Production: React.FC = () => {
   // --- FULL PAGE DETAIL VIEW ---
   if (selectedOrder) {
     const specs = parseSpecs(selectedOrder.specs);
+    const customSpecs = parseCustomSpecs(selectedOrder.specs);
+    const visualReference = specs?.visualReference || customSpecs?.visualReference;
 
     return (
       <div className="space-y-6 animate-fade-in pb-10">
         {/* Full Screen Image Zoom (Lightbox) */}
-        {isImageZoomed && specs?.visualReference && (
+        {isImageZoomed && visualReference && (
           <div
             className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4 cursor-zoom-out animate-scale-in"
             onClick={() => setIsImageZoomed(false)}
@@ -372,7 +440,7 @@ export const Production: React.FC = () => {
               <X size={40} />
             </div>
             <img
-              src={specs.visualReference}
+              src={visualReference}
               alt="Zoom Ref"
               className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
             />
@@ -533,12 +601,20 @@ export const Production: React.FC = () => {
                     </div>
                   )}
                 </div>
+              ) : customSpecs ? (
+                <div className="space-y-4">
+                  <h3 className="font-bold text-wine-900 dark:text-white flex items-center gap-2 text-lg">
+                    <FileText className="text-wine-ink dark:text-wine-500" /> Especificações Técnicas
+                  </h3>
+                  <CustomSpecsDetails spec={customSpecs} />
+                </div>
               ) : (
                 <div className="bg-white dark:bg-slate-800 p-6 rounded border border-wine-200 dark:border-slate-700 min-h-[200px]">
                   <p className="font-bold text-wine-900 dark:text-white mb-2 text-lg">Descrição do Pedido:</p>
                   <p className="text-wine-800 dark:text-slate-300 whitespace-pre-wrap text-lg">{selectedOrder.specs}</p>
                 </div>
               )}
+              {customProductionEnabled && <OrderDetailExtras order={selectedOrder} />}
             </Card>
           </div>
 
@@ -549,14 +625,14 @@ export const Production: React.FC = () => {
                 <ImageIcon className="text-wine-ink dark:text-wine-500" /> Referência Visual
               </h3>
 
-              {specs?.visualReference ? (
+              {visualReference ? (
                 <div className="space-y-3">
                   <div
                     className="relative w-full aspect-square bg-slate-100 dark:bg-slate-900 rounded-lg border-2 border-dashed border-wine-200 dark:border-slate-600 flex items-center justify-center cursor-zoom-in overflow-hidden group"
                     onClick={() => setIsImageZoomed(true)}
                   >
                     <img
-                      src={specs.visualReference}
+                      src={visualReference}
                       alt="Referência Visual"
                       className="max-w-full max-h-full object-contain transition-transform duration-300 group-hover:scale-105"
                     />
@@ -584,11 +660,6 @@ export const Production: React.FC = () => {
     );
   }
 
-  // --- CUSTOM (SOB MEDIDA) BOARD VIEW ---
-  if (mode === 'CUSTOM' && customProductionEnabled) {
-    return <CustomProductionBoard mode={mode} onModeChange={setMode} />;
-  }
-
   // --- DEFAULT BOARD VIEW ---
   return (
     <>
@@ -604,7 +675,6 @@ export const Production: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {customProductionEnabled && <ProductionModeTabs mode={mode} onChange={setMode} />}
             <Button onClick={() => setShowManualModal(true)} className="flex items-center gap-2">
               <Plus size={18} /> Nova Produção
             </Button>
@@ -820,6 +890,30 @@ export const Production: React.FC = () => {
 
               {(() => {
                 const s = parseSpecs(printOrder.specs);
+                const custom = parseCustomSpecs(printOrder.specs);
+                if (custom) {
+                  const { measures, material } = resolveMeasuresAndMaterial(custom);
+                  return (
+                    <>
+                      <table className="specs-table">
+                        <tbody>
+                          <tr><th>Modelo</th><td>{modelLabel(custom) || printOrder.itemName}</td></tr>
+                          <tr><th>Quantidade</th><td>{printOrder.quantity}</td></tr>
+                          {printOrder.deadline && <tr><th>Prazo</th><td>{new Date(printOrder.deadline + 'T00:00:00').toLocaleDateString('pt-BR')}</td></tr>}
+                          {material && <tr><th>Material</th><td>{material}</td></tr>}
+                          {measures && <tr><th>Medidas</th><td>{measures}</td></tr>}
+                          <tr><th>Descrição</th><td style={{ whiteSpace: 'pre-line' }}>{resolveFallbackDescription(custom)}</td></tr>
+                        </tbody>
+                      </table>
+                      {custom.observations && (
+                        <div className="obs-box">
+                          <div className="obs-title">Observações Importantes</div>
+                          <div className="obs-content">"{custom.observations}"</div>
+                        </div>
+                      )}
+                    </>
+                  );
+                }
                 if (!s) return <p className="p-4 bg-gray-50 border">{printOrder.specs}</p>;
 
                 return (
@@ -950,6 +1044,40 @@ export const Production: React.FC = () => {
             onChange={e => setManualForm({ ...manualForm, deadline: e.target.value })}
           />
 
+          {customProductionEnabled && (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Input
+                  label="Valor total (R$)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={manualForm.totalValue}
+                  onChange={e => setManualForm({ ...manualForm, totalValue: e.target.value })}
+                />
+                <Input
+                  label="Sinal recebido (R$)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={manualForm.downPayment}
+                  onChange={e => setManualForm({ ...manualForm, downPayment: e.target.value })}
+                />
+              </div>
+              <div>
+                <label htmlFor="manual-attachments" className="text-xs font-bold uppercase text-wine-ink dark:text-slate-400 mb-1 block">Anexos (imagens ou PDF, até 10 MB)</label>
+                <input
+                  id="manual-attachments"
+                  type="file"
+                  multiple
+                  accept={ATTACHMENT_ACCEPT}
+                  onChange={e => setManualFiles(Array.from(e.target.files || []))}
+                  className="block w-full text-sm text-wine-800 dark:text-slate-200"
+                />
+              </div>
+            </>
+          )}
+
           <div className="pt-2">
             <label className="text-xs font-bold uppercase text-wine-ink dark:text-slate-400 mb-1 block">Especificações Técnicas</label>
             {manualSpecs ? (
@@ -969,7 +1097,7 @@ export const Production: React.FC = () => {
 
           <div className="flex justify-end gap-2 pt-4 border-t border-wine-100 dark:border-slate-700">
             <Button variant="outline" onClick={() => setShowManualModal(false)}>Cancelar</Button>
-            <Button onClick={handleCreateManualOrder}>Criar Ordem de Produção</Button>
+            <Button onClick={handleCreateManualOrder} disabled={savingManual}>{savingManual ? 'Criando...' : 'Criar Ordem de Produção'}</Button>
           </div>
         </div>
       </Modal>

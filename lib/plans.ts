@@ -98,7 +98,7 @@ export const LEGACY_PLANS: PlanDefinition[] = [
       'Orçamentos / Cotações',
       'Entregas',
       'Cor da marca',
-      'Sob medida (seção separada dentro de Produção)',
+      'Sob medida (dentro de Produção)',
     ],
     modules: [...BASE_MODULES, ...GROWTH_EXTRA, ...ADVANCED_EXTRA],
   },

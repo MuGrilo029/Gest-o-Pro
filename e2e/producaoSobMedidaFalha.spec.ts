@@ -21,14 +21,16 @@ const submitWithAttachment = async (page: Page, mock: MockDb) => {
   const search = page.getByRole('searchbox', { name: /buscar tela no menu/i });
   await search.fill('Produção');
   await search.press('Enter');
-  await page.getByRole('tab', { name: 'Sob medida' }).click();
-  await page.getByRole('button', { name: 'Nova produção' }).click();
+  await page.getByRole('button', { name: 'Nova Produção' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nova Produção Independente' });
+  await dialog.getByLabel('Cliente Selecionado *').fill('Cliente E2E');
+  await dialog.getByLabel('Item / Modelo *').fill('Mesa da falha');
+  await dialog.getByLabel('Prazo de entrega *').fill('2030-01-15');
+  await dialog.getByLabel(/^Anexos/).setInputFiles(png);
+  await dialog.getByRole('button', { name: 'Definir Especificações (OS)' }).click();
   await page.getByRole('button', { name: /^Mesa E2E/ }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.locator('input[list="custom-flow-customers"]').fill('Cliente E2E');
-  await dialog.getByPlaceholder('Ex.: Cozinha da Casa Oliveira').fill('Mesa da falha');
-  await dialog.locator('input[type="file"]').setInputFiles(png);
-  await dialog.getByRole('button', { name: 'Criar ordem' }).click();
+  await page.getByRole('button', { name: 'Confirmar Configuração' }).click();
+  await dialog.getByRole('button', { name: 'Criar Ordem de Produção' }).click();
 };
 
 /** Derruba o insert da OS; `saved` grava antes de derrubar (resposta perdida). `lookupFails` derruba a consulta por id. */

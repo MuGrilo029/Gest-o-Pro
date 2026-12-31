@@ -27,6 +27,8 @@ interface LegacyCustomSpecs {
 interface ServiceConfigFormProps {
   item: Product & { cartQty?: number };
   initialSpecs?: string;
+  /** Só escolha de modelo publicado, sem a opção "Terceirizado" (item avulso da venda). */
+  modelOnly?: boolean;
   onConfirm: (type: 'INTERNAL' | 'OUTSOURCED', specs: string) => void;
 }
 
@@ -119,7 +121,7 @@ export const draftFromSpecs = (initialSpecs: string | undefined, detailed: boole
 export const hasAnswerValues = (answers: CustomProductionAnswers): boolean =>
   Object.values(answers).some(v => v !== undefined && v !== '' && v !== false && !(Array.isArray(v) && v.length === 0));
 
-export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, initialSpecs, onConfirm }) => {
+export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, initialSpecs, modelOnly = false, onConfirm }) => {
   const { isModuleEnabled, activeStore } = useStore();
   // "Por produção" só aparece quando o módulo Produção sob medida está ativo para a loja.
   const detailed = isModuleEnabled('custom_production');
@@ -271,7 +273,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
         <p className="text-xs text-wine-ink dark:text-slate-300">Defina os detalhes da Ordem de Serviço:</p>
       </div>
 
-      {detailed && (
+      {detailed && !modelOnly && (
         <div className="grid grid-cols-2 gap-4">
           <button
             type="button"
