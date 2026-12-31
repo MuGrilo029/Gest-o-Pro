@@ -3,7 +3,7 @@ import { useAppStore } from '../../store';
 import { useStore } from '../../contexts/StoreContext';
 import { alertDialog, confirmDialog } from '../UI';
 import { MobileActionError, useMobileAction } from './mobileAction';
-import { CustomSpecsDetails, modelLabel, parseCustomSpecs } from '../CustomProductionBoard';
+import { CustomSpecsDetails, OrderDetailExtras, modelLabel, parseCustomSpecs } from '../CustomProductionBoard';
 import { ManagerOnly } from '../ManagerOnly';
 import { FurnitureSpecs, ProductionOrder } from '../../types';
 import { completedOrderNotice } from '../../lib/orderBalance';
@@ -35,6 +35,24 @@ const parseSpecs = (specsStr: string): FurnitureSpecs | null => {
     return null;
   }
 };
+
+type SpecPart = { types?: string[]; ponto?: boolean; berola?: { has: boolean; size?: string } };
+
+const describePart = (part?: SpecPart): string =>
+  [
+    ...(part?.types || []),
+    part?.ponto && 'Ponto',
+    part?.berola?.has && `Berola: ${part.berola.size || '?'}cm`,
+  ].filter(Boolean).join(', ') || '-';
+
+/** Mesmos campos da OS de móvel no computador. */
+const furnitureRows = (specs: FurnitureSpecs): [string, string][] => [
+  ['Espuma', specs.foam?.join(', ') || '-'],
+  ['Braço', describePart(specs.arm)],
+  ['Assento', describePart(specs.seatConfig)],
+  ['Encosto', describePart(specs.backrestConfig)],
+  ['Módulos', specs.modules?.join(' + ') || '-'],
+];
 
 const STATUS_LABEL: Record<ProductionOrder['status'], string> = {
   PENDING: 'Pendente',
@@ -300,7 +318,8 @@ export const MobileProduction: React.FC = () => {
               <p><strong>Cliente:</strong> {activeOrder.customerName}</p>
               {activeOrder.customerPhone && <p className="flex items-center gap-1"><Phone size={12} /> {activeOrder.customerPhone}</p>}
               <p><strong>Quantidade:</strong> {activeOrder.quantity}</p>
-              {activeOrder.deadline && <p><strong>Prazo:</strong> {activeOrder.deadline}</p>}
+              {/* Com o módulo ligado, o prazo aparece junto dos valores (OrderDetailExtras). */}
+              {!customProductionEnabled && activeOrder.deadline && <p><strong>Prazo:</strong> {activeOrder.deadline}</p>}
             </div>
 
             {activeReference && (
@@ -312,8 +331,8 @@ export const MobileProduction: React.FC = () => {
               {activeSpecs ? (
                 <div className="space-y-1">
                   {activeSpecs.model && <p><strong>Modelo:</strong> {activeSpecs.model}</p>}
-                  {activeSpecs.foam && activeSpecs.foam.length > 0 && <p><strong>Espuma:</strong> {activeSpecs.foam.join(', ')}</p>}
-                  {activeSpecs.arm?.types && activeSpecs.arm.types.length > 0 && <p><strong>Braço:</strong> {activeSpecs.arm.types.join(', ')}</p>}
+                  {furnitureRows(activeSpecs).map(([label, value]) => <p key={label}><strong>{label}:</strong> {value}</p>)}
+                  {activeSpecs.observations && <p className="whitespace-pre-wrap"><strong>Observações:</strong> {activeSpecs.observations}</p>}
                 </div>
               ) : activeCustomSpecs ? (
                 // O celular é sempre escuro: "dark" aqui mantém o contraste mesmo com o tema claro salvo.
@@ -321,6 +340,7 @@ export const MobileProduction: React.FC = () => {
               ) : (
                 <p className="whitespace-pre-wrap">{activeOrder.specs}</p>
               )}
+              {customProductionEnabled && <div className="dark"><OrderDetailExtras order={activeOrder} /></div>}
             </div>
 
             <div className="grid grid-cols-3 gap-2">

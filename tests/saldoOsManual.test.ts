@@ -64,7 +64,7 @@ describe('concluir OS manual com saldo', () => {
     state.setOrder.mockResolvedValue(false);
     acao();
     expect(state.setOrder).toHaveBeenCalledWith('os-1', 'COMPLETED');
-    await Promise.resolve();
+    await new Promise(r => setTimeout(r, 0));
     expect(state.notify).not.toHaveBeenCalled();
   });
 
@@ -73,7 +73,7 @@ describe('concluir OS manual com saldo', () => {
       state.orders = [os(over)];
       concluir.card();
       expect(state.setOrder).toHaveBeenCalledWith('os-1', 'COMPLETED');
-      await Promise.resolve();
+      await new Promise(r => setTimeout(r, 0));
       expect(state.notify).not.toHaveBeenCalled();
     });
 });

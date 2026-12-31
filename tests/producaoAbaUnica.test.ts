@@ -91,6 +91,27 @@ describe('Produção com um quadro só', () => {
     expect(((await screen.findByRole('link', { name: 'Anexo 1' })) as HTMLAnchorElement).href).toBe('https://assinada/loja-1/foto.png');
     expect(container.textContent).not.toContain('modelSnapshot');
   });
+
+  it('desligar o módulo fecha a OS sob medida aberta e volta ao quadro', () => {
+    const { rerender } = render(React.createElement(Production));
+    const aberta = () => screen.queryByRole('button', { name: /voltar para o quadro/i });
+    fireEvent.click(screen.getByText('Mesa da Bia'));
+    expect(aberta()).toBeTruthy();
+    state.custom = false;
+    rerender(React.createElement(Production));
+    expect(aberta()).toBeNull();
+    expect(screen.queryByText('Mesa da Bia')).toBeNull();
+    fireEvent.click(screen.getByText('Sofá padrão'));
+    expect(aberta()).toBeTruthy();
+  });
+
+  it('com a OS padrão aberta, desligar o módulo não fecha a tela', () => {
+    const { rerender } = render(React.createElement(Production));
+    fireEvent.click(screen.getByText('Sofá padrão'));
+    state.custom = false;
+    rerender(React.createElement(Production));
+    expect(screen.getByRole('button', { name: /voltar para o quadro/i })).toBeTruthy();
+  });
 });
 
 describe('Nova Produção', () => {

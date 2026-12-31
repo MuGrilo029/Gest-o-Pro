@@ -429,7 +429,8 @@ export const Production: React.FC = () => {
   };
 
   // --- FULL PAGE DETAIL VIEW ---
-  if (selectedOrder) {
+  // Com o módulo desligado, a OS sob medida aberta também fecha (mesma regra do quadro).
+  if (selectedOrder && (customProductionEnabled || !parseCustomSpecs(selectedOrder.specs))) {
     const specs = parseSpecs(selectedOrder.specs);
     const customSpecs = parseCustomSpecs(selectedOrder.specs);
     const visualReference = specs?.visualReference || customSpecs?.visualReference;
