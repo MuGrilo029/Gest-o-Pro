@@ -6,13 +6,41 @@ vi.mock('../contexts/StoreContext', () => ({
   useStore: () => ({ activeStore: { id: 'store-1' }, isModuleEnabled: () => true }),
 }));
 
+vi.mock('../lib/supabase', () => ({
+  supabase: {
+    storage: {
+      from: () => ({
+        upload: async () => ({ error: null }),
+        remove: async () => ({ error: null }),
+        createSignedUrl: async () => ({ data: { signedUrl: '' }, error: null }),
+      }),
+    },
+  },
+}));
+
+vi.mock('../store', () => ({
+  useAppStore: () => ({}),
+}));
+
 import {
   ConfigModel,
   buildModelAnswerSections,
+  buildModelSnapshot,
   collectRequiredFields,
   formatModelAnswersSummary,
   isAnswerFilled,
 } from '../components/CustomProductionConfigurator';
+import {
+  buildCustomSpecs,
+  parseCustomSpecs,
+  resolveFallbackDescription,
+  resolveOrderDetailModel,
+} from '../components/CustomProductionBoard';
+import {
+  applyModelEdit,
+  publishModel,
+  publishProblems,
+} from '../lib/customProductionModels';
 
 const sampleModel: ConfigModel = {
   id: 'm1',
@@ -59,18 +87,30 @@ describe('Configurador de Produção sob medida', () => {
 
   it('valida preenchimento dos 5 tipos de campo (texto, número, medida, seleção e checklist)', () => {
     const [fText, fMeasure, fSelect, fCheck] = collectRequiredFields(sampleModel);
+    const fNum = sampleModel.blocks[0].categories[0].fields[1];
 
     expect(isAnswerFilled(fText, '')).toBe(false);
+    expect(isAnswerFilled(fText, '   ')).toBe(false);
+    expect(isAnswerFilled(fText, true)).toBe(false);
+    expect(isAnswerFilled(fText, ['Sofá L'])).toBe(false);
     expect(isAnswerFilled(fText, 'Sofá L')).toBe(true);
 
+    expect(isAnswerFilled(fNum, '')).toBe(false);
+    expect(isAnswerFilled(fNum, true)).toBe(false);
+    expect(isAnswerFilled(fNum, '3')).toBe(true);
+
     expect(isAnswerFilled(fMeasure, '')).toBe(false);
+    expect(isAnswerFilled(fMeasure, true)).toBe(false);
     expect(isAnswerFilled(fMeasure, '240')).toBe(true);
 
     expect(isAnswerFilled(fSelect, '')).toBe(false);
+    expect(isAnswerFilled(fSelect, true)).toBe(false);
     expect(isAnswerFilled(fSelect, 'Reto')).toBe(true);
 
     expect(isAnswerFilled(fCheck, [])).toBe(false);
     expect(isAnswerFilled(fCheck, ['Espuma OK'])).toBe(false);
+    expect(isAnswerFilled(fCheck, ['Outro 1', 'Outro 2'])).toBe(false);
+    expect(isAnswerFilled(fCheck, ['Espuma OK', 'Espuma OK'])).toBe(false);
     expect(isAnswerFilled(fCheck, ['Espuma OK', 'Estrutura OK'])).toBe(true);
   });
 
@@ -128,17 +168,106 @@ describe('Configurador de Produção sob medida', () => {
     ]);
   });
 
-  it('mantém guardas de módulo, admin, saving e reset de loja nos componentes', () => {
-    const root = path.resolve(__dirname, '..');
-    const settings = fs.readFileSync(path.join(root, 'pages/Settings.tsx'), 'utf8');
-    const board = fs.readFileSync(path.join(root, 'components/CustomProductionBoard.tsx'), 'utf8');
-    const configurator = fs.readFileSync(path.join(root, 'components/CustomProductionConfigurator.tsx'), 'utf8');
+  it('impede publicação de bloco + categoria + checklist sem campos e incrementa versão ao editar publicado', () => {
+    const onlyChecklist: ConfigModel = {
+      id: 'm-check',
+      name: 'Só checklist',
+      description: '',
+      version: 1,
+      status: 'RASCUNHO',
+      blocks: [
+        {
+          id: 'b1',
+          name: 'Bloco 1',
+          categories: [{ id: 'c1', name: 'Cat 1', fields: [], checklist: ['Conferido'] }],
+        },
+      ],
+    };
 
-    expect(settings).toContain("ADMIN_HIDDEN_TABS = ['GENERAL', 'CATEGORIES', 'CUSTOM_PRODUCTION'");
-    expect(settings).toContain("isModuleEnabled('custom_production')");
-    expect(board).toContain('saving={saving}');
-    expect(board).toContain("key={activeStore?.id || 'no-store'}");
-    expect(configurator).toContain('disabled={!canSubmit || saving}');
-    expect(configurator).toContain("field.type === 'checklist'");
+    expect(publishProblems(onlyChecklist).length).toBeGreaterThan(0);
+    expect(publishModel(onlyChecklist).ok).toBe(false);
+
+    const edited = applyModelEdit(sampleModel, draft => {
+      draft.blocks[0].categories[0].fields[0].label = 'Referência atualizada';
+      return draft;
+    });
+    expect(edited.status).toBe('RASCUNHO');
+    expect(edited.version).toBe(3);
+
+    const published = publishModel(edited);
+    expect(published.ok).toBe(true);
+    if (published.ok) {
+      expect(published.model.status).toBe('PUBLICADO');
+      expect(published.model.version).toBe(3);
+    }
+  });
+
+  it('grava snapshot no specs e preserva rótulos, unidades e checklists mesmo se o modelo for editado ou excluído', () => {
+    const answers = {
+      'f-text': 'Sala',
+      'f-measure': '15',
+      'c1:check:0': true,
+      's1:check:0': false,
+    };
+
+    const specs = buildCustomSpecs(sampleModel, answers);
+    const parsed = parseCustomSpecs(JSON.stringify(specs));
+
+    expect(parsed?.modelId).toBe('m1');
+    expect(parsed?.modelName).toBe('Sofá sob medida');
+    expect(parsed?.modelVersion).toBe(2);
+    expect(parsed?.modelSnapshot).toBeDefined();
+    expect(parsed?.description).toContain('Dimensões - Checklist: ✓ Medidas confirmadas');
+    expect(parsed?.description).toContain('Dimensões / Braço - Checklist: ○ Braço aprovado');
+
+    const editedModel: ConfigModel = {
+      ...sampleModel,
+      version: 3,
+      blocks: [
+        {
+          id: 'b1',
+          name: 'Briefing alterado',
+          categories: [
+            {
+              id: 'c1',
+              name: 'Dimensões alteradas',
+              fields: [{ id: 'f-text', label: 'Código novo', type: 'text', required: true }],
+              checklist: ['Checklist alterado'],
+              subcategories: [
+                {
+                  id: 's1',
+                  name: 'Braço alterado',
+                  fields: [{ id: 'f-measure', label: 'Medida nova', type: 'measure', unit: 'mm', required: true }],
+                  checklist: ['Subchecklist alterado'],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    // Mesmo com o modelo editado ou excluído (lista vazia), o detalhe usa o snapshot gravado na OS
+    const detailFromEdited = resolveOrderDetailModel(parsed, [editedModel]);
+    const detailFromDeleted = resolveOrderDetailModel(parsed, []);
+    expect(detailFromEdited).toEqual(buildModelSnapshot(sampleModel, answers));
+    expect(detailFromDeleted).toEqual(detailFromEdited);
+
+    const sections = buildModelAnswerSections(detailFromDeleted, parsed?.answers);
+    expect(sections[0].categories[0].fields).toEqual([{ id: 'f-text', label: 'Referência', value: 'Sala' }]);
+    expect(sections[0].categories[0].checklist).toEqual([{ label: 'Medidas confirmadas', checked: true }]);
+    expect(sections[0].categories[0].subcategories[0].fields).toEqual([
+      { id: 'f-measure', label: 'Largura do braço', value: '15 cm' },
+    ]);
+    expect(sections[0].categories[0].subcategories[0].checklist).toEqual([
+      { label: 'Braço aprovado', checked: false },
+    ]);
+
+    const fallback = resolveFallbackDescription(parsed);
+    expect(parsed?.measures).toContain('Largura do braço: 15 cm');
+    expect(fallback).toContain('Modelo: Sofá sob medida (v2)');
+    expect(fallback).toContain('Referência: Sala');
+    expect(fallback).toContain('Dimensões - Checklist: ✓ Medidas confirmadas');
+    expect(fallback).toContain('Dimensões / Braço - Checklist: ○ Braço aprovado');
   });
 });

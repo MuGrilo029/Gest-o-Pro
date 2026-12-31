@@ -137,6 +137,16 @@ describe('publicação', () => {
     expect(result.ok && result.model.status).toBe('PUBLICADO');
     expect(result.ok && result.model.version).toBe(4);
   });
+
+  it('publicar modelo já PUBLICADO sem mudanças não sobe a versão', () => {
+    const model = published();
+    const result = publishModel(model);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.model.status).toBe('PUBLICADO');
+      expect(result.model.version).toBe(3);
+    }
+  });
 });
 
 describe('moveItem', () => {
