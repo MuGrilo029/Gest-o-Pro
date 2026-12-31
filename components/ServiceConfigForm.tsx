@@ -335,7 +335,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
               <div className="p-3 rounded-lg bg-wine-50/70 dark:bg-slate-700/40 border border-wine-100 dark:border-slate-600">
                 <p className="text-sm font-bold text-wine-900 dark:text-white">Escolha um modelo da loja</p>
                 <p className="text-xs text-wine-ink dark:text-slate-300 mt-0.5">
-                  As categorias, subcategorias, campos e checklists serão carregados do modelo escolhido.
+                  Os blocos, campos e checklists serão carregados do modelo escolhido.
                 </p>
               </div>
               <div className="grid gap-2.5">

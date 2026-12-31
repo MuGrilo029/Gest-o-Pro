@@ -51,7 +51,9 @@ export type ConfigCategory = Omit<CustomProductionCategory, 'fields'> & {
   subcategories?: CustomProductionSubcategory[];
 };
 
-export type ConfigBlock = Omit<CustomProductionBlock, 'categories'> & {
+export type ConfigBlock = Omit<CustomProductionBlock, 'categories' | 'fields'> & {
+  /** Campos direto no bloco, sem categoria. Ausente em modelos antigos. */
+  fields?: ConfigField[];
   categories: ConfigCategory[];
 };
 
@@ -75,6 +77,9 @@ export const collectRequiredFields = (model?: ConfigModel): ConfigField[] => {
   if (!model) return [];
   const fields: ConfigField[] = [];
   for (const block of model.blocks) {
+    for (const field of block.fields || []) {
+      if (field.required) fields.push(field);
+    }
     for (const category of block.categories) {
       for (const field of category.fields) {
         if (field.required) fields.push(field);
@@ -171,6 +176,8 @@ export interface ModelAnswerCategorySection {
 export interface ModelAnswerBlockSection {
   id: string;
   name: string;
+  /** Respostas dos campos direto no bloco, sem categoria. */
+  fields: { id: string; label: string; value: string }[];
   categories: ModelAnswerCategorySection[];
 }
 
@@ -182,6 +189,9 @@ export const buildModelAnswerSections = (
   const blocks: ModelAnswerBlockSection[] = [];
 
   for (const block of model.blocks) {
+    const blockFields = (block.fields || [])
+      .map(field => ({ id: field.id, label: field.label, value: formatAnswerValue(field, answers[field.id]) }))
+      .filter(item => item.value.length > 0);
     const categories: ModelAnswerCategorySection[] = [];
     for (const category of block.categories) {
       const catFields = category.fields
@@ -216,8 +226,8 @@ export const buildModelAnswerSections = (
         });
       }
     }
-    if (categories.length > 0) {
-      blocks.push({ id: block.id, name: block.name, categories });
+    if (blockFields.length > 0 || categories.length > 0) {
+      blocks.push({ id: block.id, name: block.name, fields: blockFields, categories });
     }
   }
 
@@ -238,6 +248,9 @@ export const buildModelSnapshot = (
 
   const blocks: ConfigBlock[] = [];
   for (const block of model.blocks) {
+    const blockFields = (block.fields || [])
+      .filter(field => formatAnswerValue(field, answers[field.id]).length > 0)
+      .map(snapshotField);
     const categories: ConfigCategory[] = [];
     for (const category of block.categories) {
       const fields = category.fields
@@ -272,8 +285,13 @@ export const buildModelSnapshot = (
       }
     }
 
-    if (categories.length > 0) {
-      blocks.push({ id: block.id, name: block.name, categories });
+    if (blockFields.length > 0 || categories.length > 0) {
+      blocks.push({
+        id: block.id,
+        name: block.name,
+        ...(blockFields.length > 0 ? { fields: blockFields } : {}),
+        categories,
+      });
     }
   }
 
@@ -321,6 +339,9 @@ export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomPro
   };
 
   for (const block of model.blocks) {
+    for (const field of block.fields || []) {
+      processField(field);
+    }
     for (const category of block.categories) {
       for (const field of category.fields) {
         processField(field);
@@ -342,6 +363,17 @@ export const formatModelAnswersSummary = (model: ConfigModel, answers: CustomPro
   };
 };
 
+const AnswerFieldsGrid: React.FC<{ fields: { id: string; label: string; value: string }[] }> = ({ fields }) => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
+    {fields.map(f => (
+      <p key={f.id}>
+        <span className="font-semibold text-slate-600 dark:text-slate-300">{f.label}:</span>{' '}
+        <span className="text-slate-800 dark:text-white">{f.value}</span>
+      </p>
+    ))}
+  </div>
+);
+
 export const ModelAnswersDetails: React.FC<{
   model?: ConfigModel;
   answers?: CustomProductionAnswers;
@@ -357,32 +389,15 @@ export const ModelAnswersDetails: React.FC<{
             {block.name}
           </div>
           <div className="p-2.5 space-y-2.5 bg-white dark:bg-slate-800">
+            {block.fields.length > 0 && <AnswerFieldsGrid fields={block.fields} />}
             {block.categories.map(category => (
               <div key={category.id} className="space-y-1.5">
                 <p className="text-xs font-bold uppercase text-wine-900 dark:text-wine-300">{category.name}</p>
-                {category.fields.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                    {category.fields.map(f => (
-                      <p key={f.id}>
-                        <span className="font-semibold text-slate-600 dark:text-slate-300">{f.label}:</span>{' '}
-                        <span className="text-slate-800 dark:text-white">{f.value}</span>
-                      </p>
-                    ))}
-                  </div>
-                )}
+                {category.fields.length > 0 && <AnswerFieldsGrid fields={category.fields} />}
                 {category.subcategories.map(sub => (
                   <div key={sub.id} className="pl-2.5 border-l-2 border-wine-100 dark:border-slate-600 space-y-1 mt-1">
                     <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">{sub.name}</p>
-                    {sub.fields.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                        {sub.fields.map(f => (
-                          <p key={f.id}>
-                            <span className="font-semibold text-slate-600 dark:text-slate-300">{f.label}:</span>{' '}
-                            <span className="text-slate-800 dark:text-white">{f.value}</span>
-                          </p>
-                        ))}
-                      </div>
-                    )}
+                    {sub.fields.length > 0 && <AnswerFieldsGrid fields={sub.fields} />}
                     {sub.checklist.length > 0 && (
                       <div className="flex flex-wrap gap-2 pt-0.5">
                         {sub.checklist.map((item, idx) => (
@@ -530,6 +545,20 @@ const DynamicFieldInput: React.FC<{
   );
 };
 
+const FieldInputsGrid: React.FC<{
+  fields: ConfigField[];
+  answers: CustomProductionAnswers;
+  onChange: (key: string, value: string | boolean | string[]) => void;
+}> = ({ fields, answers, onChange }) => (
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    {fields.map(field => (
+      <div key={field.id} className={field.type === 'checklist' || (field.type === 'text' && field.multiline) ? 'md:col-span-2' : ''}>
+        <DynamicFieldInput field={field} value={answers[field.id]} onChange={val => onChange(field.id, val)} />
+      </div>
+    ))}
+  </div>
+);
+
 // --- Seções do modelo no padrão visual da OS ---
 export const ModelFieldsRenderer: React.FC<{
   model: ConfigModel;
@@ -555,42 +584,21 @@ export const ModelFieldsRenderer: React.FC<{
 
             {!isCollapsed && (
               <div className="p-3 space-y-4 bg-white dark:bg-slate-800">
+                {(block.fields || []).length > 0 && (
+                  <FieldInputsGrid fields={block.fields || []} answers={answers} onChange={onChange} />
+                )}
                 {block.categories.map(category => (
                   <div key={category.id} className="border border-wine-100 dark:border-slate-700 rounded-lg overflow-hidden">
                     <div className="bg-wine-50/70 dark:bg-slate-700/60 px-3 py-1.5 border-b border-wine-100 dark:border-slate-600 font-bold text-xs uppercase text-wine-900 dark:text-slate-100">
                       {category.name}
                     </div>
                     <div className="p-3 space-y-3">
-                      {category.fields.length > 0 && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {category.fields.map(field => (
-                            <div key={field.id} className={field.type === 'checklist' || (field.type === 'text' && field.multiline) ? 'md:col-span-2' : ''}>
-                              <DynamicFieldInput
-                                field={field}
-                                value={answers[field.id]}
-                                onChange={val => onChange(field.id, val)}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      {category.fields.length > 0 && <FieldInputsGrid fields={category.fields} answers={answers} onChange={onChange} />}
 
                       {(category.subcategories || []).map(sub => (
                         <div key={sub.id} className="rounded-lg border border-gray-200 dark:border-slate-600 bg-gray-50/60 dark:bg-slate-800/70 p-3 space-y-3">
                           <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">{sub.name}</p>
-                          {sub.fields.length > 0 && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                              {sub.fields.map(field => (
-                                <div key={field.id} className={field.type === 'checklist' || (field.type === 'text' && field.multiline) ? 'md:col-span-2' : ''}>
-                                  <DynamicFieldInput
-                                    field={field}
-                                    value={answers[field.id]}
-                                    onChange={val => onChange(field.id, val)}
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                          {sub.fields.length > 0 && <FieldInputsGrid fields={sub.fields} answers={answers} onChange={onChange} />}
                           {sub.checklist.length > 0 && (
                             <div className="pt-2 border-t border-dashed border-gray-300 dark:border-slate-600 space-y-1.5">
                               <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Checklist — {sub.name}</p>
@@ -639,8 +647,8 @@ export const ModelFieldsRenderer: React.FC<{
                     </div>
                   </div>
                 ))}
-                {block.categories.length === 0 && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Nenhuma categoria configurada neste bloco.</p>
+                {(block.fields || []).length === 0 && block.categories.length === 0 && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum campo configurado neste bloco.</p>
                 )}
               </div>
             )}
@@ -687,7 +695,9 @@ export const CustomProductionConfigurator: React.FC = () => {
   const [pendingSaves, setPendingSaves] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState('');
+  // Alvo da edição: uma categoria ou, sem categoria, os campos direto no bloco. Um dos dois ids fica vazio.
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
+  const [selectedBlockId, setSelectedBlockId] = useState('');
   const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<string | null>(null);
 
   // Inputs inline sem window.prompt
@@ -707,14 +717,32 @@ export const CustomProductionConfigurator: React.FC = () => {
     setModels(next);
   };
 
+  const selectCategory = (categoryId: string) => {
+    setSelectedCategoryId(categoryId);
+    setSelectedBlockId('');
+    setSelectedSubcategoryId(null);
+  };
+
+  const selectBlockFields = (blockId: string) => {
+    setSelectedBlockId(blockId);
+    setSelectedCategoryId('');
+    setSelectedSubcategoryId(null);
+  };
+
+  /** Abre o modelo na primeira categoria do primeiro bloco ou, sem categoria, nos campos do bloco. */
+  const selectModel = (target?: ConfigModel) => {
+    setSelectedId(target?.id || '');
+    const firstBlock = target?.blocks[0];
+    const firstCategory = firstBlock?.categories[0];
+    if (firstCategory) selectCategory(firstCategory.id);
+    else selectBlockFields(firstBlock?.id || '');
+  };
+
   useEffect(() => {
     let cancelled = false;
     const showLoaded = (loaded: ConfigModel[]) => {
       showModels(loaded);
-      const firstModel = loaded[0];
-      setSelectedId(firstModel?.id || '');
-      setSelectedCategoryId(firstModel?.blocks[0]?.categories[0]?.id || '');
-      setSelectedSubcategoryId(null);
+      selectModel(loaded[0]);
     };
     showLoaded([]);
     setLoadError(null);
@@ -743,9 +771,12 @@ export const CustomProductionConfigurator: React.FC = () => {
   }, [storeId, loadAttempt]);
 
   const model = models.find(item => item.id === selectedId) || models[0];
-  const category = model?.blocks
-    .flatMap(block => block.categories)
-    .find(item => item.id === selectedCategoryId) || model?.blocks[0]?.categories[0];
+  const selectedBlock = model?.blocks.find(block => block.id === selectedBlockId);
+  const category = selectedBlock
+    ? undefined
+    : model?.blocks.flatMap(block => block.categories).find(item => item.id === selectedCategoryId) || model?.blocks[0]?.categories[0];
+  // Preenchido só quando a edição é dos campos direto no bloco.
+  const activeBlock = category ? undefined : selectedBlock || model?.blocks[0];
 
   const activeSubcategory = category?.subcategories?.find(sub => sub.id === selectedSubcategoryId) || null;
 
@@ -774,6 +805,7 @@ export const CustomProductionConfigurator: React.FC = () => {
     });
   };
 
+  // `fn` roda depois da confirmação: leia e.target antes de chamar, porque o React já terá restaurado o valor antigo do campo.
   const updateModel = async (fn: (current: ConfigModel) => ConfigModel) => {
     if (!model) return;
     if (model.status === 'PUBLICADO') {
@@ -799,9 +831,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       blocks: [],
     };
     if (!persist([...modelsRef.current, created])) return;
-    setSelectedId(created.id);
-    setSelectedCategoryId('');
-    setSelectedSubcategoryId(null);
+    selectModel(created);
     setNewModelName('');
     setShowNewModelForm(false);
   };
@@ -815,9 +845,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       status: 'RASCUNHO',
     };
     if (!persist([...modelsRef.current, cloned])) return;
-    setSelectedId(cloned.id);
-    setSelectedCategoryId(cloned.blocks[0]?.categories[0]?.id || '');
-    setSelectedSubcategoryId(null);
+    selectModel(cloned);
   };
 
   const handleDeleteModel = async (target: ConfigModel) => {
@@ -825,18 +853,17 @@ export const CustomProductionConfigurator: React.FC = () => {
     if (!ok) return;
     const next = modelsRef.current.filter(m => m.id !== target.id);
     if (!persist(next, [target.id])) return;
-    setSelectedId(next[0]?.id || '');
-    setSelectedCategoryId(next[0]?.blocks[0]?.categories[0]?.id || '');
-    setSelectedSubcategoryId(null);
+    selectModel(next[0]);
   };
 
   const handleAddBlock = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newBlockName.trim();
     if (!trimmed || !model) return;
-    const block: ConfigBlock = { id: newCustomProductionId('block'), name: trimmed, categories: [] };
+    const block: ConfigBlock = { id: newCustomProductionId('block'), name: trimmed, fields: [], categories: [] };
     updateModel(current => ({ ...current, blocks: [...current.blocks, block], status: 'RASCUNHO' }));
     setNewBlockName('');
+    selectBlockFields(block.id);
   };
 
   const handleDeleteBlock = (blockId: string) => {
@@ -870,8 +897,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       status: 'RASCUNHO',
     }));
     setNewCategoryNameByBlock(prev => ({ ...prev, [blockId]: '' }));
-    setSelectedCategoryId(created.id);
-    setSelectedSubcategoryId(null);
+    selectCategory(created.id);
   };
 
   const handleDeleteCategory = (blockId: string, categoryId: string) => {
@@ -882,10 +908,7 @@ export const CustomProductionConfigurator: React.FC = () => {
       ),
       status: 'RASCUNHO',
     }));
-    if (selectedCategoryId === categoryId) {
-      setSelectedCategoryId('');
-      setSelectedSubcategoryId(null);
-    }
+    if (selectedCategoryId === categoryId) selectBlockFields(blockId);
   };
 
   const updateActiveCategory = (fn: (cat: ConfigCategory) => ConfigCategory) => {
@@ -923,7 +946,10 @@ export const CustomProductionConfigurator: React.FC = () => {
     if (selectedSubcategoryId === subId) setSelectedSubcategoryId(null);
   };
 
-  const targetFields: ConfigField[] = activeSubcategory ? activeSubcategory.fields : category?.fields || [];
+  const targetFields: ConfigField[] = activeSubcategory
+    ? activeSubcategory.fields
+    : (category ? category.fields : activeBlock?.fields) || [];
+  const targetName = activeSubcategory?.name || category?.name || activeBlock?.name || '';
   const targetChecklist: string[] = activeSubcategory ? activeSubcategory.checklist : category?.checklist || [];
 
   const updateTargetFields = (fn: (fields: ConfigField[]) => ConfigField[]) => {
@@ -934,8 +960,14 @@ export const CustomProductionConfigurator: React.FC = () => {
           sub.id === activeSubcategory.id ? { ...sub, fields: fn(sub.fields) } : sub
         ),
       }));
-    } else {
+    } else if (category) {
       updateActiveCategory(cat => ({ ...cat, fields: fn(cat.fields) }));
+    } else if (activeBlock) {
+      updateModel(current => ({
+        ...current,
+        blocks: current.blocks.map(block => (block.id === activeBlock.id ? { ...block, fields: fn(block.fields || []) } : block)),
+        status: 'RASCUNHO',
+      }));
     }
   };
 
@@ -955,7 +987,7 @@ export const CustomProductionConfigurator: React.FC = () => {
   const handleAddField = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newFieldLabel.trim();
-    if (!trimmed || !category) return;
+    if (!trimmed || (!category && !activeBlock)) return;
     const field: ConfigField = {
       id: newCustomProductionId('field'),
       label: trimmed,
@@ -998,7 +1030,7 @@ export const CustomProductionConfigurator: React.FC = () => {
         <div>
           <h3 className="text-lg font-bold text-wine-900 dark:text-white">Modelos de produção sob medida</h3>
           <p className="text-sm text-wine-ink dark:text-slate-400">
-            Configure múltiplos modelos, categorias, subcategorias, campos e checklists para a loja.
+            Configure os modelos da loja em blocos e campos. Categorias, subcategorias e checklists são opcionais.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -1067,11 +1099,7 @@ export const CustomProductionConfigurator: React.FC = () => {
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setSelectedCategoryId(item.blocks[0]?.categories[0]?.id || '');
-                      setSelectedSubcategoryId(null);
-                    }}
+                    onClick={() => selectModel(item)}
                     className="w-full text-left"
                   >
                     <span className="block text-sm font-semibold text-wine-900 dark:text-white">{item.name}</span>
@@ -1107,13 +1135,19 @@ export const CustomProductionConfigurator: React.FC = () => {
                 <Input
                   label="Nome do modelo"
                   value={model.name}
-                  onChange={e => updateModel(current => ({ ...current, name: e.target.value, status: 'RASCUNHO' }))}
+                  onChange={e => {
+                    const name = e.target.value;
+                    updateModel(current => ({ ...current, name, status: 'RASCUNHO' }));
+                  }}
                 />
                 <Input
                   label="Descrição (opcional)"
                   placeholder="Orientação rápida para vendedores e produção"
                   value={model.description}
-                  onChange={e => updateModel(current => ({ ...current, description: e.target.value, status: 'RASCUNHO' }))}
+                  onChange={e => {
+                    const description = e.target.value;
+                    updateModel(current => ({ ...current, description, status: 'RASCUNHO' }));
+                  }}
                 />
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1133,7 +1167,7 @@ export const CustomProductionConfigurator: React.FC = () => {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-bold text-wine-900 dark:text-white flex items-center gap-1.5">
-                  <Layers size={15} /> Estrutura: Blocos e Categorias
+                  <Layers size={15} /> Estrutura: blocos, campos e categorias
                 </h4>
               </div>
 
@@ -1144,13 +1178,14 @@ export const CustomProductionConfigurator: React.FC = () => {
                     <input
                       className="font-bold text-xs uppercase bg-transparent text-wine-900 dark:text-white flex-1 outline-none focus:underline"
                       value={block.name}
-                      onChange={e =>
+                      onChange={e => {
+                        const name = e.target.value;
                         updateModel(current => ({
                           ...current,
-                          blocks: current.blocks.map(b => (b.id === block.id ? { ...b, name: e.target.value } : b)),
+                          blocks: current.blocks.map(b => (b.id === block.id ? { ...b, name } : b)),
                           status: 'RASCUNHO',
-                        }))
-                      }
+                        }));
+                      }}
                     />
                     <button type="button" title="Mover bloco para cima" onClick={() => moveBlock(index, -1)} className="p-1 text-slate-500 hover:text-wine-900 dark:hover:text-white">
                       <ArrowUp size={14} />
@@ -1164,6 +1199,22 @@ export const CustomProductionConfigurator: React.FC = () => {
                   </div>
 
                   <div className="p-3 space-y-2 bg-white dark:bg-slate-800">
+                    <button
+                      type="button"
+                      aria-pressed={activeBlock?.id === block.id}
+                      onClick={() => selectBlockFields(block.id)}
+                      className={`w-full rounded-lg border p-2.5 flex flex-wrap items-center gap-2 text-left ${
+                        activeBlock?.id === block.id
+                          ? 'border-wine-600 bg-wine-50/50 dark:bg-slate-700/60 ring-1 ring-wine-300'
+                          : 'border-wine-100 dark:border-slate-700'
+                      }`}
+                    >
+                      <Layers size={14} className="text-wine-700 dark:text-slate-300" />
+                      <span className="text-sm font-semibold text-wine-900 dark:text-white">Campos do bloco</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-auto">
+                        sem categoria · {(block.fields || []).length} campo(s)
+                      </span>
+                    </button>
                     {block.categories.map(cat => (
                       <div
                         key={cat.id}
@@ -1176,10 +1227,7 @@ export const CustomProductionConfigurator: React.FC = () => {
                         <button
                           type="button"
                           className="flex items-center gap-2 flex-1 text-left"
-                          onClick={() => {
-                            setSelectedCategoryId(cat.id);
-                            setSelectedSubcategoryId(null);
-                          }}
+                          onClick={() => selectCategory(cat.id)}
                         >
                           <ChevronDown size={14} className="text-wine-700 dark:text-slate-300" />
                           <span className="text-sm font-semibold text-wine-900 dark:text-white">{cat.name}</span>
@@ -1201,7 +1249,7 @@ export const CustomProductionConfigurator: React.FC = () => {
                     <div className="flex gap-2 pt-1">
                       <input
                         className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
-                        placeholder="Nova categoria neste bloco..."
+                        placeholder="Nova categoria neste bloco (opcional)..."
                         value={newCategoryNameByBlock[block.id] || ''}
                         onChange={e => setNewCategoryNameByBlock(prev => ({ ...prev, [block.id]: e.target.value }))}
                         onKeyDown={e => {
@@ -1232,69 +1280,71 @@ export const CustomProductionConfigurator: React.FC = () => {
               </form>
             </div>
 
-            {/* Editor da Categoria / Subcategoria selecionada */}
-            {category && (
+            {/* Editor do alvo selecionado: campos do bloco, categoria ou subcategoria */}
+            {(category || activeBlock) && (
               <div className="border-t border-wine-100 dark:border-slate-700 pt-5 space-y-4">
                 {/* Subcategorias */}
-                <div className="rounded-lg border border-wine-100 dark:border-slate-700 p-3 bg-wine-50/30 dark:bg-slate-800/60 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-wine-900 dark:text-white flex items-center gap-1.5">
-                      <FolderTree size={14} /> Subcategorias de {category.name}
-                    </h4>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedSubcategoryId(null)}
-                        className={`px-2.5 py-1 rounded text-xs font-semibold border ${
-                          !activeSubcategory
-                            ? 'bg-wine-900 text-white border-wine-900'
-                            : 'bg-white dark:bg-slate-700 text-wine-900 dark:text-slate-200 border-wine-200 dark:border-slate-600'
-                        }`}
-                      >
-                        Geral da categoria
-                      </button>
-                      {(category.subcategories || []).map(sub => (
-                        <div key={sub.id} className="flex items-center">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedSubcategoryId(sub.id)}
-                            className={`px-2.5 py-1 rounded-l text-xs font-semibold border ${
-                              activeSubcategory?.id === sub.id
-                                ? 'bg-wine-900 text-white border-wine-900'
-                                : 'bg-white dark:bg-slate-700 text-wine-900 dark:text-slate-200 border-wine-200 dark:border-slate-600'
-                            }`}
-                          >
-                            {sub.name}
-                          </button>
-                          <button
-                            type="button"
-                            title={`Excluir subcategoria ${sub.name}`}
-                            onClick={() => handleDeleteSubcategory(sub.id)}
-                            className="px-1.5 py-1 rounded-r border border-l-0 border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-red-500 hover:bg-red-50 text-xs"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
+                {category && (
+                  <div className="rounded-lg border border-wine-100 dark:border-slate-700 p-3 bg-wine-50/30 dark:bg-slate-800/60 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-wine-900 dark:text-white flex items-center gap-1.5">
+                        <FolderTree size={14} /> Subcategorias de {category.name}
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSubcategoryId(null)}
+                          className={`px-2.5 py-1 rounded text-xs font-semibold border ${
+                            !activeSubcategory
+                              ? 'bg-wine-900 text-white border-wine-900'
+                              : 'bg-white dark:bg-slate-700 text-wine-900 dark:text-slate-200 border-wine-200 dark:border-slate-600'
+                          }`}
+                        >
+                          Geral da categoria
+                        </button>
+                        {(category.subcategories || []).map(sub => (
+                          <div key={sub.id} className="flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSubcategoryId(sub.id)}
+                              className={`px-2.5 py-1 rounded-l text-xs font-semibold border ${
+                                activeSubcategory?.id === sub.id
+                                  ? 'bg-wine-900 text-white border-wine-900'
+                                  : 'bg-white dark:bg-slate-700 text-wine-900 dark:text-slate-200 border-wine-200 dark:border-slate-600'
+                              }`}
+                            >
+                              {sub.name}
+                            </button>
+                            <button
+                              type="button"
+                              title={`Excluir subcategoria ${sub.name}`}
+                              onClick={() => handleDeleteSubcategory(sub.id)}
+                              className="px-1.5 py-1 rounded-r border border-l-0 border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-red-500 hover:bg-red-50 text-xs"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
+                    <form onSubmit={handleAddSubcategory} className="flex gap-2">
+                      <input
+                        className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
+                        placeholder="Nova subcategoria (ex.: Braço, Assento, Encosto)..."
+                        value={newSubcategoryName}
+                        onChange={e => setNewSubcategoryName(e.target.value)}
+                      />
+                      <Button type="submit" variant="outline" size="sm">+ Subcategoria</Button>
+                    </form>
                   </div>
-                  <form onSubmit={handleAddSubcategory} className="flex gap-2">
-                    <input
-                      className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
-                      placeholder="Nova subcategoria (ex.: Braço, Assento, Encosto)..."
-                      value={newSubcategoryName}
-                      onChange={e => setNewSubcategoryName(e.target.value)}
-                    />
-                    <Button type="submit" variant="outline" size="sm">+ Subcategoria</Button>
-                  </form>
-                </div>
+                )}
 
-                {/* Campos e Checklists do alvo atual (Categoria ou Subcategoria) */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                {/* Campos do alvo atual. A lista de conferência existe só em categoria e subcategoria. */}
+                <div className={`grid grid-cols-1 gap-4 ${category ? 'xl:grid-cols-2' : ''}`}>
                   {/* Campos */}
                   <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
                     <div className="bg-gray-50 dark:bg-slate-700 px-3 py-2 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase flex items-center justify-between">
-                      <span>Campos — {activeSubcategory ? activeSubcategory.name : category.name}</span>
+                      <span>Campos — {targetName}</span>
                       <Badge color="blue">{targetFields.length}</Badge>
                     </div>
                     <div className="p-3 space-y-3">
@@ -1307,6 +1357,7 @@ export const CustomProductionConfigurator: React.FC = () => {
                         />
                         <select
                           className="text-xs px-2 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
+                          aria-label="Tipo do novo campo"
                           value={newFieldType}
                           onChange={e => setNewFieldType(e.target.value as CustomProductionFieldType)}
                         >
@@ -1324,11 +1375,12 @@ export const CustomProductionConfigurator: React.FC = () => {
                               <input
                                 className="text-xs font-semibold text-wine-900 dark:text-white bg-transparent border-b border-transparent focus:border-wine-400 outline-none"
                                 value={field.label}
-                                onChange={e =>
+                                onChange={e => {
+                                  const label = e.target.value;
                                   updateTargetFields(fields =>
-                                    fields.map(f => (f.id === field.id ? { ...f, label: e.target.value } : f))
-                                  )
-                                }
+                                    fields.map(f => (f.id === field.id ? { ...f, label } : f))
+                                  );
+                                }}
                               />
                               <select
                                 className="text-xs px-1.5 py-1 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
@@ -1358,11 +1410,12 @@ export const CustomProductionConfigurator: React.FC = () => {
                                 <input
                                   type="checkbox"
                                   checked={!!field.required}
-                                  onChange={e =>
+                                  onChange={e => {
+                                    const required = e.target.checked;
                                     updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, required: e.target.checked } : f))
-                                    )
-                                  }
+                                      fields.map(f => (f.id === field.id ? { ...f, required } : f))
+                                    );
+                                  }}
                                 />
                                 Obrig.
                               </label>
@@ -1382,11 +1435,12 @@ export const CustomProductionConfigurator: React.FC = () => {
                                 <input
                                   type="checkbox"
                                   checked={!!field.multiline}
-                                  onChange={e =>
+                                  onChange={e => {
+                                    const multiline = e.target.checked;
                                     updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, multiline: e.target.checked } : f))
-                                    )
-                                  }
+                                      fields.map(f => (f.id === field.id ? { ...f, multiline } : f))
+                                    );
+                                  }}
                                 />
                                 Texto longo (múltiplas linhas)
                               </label>
@@ -1398,11 +1452,12 @@ export const CustomProductionConfigurator: React.FC = () => {
                                 <select
                                   className="px-2 py-0.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
                                   value={field.unit || 'cm'}
-                                  onChange={e =>
+                                  onChange={e => {
+                                    const unit = e.target.value;
                                     updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, unit: e.target.value } : f))
-                                    )
-                                  }
+                                      fields.map(f => (f.id === field.id ? { ...f, unit } : f))
+                                    );
+                                  }}
                                 >
                                   {MEASURE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
                                 </select>
@@ -1445,43 +1500,45 @@ export const CustomProductionConfigurator: React.FC = () => {
                   </div>
 
                   {/* Checklist da etapa */}
-                  <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                    <div className="bg-gray-50 dark:bg-slate-700 px-3 py-2 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase flex items-center justify-between">
-                      <span>Checklist — {activeSubcategory ? activeSubcategory.name : category.name}</span>
-                      <Badge color="green">{targetChecklist.length}</Badge>
-                    </div>
-                    <div className="p-3 space-y-3">
-                      <form onSubmit={handleAddChecklist} className="flex gap-2">
-                        <input
-                          className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
-                          placeholder="Novo item de conferência..."
-                          value={newChecklistLabel}
-                          onChange={e => setNewChecklistLabel(e.target.value)}
-                        />
-                        <Button type="submit" size="sm">+ Item</Button>
-                      </form>
-                      <div className="space-y-1.5">
-                        {targetChecklist.map((item, idx) => (
-                          <div key={`${item}-${idx}`} className="flex items-center justify-between gap-2 p-2 rounded border border-wine-100 dark:border-slate-700 text-xs dark:text-slate-200">
-                            <span className="flex items-center gap-2">
-                              <CheckSquare size={14} className="text-emerald-600" />
-                              {item}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => updateTargetChecklist(items => items.filter((_, i) => i !== idx))}
-                              className="text-slate-400 hover:text-red-600"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        ))}
-                        {targetChecklist.length === 0 && (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum item de checklist configurado.</p>
-                        )}
+                  {category && (
+                    <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
+                      <div className="bg-gray-50 dark:bg-slate-700 px-3 py-2 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase flex items-center justify-between">
+                        <span>Checklist — {targetName}</span>
+                        <Badge color="green">{targetChecklist.length}</Badge>
+                      </div>
+                      <div className="p-3 space-y-3">
+                        <form onSubmit={handleAddChecklist} className="flex gap-2">
+                          <input
+                            className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
+                            placeholder="Novo item de conferência..."
+                            value={newChecklistLabel}
+                            onChange={e => setNewChecklistLabel(e.target.value)}
+                          />
+                          <Button type="submit" size="sm">+ Item</Button>
+                        </form>
+                        <div className="space-y-1.5">
+                          {targetChecklist.map((item, idx) => (
+                            <div key={`${item}-${idx}`} className="flex items-center justify-between gap-2 p-2 rounded border border-wine-100 dark:border-slate-700 text-xs dark:text-slate-200">
+                              <span className="flex items-center gap-2">
+                                <CheckSquare size={14} className="text-emerald-600" />
+                                {item}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateTargetChecklist(items => items.filter((_, i) => i !== idx))}
+                                className="text-slate-400 hover:text-red-600"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          ))}
+                          {targetChecklist.length === 0 && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum item de checklist configurado.</p>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1560,7 +1617,7 @@ export const CustomProductionFlow: React.FC<CustomProductionFlowProps> = ({ cust
         <div className="p-3 rounded-lg bg-wine-50 dark:bg-slate-700/50 border border-wine-100 dark:border-slate-600">
           <p className="font-bold text-wine-900 dark:text-white">1. Escolha um modelo da loja</p>
           <p className="text-xs text-wine-ink dark:text-slate-300 mt-1">
-            As categorias, subcategorias, campos e checklists serão carregados a partir do modelo publicado.
+            Os blocos, campos e checklists serão carregados a partir do modelo publicado.
           </p>
         </div>
 
