@@ -187,3 +187,21 @@ Implementada em `lib/plans.ts`, migração `073_reorganiza_modulos_planos.sql`, 
 5. **Fase 4 — produto (P, em paralelo desde já):** matriz de papéis (31) e rascunho de Termos/Política (47).
 6. **Fase 5 — segurança (S, em paralelo):** RLS, sessões, service_role/VAPID fora do front, CSP, CI com gitleaks, testes de RLS, riscos.
 7. **Fase 6 — verificação (SD):** tsc, build, Vitest, testes de RLS, E2E no banco de teste; varredura de segredos; push da branch só com aprovação.
+
+## Contas fixas por regra (31/12/2026, pedido do dono, via Tonny Stark)
+Fonte: desenho v3.4, seção 13. Migração 099 só como arquivo: não aplicar, agendar nem publicar sem aprovação.
+
+**Decidido:**
+1. As contas do ano seguinte são criadas só na virada, em janeiro.
+2. O mês inicial não pode ser no passado.
+3. Encerrar remove só as contas futuras não mexidas; pagas, vencidas e alteradas ficam.
+4. Consulta só de leitura no banco de teste autorizada (feita em 31/12).
+
+**Pendente do dono (o código segue a recomendação até a resposta):**
+5. Contas fixas antigas ficam como estão, e o lojista cadastra a regra.
+6. Loja que volta de suspensão recebe contas do mês do retorno em diante; as dos meses parados, só se quiser.
+7. Gerente pode criar, editar e encerrar regras.
+
+**Pendente do dono, sem padrão:**
+- Quem recebe o aviso de rotina diária parada e por qual canal. Sem isso, o job não é ligado (ver `docs/contas-fixas-alerta-job.md`).
+- Confirmar a leitura da decisão 1: regra cadastrada em dezembro para começar em janeiro fica sem contas até a virada.
