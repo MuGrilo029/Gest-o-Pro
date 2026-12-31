@@ -275,7 +275,8 @@ export const Production: React.FC = () => {
 
     if (timeRange === 'CUSTOM') return (!customStart || day >= customStart) && (!customEnd || day <= customEnd);
     if (timeRange === 'TODAY') return day === today;
-    if (timeRange === 'WEEK') return day >= formatISO(new Date(Date.now() - 7 * 86400000)) && day <= today;
+    // Hoje e os 6 dias anteriores, como nos Relatórios.
+    if (timeRange === 'WEEK') return day >= formatISO(new Date(Date.now() - 6 * 86400000)) && day <= today;
     const [year, month] = day.split('-').map(Number);
     if (timeRange === 'MONTH') return month - 1 === selectedMonth && year === selectedYear;
     return year === selectedYear;

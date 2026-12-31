@@ -89,10 +89,15 @@ describe.each(['America/Sao_Paulo', 'UTC'])('filtro de período da Produção (m
     expect(visiveis()).toEqual(['Julho']);
   });
 
-  it('7 Dias vai de sete dias atrás até hoje', () => {
-    abrir(os('Oito', '2026-12-23T23:59:00-03:00'), os('Sete', '2026-12-24T00:00:00-03:00'), os('Agora', '2026-12-31T23:59:00-03:00'));
+  it('7 Dias é hoje e os 6 dias anteriores', () => {
+    abrir(
+      os('Oitavo dia', '2026-12-24T23:59:00-03:00'),
+      os('Sétimo dia', '2026-12-25T00:00:00-03:00'),
+      os('Agora', '2026-12-31T23:59:00-03:00'),
+      os('Amanhã', '2027-01-01T00:00:00-03:00'),
+    );
     periodo('7 Dias');
-    expect(visiveis()).toEqual(['Sete', 'Agora']);
+    expect(visiveis()).toEqual(['Sétimo dia', 'Agora']);
   });
 
   it('período personalizado inclui o primeiro e o último dia e exclui os vizinhos', () => {
