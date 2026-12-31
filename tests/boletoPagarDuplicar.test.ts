@@ -50,7 +50,9 @@ vi.mock('../lib/supabase', () => {
       return { data: op === 'insert' ? null : found.map(r => ({ ...r })), error: null };
     };
     const q: any = {
-      select: () => q, order: () => q, limit: () => q,
+      select: () => q, order: () => q, limit: () => q, range: () => q,
+      // Só a consulta das pagas usa ilike, e a paginação (gt) não passa da primeira página nestes testes.
+      ilike: (k: string, v: string) => { if (k !== 'status' || v !== 'paid') throw new Error(`filtro sem dublê: ${k} ${v}`); paid = true; return q; },
       single: () => { single = true; return q; },
       insert: (p: any) => { op = 'insert'; payload = p; return q; },
       update: (p: any) => { op = 'update'; payload = p; return q; },
@@ -477,8 +479,8 @@ describe('updateTransaction com o que o formulário mostrou', () => {
 describe('addTransaction diz se gravou', () => {
   const novo = { description: 'Novo', amount: 50, type: 'EXPENSE', category: 'Geral', date: '2026-03-10', dueDate: '2026-04-09', status: 'PENDING', hasBoleto: true };
   const casos = [
-    ['um lançamento', { ...novo, id: 'n1', accountType: 'VARIABLE' }, 1],
-    ['série de 3 parcelas', { ...novo, id: 'n1', accountType: 'FIXED', installmentsTotal: 3 }, 3],
+    ['um lançamento', { ...novo, id: '00000000-0000-4000-8000-000000000001', accountType: 'VARIABLE' }, 1],
+    ['série de 3 parcelas', { ...novo, id: '00000000-0000-4000-8000-000000000001', accountType: 'FIXED', installmentsTotal: 3 }, 3],
   ] as [string, unknown, number][];
   const salvar = async (t: unknown) => {
     let ok: boolean | undefined;
