@@ -405,7 +405,10 @@ test.describe('boletos no desktop', () => {
     await copyModal(page).getByRole('button', { name: /^salvar$/i }).click();
     await expect(line(page, 'Parcela')).toHaveCount(2);
     await expect.poll(() => mock.table('transactions').length).toBe(total + 2);
-    expect(rowsOf(mock, 'Parcela (2/4)').find(t => t.id !== b.id)).toMatchObject({ due_date: plus(due, 30), account_type: 'FIXED', current_installment: 2, installments_total: 4 });
+    expect(one(mock, b.id).description).toBe('Parcela (2/4)');
+    // O número da parcela não vai para a descrição da cópia.
+    expect(rowsOf(mock, 'Parcela')).toHaveLength(1);
+    expect(rowsOf(mock, 'Parcela')[0]).toMatchObject({ due_date: plus(due, 30), account_type: 'FIXED', current_installment: 2, installments_total: 4 });
   });
 
   test('duplicar um boleto pago e cancelar: nada é criado e o arquivo do original fica', async ({ page, db }) => {
@@ -636,7 +639,9 @@ test.describe('boletos no celular', () => {
     await copyDialog(page).getByRole('button', { name: /^salvar$/i }).click();
     await expect(copyDialog(page)).toHaveCount(0);
     await expect.poll(() => mock.table('transactions').length).toBe(total + 3);
-    for (const row of rowsOf(mock, 'Parcela (2/4)')) expect(row).toMatchObject({ current_installment: 2, installments_total: 4 });
+    expect(rowsOf(mock, 'Parcela (2/4)')).toHaveLength(1);
+    expect(rowsOf(mock, 'Parcela')).toHaveLength(2);
+    for (const row of rowsOf(mock, 'Parcela')) expect(row).toMatchObject({ current_installment: 2, installments_total: 4 });
   });
 
   // Em Contas a Pagar aparecem os boletos já pagos; em Boletos, os em aberto.

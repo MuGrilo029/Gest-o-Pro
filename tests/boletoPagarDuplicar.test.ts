@@ -569,6 +569,23 @@ describe('duplicar', () => {
     expect(db.rows).toHaveLength(5);
   });
 
+  it.each([
+    ['Sofá (2/5)', 2, 5, 'Sofá'],
+    ['Sofá (azul) (2/5)', 2, 5, 'Sofá (azul)'],
+    ['Sofá (2/5) (2/5)', 2, 5, 'Sofá (2/5)'],
+    ['Sofá (azul)', 2, 5, 'Sofá (azul)'],
+    ['Sofá (2/5) azul', 2, 5, 'Sofá (2/5) azul'],
+    ['Sofá (3/5)', 2, 5, 'Sofá (3/5)'],
+    ['Sofá (2/6)', 2, 5, 'Sofá (2/6)'],
+    ['Sofá (2/5)', undefined, undefined, 'Sofá (2/5)'],
+    ['Sofá (2/5)', undefined, 5, 'Sofá (2/5)'],
+    ['Sofá (1/1)', 1, 1, 'Sofá (1/1)'],
+  ])('cópia de "%s" (parcela %s de %s) fica "%s"', (description, currentInstallment, installmentsTotal, esperado) => {
+    const original = { description, currentInstallment, installmentsTotal, dueDate: '2026-03-10' } as Transaction;
+    expect(duplicateBoletoDraft(original).description).toBe(esperado);
+    expect(original.description).toBe(description);
+  });
+
   it('trocar o anexo consulta o banco antes de apagar o arquivo antigo', async () => {
     await abrir(boleto());
     db.rows.push(boleto({ id: 'fora-da-tela' }));

@@ -13,6 +13,12 @@ export const addDaysISO = (iso: string, days: number): string => {
 /** Boleto a pagar: a baixa dele grava a data do clique em dueDate. */
 export const isPayableBoleto = (t: Pick<Transaction, 'hasBoleto' | 'type'>): boolean => !!t.hasBoleto && t.type === 'EXPENSE';
 
+/** Tira o "(2/5)" que a série põe no fim da descrição. Só sai se for o número desta parcela. */
+const withoutInstallmentSuffix = ({ description, currentInstallment, installmentsTotal }: Transaction): string => {
+  const suffix = ` (${currentInstallment}/${installmentsTotal})`;
+  return (installmentsTotal ?? 0) > 1 && description.endsWith(suffix) ? description.slice(0, -suffix.length) : description;
+};
+
 /**
  * Rascunho da cópia, para abrir o formulário preenchido (nada é gravado aqui).
  * Em boleto pago, dueDate é a data do pagamento: os 30 dias contam a partir dela.
@@ -23,6 +29,7 @@ export const duplicateBoletoDraft = (t: Transaction): Partial<Transaction> => {
   const today = formatISO(new Date());
   return {
     ...copy,
+    description: withoutInstallmentSuffix(t),
     // Só a cópia de uma parcela leva o número dela: é o que faz addTransaction não gerar a série de novo.
     ...((t.installmentsTotal ?? 0) > 1 ? { currentInstallment: currentInstallment ?? 1 } : {}),
     status: 'PENDING',
