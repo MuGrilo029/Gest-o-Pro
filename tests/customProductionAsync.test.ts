@@ -85,6 +85,81 @@ describe('configurador com banco assíncrono', () => {
     expect(api.save.mock.calls[1][1][0].name).toBe('Mesa nova');
   });
 
+  describe('descartar alterações', () => {
+    const sofa = () => modelo({
+      id: 'm2', name: 'Sofá',
+      blocks: [{ id: 'b2', name: 'Estrutura', categories: [
+        { id: 'c2', name: 'Madeira', checklist: [], fields: [] },
+        { id: 'c3', name: 'Espuma', checklist: [], fields: [] },
+      ] }],
+    });
+    const seta = (texto: RegExp) => screen.getAllByRole('button', { name: texto }).find(b => b.hasAttribute('aria-expanded'))!;
+    const aberta = (texto: RegExp) => seta(texto).getAttribute('aria-expanded');
+    const editarNome = async (value: string) => fireEvent.change(await nome(), { target: { value } });
+
+    beforeEach(() => {
+      api.load.mockImplementation(async () => [modelo(), sofa()]);
+      api.save.mockResolvedValue({ ok: false, error: 'sem permissão' });
+    });
+
+    it('volta só o modelo aberto, mantendo a seleção e as seções', async () => {
+      render(tela());
+      await nome();
+      fireEvent.click(screen.getByRole('button', { name: /^Sofá/ }));
+      fireEvent.click(seta(/^Madeira/));
+      fireEvent.click(seta(/^Espuma/));
+      await editarNome('Sofá errado');
+      await screen.findByText('sem permissão');
+
+      fireEvent.click(botao('Descartar alterações'));
+      await waitFor(async () => expect((await nome()).value).toBe('Sofá'));
+      expect(aberta(/^Madeira/)).toBe('false');
+      expect(aberta(/^Espuma/)).toBe('true');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('mantém a edição não salva de outro modelo, com aviso', async () => {
+      render(tela());
+      await editarNome('Mesa nova');
+      await screen.findByText('sem permissão');
+      fireEvent.click(screen.getByRole('button', { name: /^Sofá/ }));
+      await editarNome('Sofá errado');
+      await waitFor(() => expect(botao('Descartar alterações').disabled).toBe(false));
+
+      fireEvent.click(botao('Descartar alterações'));
+      expect(await screen.findByText('Ainda há alterações não salvas em: Mesa nova.')).toBeTruthy();
+      expect((await nome()).value).toBe('Sofá');
+      api.save.mockClear().mockResolvedValue({ ok: true });
+      fireEvent.click(botao('Salvar de novo'));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(api.save.mock.calls[0][1].map((m: { name: string }) => m.name)).toEqual(['Mesa nova', 'Sofá']);
+    });
+
+    it('falha ao ler o banco mantém a edição na tela', async () => {
+      render(tela());
+      await editarNome('Mesa nova');
+      await screen.findByText('sem permissão');
+      api.load.mockRejectedValueOnce(new Error('sem conexão'));
+      fireEvent.click(botao('Descartar alterações'));
+      expect(await screen.findByText(/Não foi possível descartar as alterações. sem conexão/)).toBeTruthy();
+      expect((await nome()).value).toBe('Mesa nova');
+      expect(screen.getByText('sem permissão')).toBeTruthy();
+    });
+
+    it('modelo novo que nunca foi salvo sai da lista', async () => {
+      render(tela());
+      await nome();
+      fireEvent.click(botao('Novo modelo'));
+      fireEvent.change(screen.getByLabelText('Nome do novo modelo'), { target: { value: 'Rack' } });
+      fireEvent.click(botao('Criar modelo'));
+      await screen.findByText('sem permissão');
+      expect((await nome()).value).toBe('Rack');
+      fireEvent.click(botao('Descartar alterações'));
+      await waitFor(async () => expect((await nome()).value).toBe('Mesa'));
+      expect(screen.queryByText('Rack')).toBeNull();
+    });
+  });
+
   it('só anuncia a publicação depois de gravar', async () => {
     api.save.mockResolvedValueOnce({ ok: false, error: 'sem permissão' });
     render(tela());

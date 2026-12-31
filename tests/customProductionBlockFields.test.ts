@@ -103,7 +103,7 @@ describe('configurador: campos direto no bloco', () => {
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
     adicionarCampo('Medida', 'Altura', 'number');
-    fireEvent.click(await screen.findByLabelText('Obrigatório'));
+    fireEvent.click(await screen.findByLabelText('Obrig.'));
     fireEvent.click(screen.getByRole('button', { name: 'Publicar versão' }));
     await screen.findByText(/publicado com sucesso/);
 
@@ -144,6 +144,9 @@ describe('configurador: campos direto no bloco', () => {
     expect(seta(/^Pintura/).getAttribute('aria-expanded')).toBe('false');
     expect(bloco.queryByDisplayValue('Cor')).toBeNull();
     expect(bloco.queryByText('Lixado')).toBeNull();
+    // aria-controls aponta para um painel que existe também com a seção fechada.
+    const painel = document.getElementById(seta(/^Pintura/).getAttribute('aria-controls')!)!;
+    expect(painel.hidden).toBe(true);
 
     fireEvent.click(seta(/^Pintura/));
     expect(bloco.getByDisplayValue('Cor')).toBeTruthy();
@@ -190,6 +193,53 @@ describe('configurador: campos direto no bloco', () => {
     expect(tampo.subcategories![0]).toMatchObject({ name: 'Borda', fields: [{ label: 'Raio', type: 'measure', unit: 'cm' }] });
     expect(gravado().blocks[0].fields).toEqual([altura]);
     expect(gravado().blocks[1]).toEqual(blocoMisto);
+  });
+});
+
+describe('modelo publicado: cancelar a confirmação mantém o texto digitado', () => {
+  const publicado = modelo({
+    status: 'PUBLICADO',
+    blocks: [{ id: 'b1', name: 'Medida', fields: [], categories: [{ id: 'c1', name: 'Tampo', fields: [altura], checklist: [] }] }],
+  });
+  const casos: [string, RegExp, string][] = [
+    ['bloco', /Nome do novo bloco/, 'Novo bloco'],
+    ['categoria', /Nova categoria/, '+ Categoria'],
+    ['subcategoria', /Nova subcategoria/, '+ Subcategoria'],
+    ['campo', /Nome do campo\.\.\./, '+ Campo'],
+    ['item do checklist', /Novo item/, '+ Item'],
+  ];
+
+  it.each(casos)('%s: cancelar não cria nada; continuar cria e limpa', async (_nome, placeholder, botao) => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    try {
+      api.models = [publicado];
+      render(React.createElement(React.Fragment, null, React.createElement(CustomProductionConfigurator), React.createElement(DialogHost)));
+      const input = (await screen.findAllByPlaceholderText(placeholder))[0] as HTMLInputElement;
+      const enviar = within(input.closest('form')!).getByRole('button', { name: botao });
+      const setas = () => screen.getAllByRole('button').filter(b => b.hasAttribute('aria-expanded')).length;
+      const antes = setas();
+
+      fireEvent.change(input, { target: { value: 'Texto novo' } });
+      fireEvent.click(enviar);
+      const dialogo = await screen.findByRole('button', { name: 'Continuar' });
+      fireEvent.click(within(dialogo.parentElement!).getByRole('button', { name: 'Cancelar' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Continuar' })).toBeNull());
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(input.value).toBe('Texto novo');
+      expect(api.save).not.toHaveBeenCalled();
+      expect(setas()).toBe(antes);
+      expect(rolar).not.toHaveBeenCalled();
+
+      fireEvent.click(enviar);
+      fireEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
+      await waitFor(() => expect(input.value).toBe(''));
+      await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+      expect(JSON.stringify(api.save.mock.calls[0][0])).toContain('Texto novo');
+      if (botao === 'Novo bloco') await waitFor(() => expect(rolar).toHaveBeenCalledTimes(1));
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 });
 

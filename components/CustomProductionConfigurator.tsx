@@ -681,6 +681,9 @@ export const ModelsLoadStatus: React.FC<{ loading: boolean; error: string | null
 };
 
 // --- Peças do editor de estrutura: bloco > categoria > subcategoria > campo ---
+/** Aplica a edição e diz se ela entrou. `false`: a pessoa cancelou ou não deu para editar; o texto digitado deve ficar. */
+type EditList<T> = (fn: (items: T[]) => T[]) => Promise<boolean>;
+
 const SMALL_INPUT =
   'text-sm px-2.5 py-1.5 rounded-md border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-wine-500';
 
@@ -706,7 +709,7 @@ const ToggleHeader: React.FC<{
   <button
     type="button"
     aria-expanded={open}
-    aria-controls={open ? controls : undefined}
+    aria-controls={controls}
     onClick={onToggle}
     className="flex flex-1 min-w-0 items-center gap-2 py-1 text-left rounded outline-none focus-visible:ring-2 focus-visible:ring-wine-500"
   >
@@ -723,7 +726,7 @@ const ToggleHeader: React.FC<{
 const FieldsEditor: React.FC<{
   name: string;
   fields: ConfigField[];
-  onChange: (fn: (fields: ConfigField[]) => ConfigField[]) => void;
+  onChange: EditList<ConfigField>;
 }> = ({ name, fields, onChange }) => {
   const [newLabel, setNewLabel] = useState('');
   const [newType, setNewType] = useState<CustomProductionFieldType>('text');
@@ -731,7 +734,7 @@ const FieldsEditor: React.FC<{
   const patchField = (id: string, patch: (field: ConfigField) => Partial<ConfigField>) =>
     onChange(current => current.map(f => (f.id === id ? { ...f, ...patch(f) } : f)));
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newLabel.trim();
     if (!trimmed) return;
@@ -744,8 +747,7 @@ const FieldsEditor: React.FC<{
       options: newType === 'selection' ? ['Opção 1', 'Opção 2'] : undefined,
       checklistItems: newType === 'checklist' ? ['Item 1', 'Item 2'] : undefined,
     };
-    onChange(current => [...current, field]);
-    setNewLabel('');
+    if (await onChange(current => [...current, field])) setNewLabel('');
   };
 
   return (
@@ -789,7 +791,7 @@ const FieldsEditor: React.FC<{
                   patchField(field.id, () => ({ required }));
                 }}
               />
-              Obrigatório
+              Obrig.
             </label>
             <button
               type="button"
@@ -885,16 +887,15 @@ const FieldsEditor: React.FC<{
 const ChecklistEditor: React.FC<{
   name: string;
   items: string[];
-  onChange: (fn: (items: string[]) => string[]) => void;
+  onChange: EditList<string>;
 }> = ({ name, items, onChange }) => {
   const [newLabel, setNewLabel] = useState('');
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newLabel.trim();
     if (!trimmed) return;
-    onChange(current => [...current, trimmed]);
-    setNewLabel('');
+    if (await onChange(current => [...current, trimmed])) setNewLabel('');
   };
 
   return (
@@ -930,16 +931,15 @@ const ChecklistEditor: React.FC<{
 };
 
 /** Campo de nome com botão, usado para incluir categoria e subcategoria. */
-const AddByName: React.FC<{ placeholder: string; buttonLabel: string; onAdd: (name: string) => void }> = ({ placeholder, buttonLabel, onAdd }) => {
+const AddByName: React.FC<{ placeholder: string; buttonLabel: string; onAdd: (name: string) => Promise<boolean> }> = ({ placeholder, buttonLabel, onAdd }) => {
   const [name, setName] = useState('');
   return (
     <form
-      onSubmit={e => {
+      onSubmit={async e => {
         e.preventDefault();
         const trimmed = name.trim();
         if (!trimmed) return;
-        onAdd(trimmed);
-        setName('');
+        if (await onAdd(trimmed)) setName('');
       }}
       className="flex flex-wrap gap-2"
     >
@@ -963,6 +963,8 @@ export const CustomProductionConfigurator: React.FC = () => {
   // Lista mais recente: a gravação e os avisos são assíncronos e não podem partir de uma lista antiga.
   const modelsRef = useRef<ConfigModel[]>([]);
   const loadedStoreRef = useRef<string | null>(null);
+  // Últimos modelos sabidamente iguais aos do banco. Toda edição cria outro objeto: referência diferente = não salvo.
+  const savedModelsRef = useRef<ConfigModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -1007,6 +1009,7 @@ export const CustomProductionConfigurator: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     const showLoaded = (loaded: ConfigModel[]) => {
+      savedModelsRef.current = loaded;
       showModels(loaded);
       selectModel(loaded[0]);
     };
@@ -1044,7 +1047,7 @@ export const CustomProductionConfigurator: React.FC = () => {
     if (!target) return;
     scrollToBlockRef.current = null;
     target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-  }, [models]);
+  }, [models, openSections]);
 
   /**
    * Mostra a lista na hora e grava em seguida; a promessa diz se gravou. Falha mantém a edição na tela com aviso.
@@ -1067,21 +1070,54 @@ export const CustomProductionConfigurator: React.FC = () => {
       }
       setPendingSaves(n => Math.max(0, n - 1));
       setSaveError(error);
+      if (!error) savedModelsRef.current = next;
       return !error;
     });
   };
 
   // `fn` roda depois da confirmação: leia e.target antes de chamar, porque o React já terá restaurado o valor antigo do campo.
-  const updateModel = async (fn: (current: ConfigModel) => ConfigModel) => {
-    if (!model) return;
+  // Devolve se a edição entrou na tela; não espera a gravação.
+  const updateModel = async (fn: (current: ConfigModel) => ConfigModel): Promise<boolean> => {
+    if (!model) return false;
     if (model.status === 'PUBLICADO') {
       const ok = await confirmDialog(
         `Este modelo está publicado (v${model.version}). Editá-lo fará com que ele volte para Rascunho (v${model.version + 1}) antes de salvar. Deseja continuar?`,
         { title: 'Editar modelo publicado', confirmLabel: 'Continuar' }
       );
-      if (!ok) return;
+      if (!ok) return false;
     }
-    persist(modelsRef.current.map(item => (item.id === model.id ? applyModelEdit(item, fn) : item)));
+    return persist(modelsRef.current.map(item => (item.id === model.id ? applyModelEdit(item, fn) : item))) !== null;
+  };
+
+  /**
+   * Volta só o modelo aberto ao que está no banco, sem trocar de modelo nem fechar seções.
+   * Edição não salva em outro modelo continua na tela, com o aviso. Exclusão que falhou volta para a lista.
+   */
+  const handleDiscard = async () => {
+    if (!storeId) return;
+    const currentId = model?.id;
+    setLoading(true);
+    let loaded: ConfigModel[];
+    try {
+      loaded = (await fetchStoreModels(storeId)) as ConfigModel[];
+    } catch (error) {
+      if (loadedStoreRef.current !== storeId) return;
+      setLoading(false);
+      alertDialog(`Não foi possível descartar as alterações. ${error instanceof Error ? error.message : 'Erro desconhecido.'}`);
+      return;
+    }
+    if (loadedStoreRef.current !== storeId) return;
+    const unsaved = modelsRef.current.filter(item => item.id !== currentId && !savedModelsRef.current.includes(item));
+    const next = [
+      ...loaded.map(item => unsaved.find(u => u.id === item.id) || item),
+      ...unsaved.filter(u => !loaded.some(item => item.id === u.id)),
+    ];
+    savedModelsRef.current = loaded;
+    showModels(next);
+    setSaveError(unsaved.length > 0 ? `Ainda há alterações não salvas em: ${unsaved.map(item => item.name).join(', ')}.` : null);
+    // Modelo novo que nunca foi gravado some ao descartar.
+    if (!next.some(item => item.id === currentId)) selectModel(next[0]);
+    setLoading(false);
   };
 
   const handleCreateModel = (e: React.FormEvent) => {
@@ -1122,7 +1158,7 @@ export const CustomProductionConfigurator: React.FC = () => {
     selectModel(next[0]);
   };
 
-  const handleAddBlock = (e: React.FormEvent) => {
+  const handleAddBlock = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newBlockName.trim();
     if (!model) return;
@@ -1131,10 +1167,10 @@ export const CustomProductionConfigurator: React.FC = () => {
       return;
     }
     const block: ConfigBlock = { id: newCustomProductionId('block'), name: trimmed, fields: [], categories: [] };
-    updateModel(current => ({ ...current, blocks: [...current.blocks, block] }));
+    if (!(await updateModel(current => ({ ...current, blocks: [...current.blocks, block] })))) return;
     setNewBlockName('');
-    openSection(block.id);
     scrollToBlockRef.current = block.id;
+    openSection(block.id);
   };
 
   const handleDeleteBlock = (blockId: string) => {
@@ -1165,19 +1201,21 @@ export const CustomProductionConfigurator: React.FC = () => {
       subcategories: (cat.subcategories || []).map(sub => (sub.id === subId ? fn(sub) : sub)),
     }));
 
-  const handleAddCategory = (blockId: string, name: string) => {
+  const handleAddCategory = async (blockId: string, name: string) => {
     const created: ConfigCategory = { id: newCustomProductionId('category'), name, fields: [], checklist: [], subcategories: [] };
-    updateBlock(blockId, block => ({ ...block, categories: [...block.categories, created] }));
-    openSection(created.id);
+    const added = await updateBlock(blockId, block => ({ ...block, categories: [...block.categories, created] }));
+    if (added) openSection(created.id);
+    return added;
   };
 
   const handleDeleteCategory = (blockId: string, categoryId: string) =>
     updateBlock(blockId, block => ({ ...block, categories: block.categories.filter(c => c.id !== categoryId) }));
 
-  const handleAddSubcategory = (blockId: string, categoryId: string, name: string) => {
+  const handleAddSubcategory = async (blockId: string, categoryId: string, name: string) => {
     const sub: CustomProductionSubcategory = { id: newCustomProductionId('sub'), name, fields: [], checklist: [] };
-    updateCategory(blockId, categoryId, cat => ({ ...cat, subcategories: [...(cat.subcategories || []), sub] }));
-    openSection(sub.id);
+    const added = await updateCategory(blockId, categoryId, cat => ({ ...cat, subcategories: [...(cat.subcategories || []), sub] }));
+    if (added) openSection(sub.id);
+    return added;
   };
 
   const handleDeleteSubcategory = (blockId: string, categoryId: string, subId: string) =>
@@ -1223,8 +1261,8 @@ export const CustomProductionConfigurator: React.FC = () => {
             <p className="text-xs mt-1">{saveError}</p>
           </div>
           {/* Cópia da lista: a fila reaproveita o resultado quando recebe a mesma lista. */}
-          <Button type="button" onClick={() => persist([...modelsRef.current])} disabled={pendingSaves > 0}>Salvar de novo</Button>
-          <Button type="button" variant="outline" onClick={() => setLoadAttempt(n => n + 1)} disabled={pendingSaves > 0}>Descartar alterações</Button>
+          <Button type="button" onClick={() => persist([...modelsRef.current])} disabled={loading || pendingSaves > 0}>Salvar de novo</Button>
+          <Button type="button" variant="outline" onClick={handleDiscard} disabled={loading || pendingSaves > 0}>Descartar alterações</Button>
         </div>
       )}
 
@@ -1311,7 +1349,7 @@ export const CustomProductionConfigurator: React.FC = () => {
                   value={model.name}
                   onChange={e => {
                     const name = e.target.value;
-                    updateModel(current => ({ ...current, name, status: 'RASCUNHO' }));
+                    updateModel(current => ({ ...current, name }));
                   }}
                 />
                 <Input
@@ -1320,7 +1358,7 @@ export const CustomProductionConfigurator: React.FC = () => {
                   value={model.description}
                   onChange={e => {
                     const description = e.target.value;
-                    updateModel(current => ({ ...current, description, status: 'RASCUNHO' }));
+                    updateModel(current => ({ ...current, description }));
                   }}
                 />
               </div>
@@ -1410,15 +1448,15 @@ export const CustomProductionConfigurator: React.FC = () => {
                             summary={`${contentSummary(blockFields.length, 0, 0)} sem categoria`}
                           />
                         </div>
-                        {blockOpen && (
-                          <div id={`secao-${block.id}`} className="px-3 pb-3 sm:pl-9">
+                        <div id={`secao-${block.id}`} hidden={!blockOpen} className="px-3 pb-3 sm:pl-9">
+                          {blockOpen && (
                             <FieldsEditor
                               name={block.name}
                               fields={blockFields}
                               onChange={fn => updateBlock(block.id, b => ({ ...b, fields: fn(b.fields || []) }))}
                             />
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
 
                       {block.categories.map(cat => {
@@ -1444,70 +1482,74 @@ export const CustomProductionConfigurator: React.FC = () => {
                               </button>
                             </div>
 
-                            {catOpen && (
-                              <div id={`secao-${cat.id}`} className="p-3 sm:pl-9 space-y-4 bg-wine-50/40 dark:bg-slate-800">
-                                <FieldsEditor
-                                  name={cat.name}
-                                  fields={cat.fields}
-                                  onChange={fn => updateCategory(block.id, cat.id, c => ({ ...c, fields: fn(c.fields) }))}
-                                />
-
-                                <div className="space-y-2 pt-3 border-t border-dashed border-slate-300 dark:border-slate-600">
-                                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Subcategorias</p>
-                                  {subcategories.map(sub => {
-                                    const subOpen = openSections.has(sub.id);
-                                    return (
-                                      <div key={sub.id} className="rounded-lg border border-slate-300 dark:border-slate-600 border-l-4 border-l-slate-400 dark:border-l-slate-400 overflow-hidden">
-                                        <div className="flex items-center gap-2 px-3 py-1 bg-slate-100 dark:bg-slate-700/60">
-                                          <ToggleHeader
-                                            open={subOpen}
-                                            onToggle={() => toggleSection(sub.id)}
-                                            controls={`secao-${sub.id}`}
-                                            title={sub.name}
-                                            titleClassName="text-sm font-semibold text-slate-800 dark:text-slate-100"
-                                            summary={contentSummary(sub.fields.length, 0, sub.checklist.length)}
-                                            icon={<FolderTree size={14} className="shrink-0 text-slate-600 dark:text-slate-300" />}
-                                          />
-                                          <button
-                                            type="button"
-                                            title={`Excluir subcategoria ${sub.name}`}
-                                            onClick={() => handleDeleteSubcategory(block.id, cat.id, sub.id)}
-                                            className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:text-red-600"
-                                          >
-                                            <Trash2 size={15} />
-                                          </button>
-                                        </div>
-                                        {subOpen && (
-                                          <div id={`secao-${sub.id}`} className="p-3 sm:pl-9 space-y-4 bg-white dark:bg-slate-800">
-                                            <FieldsEditor
-                                              name={sub.name}
-                                              fields={sub.fields}
-                                              onChange={fn => updateSubcategory(block.id, cat.id, sub.id, s => ({ ...s, fields: fn(s.fields) }))}
-                                            />
-                                            <ChecklistEditor
-                                              name={sub.name}
-                                              items={sub.checklist}
-                                              onChange={fn => updateSubcategory(block.id, cat.id, sub.id, s => ({ ...s, checklist: fn(s.checklist) }))}
-                                            />
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                  <AddByName
-                                    placeholder="Nova subcategoria (ex.: Braço, Assento, Encosto)..."
-                                    buttonLabel="+ Subcategoria"
-                                    onAdd={name => handleAddSubcategory(block.id, cat.id, name)}
+                            <div id={`secao-${cat.id}`} hidden={!catOpen} className="p-3 sm:pl-9 space-y-4 bg-wine-50/40 dark:bg-slate-800">
+                              {catOpen && (
+                                <>
+                                  <FieldsEditor
+                                    name={cat.name}
+                                    fields={cat.fields}
+                                    onChange={fn => updateCategory(block.id, cat.id, c => ({ ...c, fields: fn(c.fields) }))}
                                   />
-                                </div>
 
-                                <ChecklistEditor
-                                  name={cat.name}
-                                  items={cat.checklist}
-                                  onChange={fn => updateCategory(block.id, cat.id, c => ({ ...c, checklist: fn(c.checklist) }))}
-                                />
-                              </div>
-                            )}
+                                  <div className="space-y-2 pt-3 border-t border-dashed border-slate-300 dark:border-slate-600">
+                                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Subcategorias</p>
+                                    {subcategories.map(sub => {
+                                      const subOpen = openSections.has(sub.id);
+                                      return (
+                                        <div key={sub.id} className="rounded-lg border border-slate-300 dark:border-slate-600 border-l-4 border-l-slate-400 dark:border-l-slate-400 overflow-hidden">
+                                          <div className="flex items-center gap-2 px-3 py-1 bg-slate-100 dark:bg-slate-700/60">
+                                            <ToggleHeader
+                                              open={subOpen}
+                                              onToggle={() => toggleSection(sub.id)}
+                                              controls={`secao-${sub.id}`}
+                                              title={sub.name}
+                                              titleClassName="text-sm font-semibold text-slate-800 dark:text-slate-100"
+                                              summary={contentSummary(sub.fields.length, 0, sub.checklist.length)}
+                                              icon={<FolderTree size={14} className="shrink-0 text-slate-600 dark:text-slate-300" />}
+                                            />
+                                            <button
+                                              type="button"
+                                              title={`Excluir subcategoria ${sub.name}`}
+                                              onClick={() => handleDeleteSubcategory(block.id, cat.id, sub.id)}
+                                              className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:text-red-600"
+                                            >
+                                              <Trash2 size={15} />
+                                            </button>
+                                          </div>
+                                          <div id={`secao-${sub.id}`} hidden={!subOpen} className="p-3 sm:pl-9 space-y-4 bg-white dark:bg-slate-800">
+                                            {subOpen && (
+                                              <>
+                                                <FieldsEditor
+                                                  name={sub.name}
+                                                  fields={sub.fields}
+                                                  onChange={fn => updateSubcategory(block.id, cat.id, sub.id, s => ({ ...s, fields: fn(s.fields) }))}
+                                                />
+                                                <ChecklistEditor
+                                                  name={sub.name}
+                                                  items={sub.checklist}
+                                                  onChange={fn => updateSubcategory(block.id, cat.id, sub.id, s => ({ ...s, checklist: fn(s.checklist) }))}
+                                                />
+                                              </>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                    <AddByName
+                                      placeholder="Nova subcategoria (ex.: Braço, Assento, Encosto)..."
+                                      buttonLabel="+ Subcategoria"
+                                      onAdd={name => handleAddSubcategory(block.id, cat.id, name)}
+                                    />
+                                  </div>
+
+                                  <ChecklistEditor
+                                    name={cat.name}
+                                    items={cat.checklist}
+                                    onChange={fn => updateCategory(block.id, cat.id, c => ({ ...c, checklist: fn(c.checklist) }))}
+                                  />
+                                </>
+                              )}
+                            </div>
                           </div>
                         );
                       })}
