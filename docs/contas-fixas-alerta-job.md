@@ -27,6 +27,18 @@ Cobre: job nunca executado, parado, interrompido no meio e concluído com falhas
 ## Se o job parar de registrar execuções
 A procedure usa uma trava para não rodar duas vezes ao mesmo tempo. Chamada à mão que termine em erro deixa a trava presa enquanto a conexão dela estiver aberta, e as seguintes saem sem fazer nada. Para achar a conexão: `SELECT pid FROM pg_locks WHERE locktype = 'advisory';` (confira que é ela antes de encerrar com `pg_terminate_backend`).
 
+## Chamada manual do job
+Só em **sessão dedicada** (conexão aberta para isso e fechada depois), nunca em conexão compartilhada ou de pool. Ao terminar, com sucesso ou erro, rodar na mesma sessão:
+
+```sql
+SELECT pg_advisory_unlock(hashtextextended('generate_due_recurring_bills', 0));
+```
+
+`false` com um aviso de que a trava não era sua é o esperado quando a execução terminou bem (a procedure já a soltou).
+
+## Antes de ligar o 099b
+Testar com o **pg_cron real** (não só no PGlite) se a conexão do job fecha e solta a trava, inclusive quando a execução termina em erro. Sem esse teste, o job não é ligado.
+
 ## Falta o dono decidir
 Quem recebe e por qual canal (e-mail, WhatsApp ou outro).
 

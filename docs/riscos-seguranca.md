@@ -63,3 +63,9 @@ Conferência em produção feita só por leitura em 27/11/2026 (projeto `yfyckre
 - **Resolvido:** a impersonação restaurada do `sessionStorage` é descartada quando o perfil não é `is_platform_admin`, e o contexto só expõe `impersonatedStore` ao admin (nem por um instante antes do perfil carregar). Testes em `tests/platformAdminAccess.test.ts`.
 - **Baixo (aceito):** a imagem unsplash existe só nos dados de exemplo (`MOCK_DATA` em `store.tsx`); a CSP a bloqueia e o efeito é só uma imagem quebrada nesses exemplos.
 - **A12 resolvido:** CSP enxuta. Ela depende de `b371fbd` e `f83032a` (Frontend): se esta branch entrar antes, as fontes do Google ficam bloqueadas. Integrar as duas juntas.
+
+## Item separado, a corrigir: `private.purge_expired_trials` (31/12/2026)
+- **NÃO RODAR com `p_dry_run = false` antes de corrigir.** A simulação (padrão) não apaga nada.
+- A função (014/016) apaga a linha de `stores`. `admin_audit_logs.store_id` aponta para ela sem CASCADE, e o log tem retenção de 5 anos (021): em loja com qualquer registro, a exclusão falha.
+- O erro de uma loja aborta o lote inteiro (uma só transação, sem tratamento por loja).
+- A 099 aumenta as lojas com registro (encerrar e excluir contas fixas em lote). Nada foi corrigido; achado por leitura do código, sem execução.
