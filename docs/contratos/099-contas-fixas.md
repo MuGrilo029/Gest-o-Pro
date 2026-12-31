@@ -8,6 +8,7 @@ Para o front. Desenho: versão 3.4. Chamadas por `supabase.rpc(nome, { parâmetr
 - Datas em texto `AAAA-MM-DD`. Meses sempre no dia 1 (`2027-01-01`).
 - O "hoje" é o de Brasília, calculado no banco.
 - Todas devolvem um objeto JSON. Erro vem em `error.message` no formato `CODIGO: texto em português`. Use o código, não o texto.
+- Renomear categoria atualiza a regra no banco (e a `version`), salvo se outra categoria de despesa ou fornecedor da loja mantiver o nome antigo.
 - `bill` é a regra atualizada: `id, description, category, amount, due_day, has_boleto, start_month, end_month, version, last_request_id, created_at, updated_at`.
 
 ## Leitura direta (SELECT)
