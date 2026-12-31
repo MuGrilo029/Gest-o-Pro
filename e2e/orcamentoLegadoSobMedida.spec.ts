@@ -69,6 +69,9 @@ test.describe('orçamento legado de Produção sob medida', () => {
     await form.getByRole('button', { name: 'Confirmar Configuração' }).click();
     await expect(form).toHaveCount(0);
     await expect(page.getByText('OS INTERNA')).toBeVisible();
+    const impresso = page.locator('#printable-quote');
+    await expect(impresso).toContainText('Obs: Modelo: Mesa antiga (v2)\nMedidas: Largura: 80 cm\nObservações: Entregar até sexta');
+    await expect(impresso).not.toContainText(/[{}]|modelId|f-ref/);
     await salvar(page);
 
     expect(itens()).toHaveLength(1);
@@ -98,6 +101,7 @@ test.describe('orçamento legado de Produção sob medida', () => {
     await texto.fill('Marcenaria parceira, 80 cm');
     await form.getByRole('button', { name: 'Confirmar Configuração' }).click();
     await expect(page.getByText('TERCEIRIZADO', { exact: true })).toBeVisible();
+    await expect(page.locator('#printable-quote')).toContainText('Obs: Marcenaria parceira, 80 cm');
     await salvar(page);
 
     expect(itens()).toHaveLength(1);

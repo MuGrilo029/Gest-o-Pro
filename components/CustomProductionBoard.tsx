@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../contexts/StoreContext';
-import { ProductionOrder, Delivery } from '../types';
+import { ProductionOrder, Delivery, FurnitureSpecs } from '../types';
 import { Badge } from './UI';
 import { getUUID, formatCurrency } from '../lib/utils';
 import { supabase } from '../lib/supabase';
@@ -97,6 +97,55 @@ export const parseCustomSpecs = (specs: string): CustomSpecs | null => {
   } catch {
     return null;
   }
+};
+
+/**
+ * "Obs" do item no orçamento impresso: só opções marcadas e campos preenchidos, um por linha. Vazio = sem linha.
+ * Texto livre volta como foi digitado; o JSON gravado não muda.
+ */
+export const printableSpecs = (specs?: string): string => {
+  const raw = (specs || '').trim();
+  let parsed: any;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return raw;
+
+  const lines: string[] = [];
+  const add = (label: string, value?: string) => { if (value?.trim()) lines.push(`${label}: ${value.trim()}`); };
+  if (parsed.custom === true) {
+    const spec = parsed as CustomSpecs;
+    if (spec.modelSnapshot && spec.answers) {
+      // Campo só com espaços conta como vazio.
+      const answers = Object.fromEntries(Object.entries(spec.answers).map(([id, v]) => [id, typeof v === 'string' ? v.trim() : v]));
+      const summary = formatModelAnswersSummary(spec.modelSnapshot, answers);
+      lines.push(...summary.description.split('\n').slice(1)); // a primeira linha é o nome do modelo
+      add('Medidas', summary.measures);
+    } else {
+      // Orçamento antigo, sem snapshot: vale o resumo gravado.
+      const description = cleanLegacyChecklistText(spec.description || '').trim();
+      if (description) lines.push(description);
+      else add('Modelo', modelLabel(spec));
+      add('Medidas', spec.measures);
+      add('Material', spec.material);
+    }
+  } else {
+    // Ficha antiga de estofado.
+    const furniture = parsed as FurnitureSpecs;
+    const part = (p?: FurnitureSpecs['seatConfig']) =>
+      [...(p?.types || []), p?.ponto && 'Com ponto', p?.berola?.has && `Berola${p.berola.size ? `: ${p.berola.size}cm` : ''}`].filter(Boolean).join(', ');
+    add('Modelo', furniture.model);
+    add('Espuma', furniture.foam?.join(', '));
+    add('Braço', part(furniture.arm));
+    add('Assento', part(furniture.seatConfig));
+    add('Encosto', part(furniture.backrestConfig));
+    add('Módulos', furniture.modules?.join(' + '));
+    add('Qtd. Assentos', furniture.seatsCount?.join(', '));
+  }
+  add('Observações', parsed.observations);
+  return lines.join('\n');
 };
 
 const money = (n?: number) => formatCurrency(n || 0);

@@ -10,6 +10,7 @@ import { withoutBoleto } from '../lib/boletos';
 import { Search, ShoppingCart, Trash, Plus, Minus, ArrowRight, ArrowLeft, Printer, FileText, Check, DollarSign, UserCheck, Calendar, Clock, History, Edit, CheckCircle, Trash2, Info, Upload, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-react';
 
 import { ServiceConfigForm } from '../components/ServiceConfigForm';
+import { printableSpecs } from '../components/CustomProductionBoard';
 import { ManagerOnly } from '../components/ManagerOnly';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
@@ -1227,8 +1228,8 @@ export const Quotes: React.FC = () => {
                                         <p className="text-[10px] text-slate-500 italic mt-1 leading-tight">{item.description}</p>
                                     )}
                                     {item.variantName && <p className="text-[10px] text-wine-ink dark:text-wine-600 font-bold mt-1">Variação: {item.variantName}</p>}
-                                    {item.serviceSpecs && (
-                                        <p className="text-[9px] text-wine-ink dark:text-wine-600 font-bold mt-1 uppercase tracking-tight">Obs: {item.serviceSpecs}</p>
+                                    {printableSpecs(item.serviceSpecs) && (
+                                        <p className="text-[9px] text-wine-ink dark:text-wine-600 font-bold mt-1 uppercase tracking-tight whitespace-pre-line">Obs: {printableSpecs(item.serviceSpecs)}</p>
                                     )}
                                 </div>
 
