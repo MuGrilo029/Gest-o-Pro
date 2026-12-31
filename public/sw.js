@@ -9,8 +9,7 @@ const STATIC_CACHE = CACHE_VERSION + '-static';
 // Assets estaticos pre-cacheados (shell). O HTML nao entra aqui: ele e buscado na rede.
 const PRECACHE_URLS = [
   '/favicon.svg',
-  '/app-icon.jpg',
-  '/app-icon.png'
+  '/gestao-pro-logo-grafico.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -47,8 +46,8 @@ self.addEventListener('push', (event) => {
   let notificationData = {
     title: 'Nova Venda!',
     body: 'Uma nova venda foi registrada.',
-    icon: '/app-icon.jpg',
-    badge: '/app-icon.jpg',
+    icon: '/gestao-pro-logo-grafico.png',
+    badge: '/gestao-pro-logo-grafico.png',
     tag: 'sale-notification',
     requireInteraction: false
   };
@@ -75,8 +74,8 @@ self.addEventListener('push', (event) => {
       requireInteraction: notificationData.requireInteraction,
       data: notificationData.data,
       actions: [
-        { action: 'open', title: 'Abrir', icon: '/app-icon.png' },
-        { action: 'close', title: 'Fechar', icon: '/app-icon.png' }
+        { action: 'open', title: 'Abrir', icon: '/gestao-pro-logo-grafico.png' },
+        { action: 'close', title: 'Fechar', icon: '/gestao-pro-logo-grafico.png' }
       ]
     })
   );

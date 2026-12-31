@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../../store';
 import { useStore } from '../../contexts/StoreContext';
-import { getBrandInitials } from '../../lib/brand';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -69,7 +68,6 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
   const { companySettings } = useAppStore();
   const { canAccessView } = useStore();
   const brandName = companySettings.name || 'Gestão Pro';
-  const brandInitials = getBrandInitials(brandName);
 
   const handleRefreshClick = () => {
     setIsRefreshing(true);
@@ -99,9 +97,12 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
         <div className="max-w-md mx-auto flex items-center justify-between">
           {/* Logo & Brand */}
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-red-800 to-rose-950 flex items-center justify-center shadow-md shadow-red-950/60 border border-rose-500/30">
-              <span className="text-white font-extrabold text-sm tracking-tighter">{brandInitials}</span>
-            </div>
+            <img
+              src="/gestao-pro-logo-grafico.png"
+              alt=""
+              aria-hidden="true"
+              className="w-8 h-8 object-contain shrink-0"
+            />
             <div className="flex items-center gap-1.5">
               <h1 className="font-extrabold text-base sm:text-lg tracking-wider text-white uppercase flex items-center gap-1">
                 {brandName}
