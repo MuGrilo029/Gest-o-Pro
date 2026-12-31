@@ -105,7 +105,8 @@ export const draftFromSpecs = (initialSpecs: string | undefined, detailed: boole
           visualReference: parsed.visualReference || '',
         };
       }
-      return blank;
+      // Módulo desligado: o JSON salvo continua no textarea. Sem isso, digitar apagaria os dados sem aviso.
+      return { ...blank, specs: initialSpecs };
     }
     return { ...blank, specs: initialSpecs, type: 'OUTSOURCED' };
   } catch {
@@ -182,6 +183,32 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
     !!selectedModel &&
     requiredFields.every(field => isAnswerFilled(field, answers[field.id]));
 
+  // Orçamento legado com modelo fora da lista e sem snapshot: só pode ser reconfirmado sem alterações.
+  const baseDraft = useMemo(() => draftFromSpecs(initialSpecs, detailed), [initialSpecs, detailed]);
+  const legacyUnchanged =
+    type === 'INTERNAL' &&
+    !selectedModel &&
+    !!baseDraft.legacyCustomSpecs &&
+    observations === baseDraft.observations &&
+    visualReference === baseDraft.visualReference;
+
+  // Trocar para terceirizado descarta os dados de produção (o texto de terceirização começa vazio).
+  const chooseType = async (next: 'INTERNAL' | 'OUTSOURCED') => {
+    if (next === type) return;
+    if (next === 'OUTSOURCED' && type === 'INTERNAL') {
+      const hasInternalData =
+        !!selectedModel || !!legacyCustomSpecs || hasAnswerValues(answers) || !!visualReference || observations.trim().length > 0;
+      if (hasInternalData) {
+        const ok = await confirmDialog('Trocar para terceirizado descarta os dados de produção preenchidos. Deseja continuar?', {
+          title: 'Trocar para terceirizado',
+          confirmLabel: 'Trocar',
+        });
+        if (!ok) return;
+      }
+    }
+    setType(next);
+  };
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const file = e.target.files[0];
@@ -204,8 +231,17 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
       return;
     }
     if (type === 'INTERNAL') {
+      if (!selectedModel && legacyUnchanged && initialSpecs) {
+        // Reconfirmação sem alterações: regrava o JSON original.
+        onConfirm('INTERNAL', initialSpecs);
+        return;
+      }
       if (!selectedModel) {
-        alertDialog('Escolha um modelo publicado da loja antes de confirmar.');
+        alertDialog(
+          legacyCustomSpecs
+            ? 'Para alterar este orçamento, escolha um modelo publicado da loja. Sem alterações, use "Confirmar Configuração".'
+            : 'Escolha um modelo publicado da loja antes de confirmar.'
+        );
         return;
       }
       if (!canConfirmInternal) {
@@ -241,7 +277,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
         <div className="grid grid-cols-2 gap-4">
           <button
             type="button"
-            onClick={() => setType('INTERNAL')}
+            onClick={() => chooseType('INTERNAL')}
             className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${
               type === 'INTERNAL'
                 ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500'
@@ -252,7 +288,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
           </button>
           <button
             type="button"
-            onClick={() => setType('OUTSOURCED')}
+            onClick={() => chooseType('OUTSOURCED')}
             className={`p-3 rounded-lg border-2 text-center text-sm transition-all ${
               type === 'OUTSOURCED'
                 ? 'border-wine-900 bg-wine-100 text-wine-900 font-bold dark:bg-wine-800 dark:text-white dark:border-wine-500'
@@ -405,7 +441,7 @@ export const ServiceConfigForm: React.FC<ServiceConfigFormProps> = ({ item, init
 
       <Button
         onClick={handleSubmit}
-        disabled={detailed && type === 'INTERNAL' && !canConfirmInternal}
+        disabled={detailed && type === 'INTERNAL' && !canConfirmInternal && !legacyUnchanged}
         className="w-full mt-4 h-12 text-lg"
       >
         Confirmar Configuração
