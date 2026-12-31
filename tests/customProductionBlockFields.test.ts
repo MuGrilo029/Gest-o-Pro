@@ -82,25 +82,28 @@ describe('configurador: campos direto no bloco', () => {
     await screen.findByLabelText('Nome do modelo');
   };
   const gravado = (): ConfigModel => api.save.mock.calls.at(-1)![0][0];
-  const adicionarCampo = (nome: string, tipo: string) => {
-    fireEvent.change(screen.getByPlaceholderText('Nome do campo...'), { target: { value: nome } });
-    fireEvent.change(screen.getByLabelText('Tipo do novo campo'), { target: { value: tipo } });
-    fireEvent.click(screen.getByRole('button', { name: '+ Campo' }));
+  const campos = (nome: string) => within(screen.getByRole('group', { name: `Campos — ${nome}` }));
+  const seta = (nome: RegExp) => screen.getAllByRole('button', { name: nome }).find(b => b.hasAttribute('aria-expanded'))!;
+  const adicionarCampo = (secao: string, nome: string, tipo: string) => {
+    const alvo = campos(secao);
+    fireEvent.change(alvo.getByPlaceholderText('Nome do campo...'), { target: { value: nome } });
+    fireEvent.change(alvo.getByLabelText('Tipo do novo campo'), { target: { value: tipo } });
+    fireEvent.click(alvo.getByRole('button', { name: '+ Campo' }));
   };
 
   it('cria bloco, inclui campo numérico obrigatório sem categoria e publica', async () => {
     await abrir([modelo()]);
     fireEvent.change(screen.getByPlaceholderText(/Nome do novo bloco/), { target: { value: 'Medida' } });
     fireEvent.click(screen.getByRole('button', { name: 'Novo bloco' }));
-    await screen.findByText('Campos — Medida');
+    await screen.findByRole('group', { name: 'Campos — Medida' });
     // Bloco vazio ainda não publica.
     fireEvent.click(screen.getByRole('button', { name: 'Publicar versão' }));
     const aviso = await screen.findByText(/Inclua pelo menos um bloco com um campo/);
     expect(aviso).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
-    adicionarCampo('Altura', 'number');
-    fireEvent.click(await screen.findByLabelText('Obrig.'));
+    adicionarCampo('Medida', 'Altura', 'number');
+    fireEvent.click(await screen.findByLabelText('Obrigatório'));
     fireEvent.click(screen.getByRole('button', { name: 'Publicar versão' }));
     await screen.findByText(/publicado com sucesso/);
 
@@ -119,17 +122,74 @@ describe('configurador: campos direto no bloco', () => {
     expect(gravado().blocks[0].fields![0].label).toBe('Altura total');
   });
 
-  it('alterna entre categoria e campos do bloco sem misturar os campos', async () => {
+  it('campos do bloco e da categoria abertos juntos não se misturam', async () => {
     await abrir([modelo({ blocks: [blocoMisto] })]);
-    expect(screen.getByText('Campos — Pintura')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Campos do bloco/ }));
-    expect(screen.getByText('Campos — Acabamento')).toBeTruthy();
-    expect(screen.queryByText(/^Checklist — /)).toBeNull();
+    expect(campos('Pintura').getByDisplayValue('Cor')).toBeTruthy();
+    expect(campos('Acabamento').getByDisplayValue('Observação')).toBeTruthy();
 
-    adicionarCampo('Prazo', 'number');
+    adicionarCampo('Acabamento', 'Prazo', 'number');
     await waitFor(() => expect(api.save).toHaveBeenCalled());
     expect(gravado().blocks[0].fields!.map(f => f.label)).toEqual(['Observação', 'Prazo']);
     expect(gravado().blocks[0].categories).toEqual(blocoMisto.categories);
+  });
+
+  it('a seta recolhe e expande a categoria, com os campos dentro do próprio bloco e sem gravar nada', async () => {
+    await abrir([modelo({ blocks: [blocoMedida, blocoMisto] })]);
+    const bloco = within(screen.getByRole('region', { name: 'Bloco Acabamento' }));
+    expect(bloco.getByDisplayValue('Cor')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Bloco Medida' })).queryByText('Pintura')).toBeNull();
+
+    expect(seta(/^Pintura/).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(seta(/^Pintura/));
+    expect(seta(/^Pintura/).getAttribute('aria-expanded')).toBe('false');
+    expect(bloco.queryByDisplayValue('Cor')).toBeNull();
+    expect(bloco.queryByText('Lixado')).toBeNull();
+
+    fireEvent.click(seta(/^Pintura/));
+    expect(bloco.getByDisplayValue('Cor')).toBeTruthy();
+    expect(bloco.getByText('Lixado')).toBeTruthy();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('botão do topo vem antes da estrutura; sem nome só foca o campo, com nome cria o bloco no fim', async () => {
+    await abrir([modelo({ blocks: [blocoMisto] })]);
+    const botao = screen.getByRole('button', { name: 'Novo bloco' });
+    const primeiro = screen.getByRole('region', { name: 'Bloco Acabamento' });
+    expect(botao.compareDocumentPosition(primeiro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const nome = screen.getByPlaceholderText(/Nome do novo bloco/) as HTMLInputElement;
+    fireEvent.click(botao);
+    expect(document.activeElement).toBe(nome);
+    expect(api.save).not.toHaveBeenCalled();
+
+    fireEvent.change(nome, { target: { value: 'Entrega' } });
+    fireEvent.click(botao);
+    expect(await screen.findByRole('group', { name: 'Campos — Entrega' })).toBeTruthy();
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    expect(gravado().blocks.map(b => b.name)).toEqual(['Acabamento', 'Entrega']);
+    expect(nome.value).toBe('');
+  });
+
+  it('categoria e subcategoria novas abrem no lugar e gravam campo e checklist no nível certo', async () => {
+    await abrir([modelo({ blocks: [blocoMedida, blocoMisto] })]);
+    const bloco = within(screen.getByRole('region', { name: 'Bloco Medida' }));
+    fireEvent.change(bloco.getByPlaceholderText(/Nova categoria/), { target: { value: 'Tampo' } });
+    fireEvent.click(bloco.getByRole('button', { name: '+ Categoria' }));
+    fireEvent.change(await bloco.findByPlaceholderText(/Nova subcategoria/), { target: { value: 'Borda' } });
+    fireEvent.click(bloco.getByRole('button', { name: '+ Subcategoria' }));
+    await bloco.findByRole('group', { name: 'Campos — Borda' });
+
+    adicionarCampo('Borda', 'Raio', 'measure');
+    const checklist = within(bloco.getByRole('group', { name: 'Checklist — Borda' }));
+    fireEvent.change(checklist.getByPlaceholderText(/Novo item/), { target: { value: 'Lixada' } });
+    fireEvent.click(checklist.getByRole('button', { name: '+ Item' }));
+
+    await waitFor(() => expect(gravado().blocks[0].categories[0]?.subcategories?.[0]?.checklist).toEqual(['Lixada']));
+    const tampo = gravado().blocks[0].categories[0];
+    expect(tampo).toMatchObject({ name: 'Tampo', fields: [], checklist: [] });
+    expect(tampo.subcategories![0]).toMatchObject({ name: 'Borda', fields: [{ label: 'Raio', type: 'measure', unit: 'cm' }] });
+    expect(gravado().blocks[0].fields).toEqual([altura]);
+    expect(gravado().blocks[1]).toEqual(blocoMisto);
   });
 });
 

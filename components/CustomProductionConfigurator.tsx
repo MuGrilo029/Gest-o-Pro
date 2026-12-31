@@ -3,7 +3,6 @@ import { useStore } from '../contexts/StoreContext';
 import { Button, Card, Input, Select, Badge, Modal, alertDialog, confirmDialog } from './UI';
 import {
   Plus,
-  GripVertical,
   ChevronDown,
   ChevronRight,
   CheckSquare,
@@ -681,6 +680,281 @@ export const ModelsLoadStatus: React.FC<{ loading: boolean; error: string | null
   );
 };
 
+// --- Peças do editor de estrutura: bloco > categoria > subcategoria > campo ---
+const SMALL_INPUT =
+  'text-sm px-2.5 py-1.5 rounded-md border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-wine-500';
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** Resumo mostrado ao lado do nome, para saber o que há dentro sem expandir. */
+const contentSummary = (fields: number, subcategories: number, checklist: number) =>
+  [
+    plural(fields, 'campo', 'campos'),
+    subcategories > 0 ? plural(subcategories, 'subcategoria', 'subcategorias') : '',
+    checklist > 0 ? `${checklist} no checklist` : '',
+  ].filter(Boolean).join(' · ');
+
+const ToggleHeader: React.FC<{
+  open: boolean;
+  onToggle: () => void;
+  controls: string;
+  title: string;
+  summary: string;
+  icon?: React.ReactNode;
+  titleClassName?: string;
+}> = ({ open, onToggle, controls, title, summary, icon, titleClassName = 'text-sm font-bold text-wine-900 dark:text-white' }) => (
+  <button
+    type="button"
+    aria-expanded={open}
+    aria-controls={open ? controls : undefined}
+    onClick={onToggle}
+    className="flex flex-1 min-w-0 items-center gap-2 py-1 text-left rounded outline-none focus-visible:ring-2 focus-visible:ring-wine-500"
+  >
+    <ChevronRight size={18} className={`shrink-0 text-wine-900 dark:text-slate-200 transition-transform ${open ? 'rotate-90' : ''}`} />
+    {icon}
+    <span className="flex flex-1 min-w-0 flex-wrap items-baseline gap-x-3">
+      <span className={`min-w-0 break-words ${titleClassName}`}>{title}</span>
+      <span className="text-xs text-slate-600 dark:text-slate-300 sm:ml-auto">{summary}</span>
+    </span>
+  </button>
+);
+
+/** Campos de um bloco, categoria ou subcategoria. */
+const FieldsEditor: React.FC<{
+  name: string;
+  fields: ConfigField[];
+  onChange: (fn: (fields: ConfigField[]) => ConfigField[]) => void;
+}> = ({ name, fields, onChange }) => {
+  const [newLabel, setNewLabel] = useState('');
+  const [newType, setNewType] = useState<CustomProductionFieldType>('text');
+
+  const patchField = (id: string, patch: (field: ConfigField) => Partial<ConfigField>) =>
+    onChange(current => current.map(f => (f.id === id ? { ...f, ...patch(f) } : f)));
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newLabel.trim();
+    if (!trimmed) return;
+    const field: ConfigField = {
+      id: newCustomProductionId('field'),
+      label: trimmed,
+      type: newType,
+      required: false,
+      unit: newType === 'measure' ? 'cm' : undefined,
+      options: newType === 'selection' ? ['Opção 1', 'Opção 2'] : undefined,
+      checklistItems: newType === 'checklist' ? ['Item 1', 'Item 2'] : undefined,
+    };
+    onChange(current => [...current, field]);
+    setNewLabel('');
+  };
+
+  return (
+    <div role="group" aria-label={`Campos — ${name}`} className="space-y-2">
+      {fields.map(field => (
+        <div key={field.id} className="rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 p-2.5 space-y-2 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              aria-label="Nome do campo"
+              className={`${SMALL_INPUT} font-semibold basis-full sm:basis-0 sm:flex-1 min-w-0`}
+              value={field.label}
+              onChange={e => {
+                const label = e.target.value;
+                patchField(field.id, () => ({ label }));
+              }}
+            />
+            <select
+              aria-label={`Tipo do campo ${field.label}`}
+              className={`${SMALL_INPUT} w-28`}
+              value={field.type}
+              onChange={e => {
+                const type = e.target.value as CustomProductionFieldType;
+                patchField(field.id, f => ({
+                  type,
+                  unit: type === 'measure' ? f.unit || 'cm' : f.unit,
+                  options: type === 'selection' ? f.options || ['Opção 1', 'Opção 2'] : f.options,
+                  checklistItems: type === 'checklist' ? f.checklistItems || ['Item 1'] : f.checklistItems,
+                }));
+              }}
+            >
+              {Object.entries(FIELD_TYPE_LABEL).map(([val, lbl]) => (
+                <option key={val} value={val}>{lbl}</option>
+              ))}
+            </select>
+            <label className="text-xs flex items-center gap-1.5 text-slate-700 dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={!!field.required}
+                onChange={e => {
+                  const required = e.target.checked;
+                  patchField(field.id, () => ({ required }));
+                }}
+              />
+              Obrigatório
+            </label>
+            <button
+              type="button"
+              title="Remover campo"
+              onClick={() => onChange(current => current.filter(f => f.id !== field.id))}
+              className="p-1.5 ml-auto rounded text-slate-500 dark:text-slate-400 hover:text-red-600"
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+
+          {/* Opções específicas por tipo */}
+          {field.type === 'text' && (
+            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={!!field.multiline}
+                onChange={e => {
+                  const multiline = e.target.checked;
+                  patchField(field.id, () => ({ multiline }));
+                }}
+              />
+              Texto longo (múltiplas linhas)
+            </label>
+          )}
+
+          {field.type === 'measure' && (
+            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              Unidade:
+              <select
+                className="px-2 py-0.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
+                value={field.unit || 'cm'}
+                onChange={e => {
+                  const unit = e.target.value;
+                  patchField(field.id, () => ({ unit }));
+                }}
+              >
+                {MEASURE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </label>
+          )}
+
+          {field.type === 'selection' && (
+            <label className="block space-y-1">
+              <span className="text-xs text-slate-600 dark:text-slate-300">Opções (separadas por vírgula):</span>
+              <input
+                className="w-full text-xs px-2 py-1 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
+                value={(field.options || []).join(', ')}
+                onChange={e => {
+                  const options = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                  patchField(field.id, () => ({ options }));
+                }}
+              />
+            </label>
+          )}
+
+          {field.type === 'checklist' && (
+            <ChecklistItemsInput
+              items={field.checklistItems || []}
+              onCommit={checklistItems => patchField(field.id, () => ({ checklistItems }))}
+            />
+          )}
+        </div>
+      ))}
+      {fields.length === 0 && (
+        <p className="text-xs text-slate-600 dark:text-slate-300">Nenhum campo ainda.</p>
+      )}
+
+      <form onSubmit={handleAdd} className="flex flex-wrap gap-2">
+        <input
+          className={`${SMALL_INPUT} basis-full sm:basis-0 sm:flex-1 min-w-0`}
+          placeholder="Nome do campo..."
+          value={newLabel}
+          onChange={e => setNewLabel(e.target.value)}
+        />
+        <select
+          className={`${SMALL_INPUT} w-28`}
+          aria-label="Tipo do novo campo"
+          value={newType}
+          onChange={e => setNewType(e.target.value as CustomProductionFieldType)}
+        >
+          {Object.entries(FIELD_TYPE_LABEL).map(([val, lbl]) => (
+            <option key={val} value={val}>{lbl}</option>
+          ))}
+        </select>
+        <Button type="submit" variant="secondary" className="text-sm !py-1.5">+ Campo</Button>
+      </form>
+    </div>
+  );
+};
+
+/** Lista de conferência. Existe só em categoria e subcategoria. */
+const ChecklistEditor: React.FC<{
+  name: string;
+  items: string[];
+  onChange: (fn: (items: string[]) => string[]) => void;
+}> = ({ name, items, onChange }) => {
+  const [newLabel, setNewLabel] = useState('');
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newLabel.trim();
+    if (!trimmed) return;
+    onChange(current => [...current, trimmed]);
+    setNewLabel('');
+  };
+
+  return (
+    <div role="group" aria-label={`Checklist — ${name}`} className="space-y-2 pt-3 border-t border-dashed border-slate-300 dark:border-slate-600">
+      <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Checklist de conferência</p>
+      {items.map((item, idx) => (
+        <div key={`${item}-${idx}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-200">
+          <span className="flex items-center gap-2 min-w-0 break-words">
+            <CheckSquare size={15} className="shrink-0 text-emerald-600" />
+            {item}
+          </span>
+          <button
+            type="button"
+            title={`Remover item ${item}`}
+            onClick={() => onChange(current => current.filter((_, i) => i !== idx))}
+            className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-red-600"
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      ))}
+      <form onSubmit={handleAdd} className="flex gap-2">
+        <input
+          className={`${SMALL_INPUT} flex-1 min-w-0`}
+          placeholder="Novo item de conferência..."
+          value={newLabel}
+          onChange={e => setNewLabel(e.target.value)}
+        />
+        <Button type="submit" variant="secondary" className="text-sm !py-1.5">+ Item</Button>
+      </form>
+    </div>
+  );
+};
+
+/** Campo de nome com botão, usado para incluir categoria e subcategoria. */
+const AddByName: React.FC<{ placeholder: string; buttonLabel: string; onAdd: (name: string) => void }> = ({ placeholder, buttonLabel, onAdd }) => {
+  const [name, setName] = useState('');
+  return (
+    <form
+      onSubmit={e => {
+        e.preventDefault();
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        onAdd(trimmed);
+        setName('');
+      }}
+      className="flex flex-wrap gap-2"
+    >
+      <input
+        className={`${SMALL_INPUT} basis-full sm:basis-0 sm:flex-1 min-w-0`}
+        placeholder={placeholder}
+        value={name}
+        onChange={e => setName(e.target.value)}
+      />
+      <Button type="submit" variant="outline" className="text-sm !py-1.5 bg-white dark:bg-transparent">{buttonLabel}</Button>
+    </form>
+  );
+};
+
+
 // --- Configurador em Configurações > Produção sob medida ---
 export const CustomProductionConfigurator: React.FC = () => {
   const { activeStore } = useStore();
@@ -695,20 +969,15 @@ export const CustomProductionConfigurator: React.FC = () => {
   const [pendingSaves, setPendingSaves] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState('');
-  // Alvo da edição: uma categoria ou, sem categoria, os campos direto no bloco. Um dos dois ids fica vazio.
-  const [selectedCategoryId, setSelectedCategoryId] = useState('');
-  const [selectedBlockId, setSelectedBlockId] = useState('');
-  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<string | null>(null);
+  // Seções expandidas: id da categoria, da subcategoria ou, para os campos direto no bloco, do bloco.
+  const [openSections, setOpenSections] = useState<Set<string>>(new Set());
+  const newBlockInputRef = useRef<HTMLInputElement>(null);
+  const scrollToBlockRef = useRef<string | null>(null);
 
   // Inputs inline sem window.prompt
   const [newModelName, setNewModelName] = useState('');
   const [showNewModelForm, setShowNewModelForm] = useState(false);
   const [newBlockName, setNewBlockName] = useState('');
-  const [newCategoryNameByBlock, setNewCategoryNameByBlock] = useState<Record<string, string>>({});
-  const [newSubcategoryName, setNewSubcategoryName] = useState('');
-  const [newFieldLabel, setNewFieldLabel] = useState('');
-  const [newFieldType, setNewFieldType] = useState<CustomProductionFieldType>('text');
-  const [newChecklistLabel, setNewChecklistLabel] = useState('');
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<CustomProductionAnswers>({});
 
@@ -717,25 +986,22 @@ export const CustomProductionConfigurator: React.FC = () => {
     setModels(next);
   };
 
-  const selectCategory = (categoryId: string) => {
-    setSelectedCategoryId(categoryId);
-    setSelectedBlockId('');
-    setSelectedSubcategoryId(null);
-  };
+  const openSection = (id: string) => setOpenSections(prev => new Set(prev).add(id));
 
-  const selectBlockFields = (blockId: string) => {
-    setSelectedBlockId(blockId);
-    setSelectedCategoryId('');
-    setSelectedSubcategoryId(null);
-  };
+  const toggleSection = (id: string) =>
+    setOpenSections(prev => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
-  /** Abre o modelo na primeira categoria do primeiro bloco ou, sem categoria, nos campos do bloco. */
+  /** Abre o modelo com a primeira categoria expandida e os campos diretos dos blocos que os usam. */
   const selectModel = (target?: ConfigModel) => {
     setSelectedId(target?.id || '');
-    const firstBlock = target?.blocks[0];
-    const firstCategory = firstBlock?.categories[0];
-    if (firstCategory) selectCategory(firstCategory.id);
-    else selectBlockFields(firstBlock?.id || '');
+    const blocks = target?.blocks || [];
+    const open = blocks.filter(block => (block.fields || []).length > 0 || block.categories.length === 0).map(block => block.id);
+    const firstCategory = blocks.flatMap(block => block.categories)[0];
+    setOpenSections(new Set(firstCategory ? [...open, firstCategory.id] : open));
   };
 
   useEffect(() => {
@@ -771,14 +1037,14 @@ export const CustomProductionConfigurator: React.FC = () => {
   }, [storeId, loadAttempt]);
 
   const model = models.find(item => item.id === selectedId) || models[0];
-  const selectedBlock = model?.blocks.find(block => block.id === selectedBlockId);
-  const category = selectedBlock
-    ? undefined
-    : model?.blocks.flatMap(block => block.categories).find(item => item.id === selectedCategoryId) || model?.blocks[0]?.categories[0];
-  // Preenchido só quando a edição é dos campos direto no bloco.
-  const activeBlock = category ? undefined : selectedBlock || model?.blocks[0];
 
-  const activeSubcategory = category?.subcategories?.find(sub => sub.id === selectedSubcategoryId) || null;
+  // Bloco novo entra no fim da lista: leva a tela até ele, já que o botão fica no topo.
+  useEffect(() => {
+    const target = scrollToBlockRef.current && document.getElementById(`bloco-${scrollToBlockRef.current}`);
+    if (!target) return;
+    scrollToBlockRef.current = null;
+    target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [models]);
 
   /**
    * Mostra a lista na hora e grava em seguida; a promessa diz se gravou. Falha mantém a edição na tela com aviso.
@@ -859,19 +1125,20 @@ export const CustomProductionConfigurator: React.FC = () => {
   const handleAddBlock = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newBlockName.trim();
-    if (!trimmed || !model) return;
+    if (!model) return;
+    if (!trimmed) {
+      newBlockInputRef.current?.focus();
+      return;
+    }
     const block: ConfigBlock = { id: newCustomProductionId('block'), name: trimmed, fields: [], categories: [] };
-    updateModel(current => ({ ...current, blocks: [...current.blocks, block], status: 'RASCUNHO' }));
+    updateModel(current => ({ ...current, blocks: [...current.blocks, block] }));
     setNewBlockName('');
-    selectBlockFields(block.id);
+    openSection(block.id);
+    scrollToBlockRef.current = block.id;
   };
 
   const handleDeleteBlock = (blockId: string) => {
-    updateModel(current => ({
-      ...current,
-      blocks: current.blocks.filter(b => b.id !== blockId),
-      status: 'RASCUNHO',
-    }));
+    updateModel(current => ({ ...current, blocks: current.blocks.filter(b => b.id !== blockId) }));
   };
 
   const moveBlock = (index: number, direction: -1 | 1) => {
@@ -881,133 +1148,40 @@ export const CustomProductionConfigurator: React.FC = () => {
     updateModel(current => ({ ...current, blocks: moveItem(current.blocks, index, target) }));
   };
 
-  const handleAddCategory = (blockId: string) => {
-    const trimmed = (newCategoryNameByBlock[blockId] || '').trim();
-    if (!trimmed) return;
-    const created: ConfigCategory = {
-      id: newCustomProductionId('category'),
-      name: trimmed,
-      fields: [],
-      checklist: [],
-      subcategories: [],
-    };
-    updateModel(current => ({
-      ...current,
-      blocks: current.blocks.map(block => (block.id === blockId ? { ...block, categories: [...block.categories, created] } : block)),
-      status: 'RASCUNHO',
-    }));
-    setNewCategoryNameByBlock(prev => ({ ...prev, [blockId]: '' }));
-    selectCategory(created.id);
-  };
+  const updateBlock = (blockId: string, fn: (block: ConfigBlock) => ConfigBlock) =>
+    updateModel(current => ({ ...current, blocks: current.blocks.map(block => (block.id === blockId ? fn(block) : block)) }));
 
-  const handleDeleteCategory = (blockId: string, categoryId: string) => {
-    updateModel(current => ({
-      ...current,
-      blocks: current.blocks.map(block =>
-        block.id === blockId ? { ...block, categories: block.categories.filter(c => c.id !== categoryId) } : block
-      ),
-      status: 'RASCUNHO',
-    }));
-    if (selectedCategoryId === categoryId) selectBlockFields(blockId);
-  };
+  const updateCategory = (blockId: string, categoryId: string, fn: (cat: ConfigCategory) => ConfigCategory) =>
+    updateBlock(blockId, block => ({ ...block, categories: block.categories.map(cat => (cat.id === categoryId ? fn(cat) : cat)) }));
 
-  const updateActiveCategory = (fn: (cat: ConfigCategory) => ConfigCategory) => {
-    if (!category) return;
-    updateModel(current => ({
-      ...current,
-      blocks: current.blocks.map(block => ({
-        ...block,
-        categories: block.categories.map(item => (item.id === category.id ? fn(item) : item)),
-      })),
-      status: 'RASCUNHO',
-    }));
-  };
-
-  const handleAddSubcategory = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newSubcategoryName.trim();
-    if (!trimmed || !category) return;
-    const sub: CustomProductionSubcategory = {
-      id: newCustomProductionId('sub'),
-      name: trimmed,
-      fields: [],
-      checklist: [],
-    };
-    updateActiveCategory(cat => ({ ...cat, subcategories: [...(cat.subcategories || []), sub] }));
-    setNewSubcategoryName('');
-    setSelectedSubcategoryId(sub.id);
-  };
-
-  const handleDeleteSubcategory = (subId: string) => {
-    updateActiveCategory(cat => ({
+  const updateSubcategory = (
+    blockId: string,
+    categoryId: string,
+    subId: string,
+    fn: (sub: CustomProductionSubcategory) => CustomProductionSubcategory
+  ) =>
+    updateCategory(blockId, categoryId, cat => ({
       ...cat,
-      subcategories: (cat.subcategories || []).filter(s => s.id !== subId),
+      subcategories: (cat.subcategories || []).map(sub => (sub.id === subId ? fn(sub) : sub)),
     }));
-    if (selectedSubcategoryId === subId) setSelectedSubcategoryId(null);
+
+  const handleAddCategory = (blockId: string, name: string) => {
+    const created: ConfigCategory = { id: newCustomProductionId('category'), name, fields: [], checklist: [], subcategories: [] };
+    updateBlock(blockId, block => ({ ...block, categories: [...block.categories, created] }));
+    openSection(created.id);
   };
 
-  const targetFields: ConfigField[] = activeSubcategory
-    ? activeSubcategory.fields
-    : (category ? category.fields : activeBlock?.fields) || [];
-  const targetName = activeSubcategory?.name || category?.name || activeBlock?.name || '';
-  const targetChecklist: string[] = activeSubcategory ? activeSubcategory.checklist : category?.checklist || [];
+  const handleDeleteCategory = (blockId: string, categoryId: string) =>
+    updateBlock(blockId, block => ({ ...block, categories: block.categories.filter(c => c.id !== categoryId) }));
 
-  const updateTargetFields = (fn: (fields: ConfigField[]) => ConfigField[]) => {
-    if (activeSubcategory) {
-      updateActiveCategory(cat => ({
-        ...cat,
-        subcategories: (cat.subcategories || []).map(sub =>
-          sub.id === activeSubcategory.id ? { ...sub, fields: fn(sub.fields) } : sub
-        ),
-      }));
-    } else if (category) {
-      updateActiveCategory(cat => ({ ...cat, fields: fn(cat.fields) }));
-    } else if (activeBlock) {
-      updateModel(current => ({
-        ...current,
-        blocks: current.blocks.map(block => (block.id === activeBlock.id ? { ...block, fields: fn(block.fields || []) } : block)),
-        status: 'RASCUNHO',
-      }));
-    }
+  const handleAddSubcategory = (blockId: string, categoryId: string, name: string) => {
+    const sub: CustomProductionSubcategory = { id: newCustomProductionId('sub'), name, fields: [], checklist: [] };
+    updateCategory(blockId, categoryId, cat => ({ ...cat, subcategories: [...(cat.subcategories || []), sub] }));
+    openSection(sub.id);
   };
 
-  const updateTargetChecklist = (fn: (items: string[]) => string[]) => {
-    if (activeSubcategory) {
-      updateActiveCategory(cat => ({
-        ...cat,
-        subcategories: (cat.subcategories || []).map(sub =>
-          sub.id === activeSubcategory.id ? { ...sub, checklist: fn(sub.checklist) } : sub
-        ),
-      }));
-    } else {
-      updateActiveCategory(cat => ({ ...cat, checklist: fn(cat.checklist) }));
-    }
-  };
-
-  const handleAddField = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newFieldLabel.trim();
-    if (!trimmed || (!category && !activeBlock)) return;
-    const field: ConfigField = {
-      id: newCustomProductionId('field'),
-      label: trimmed,
-      type: newFieldType,
-      required: false,
-      unit: newFieldType === 'measure' ? 'cm' : undefined,
-      options: newFieldType === 'selection' ? ['Opção 1', 'Opção 2'] : undefined,
-      checklistItems: newFieldType === 'checklist' ? ['Item 1', 'Item 2'] : undefined,
-    };
-    updateTargetFields(fields => [...fields, field]);
-    setNewFieldLabel('');
-  };
-
-  const handleAddChecklist = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newChecklistLabel.trim();
-    if (!trimmed || !category) return;
-    updateTargetChecklist(items => [...items, trimmed]);
-    setNewChecklistLabel('');
-  };
+  const handleDeleteSubcategory = (blockId: string, categoryId: string, subId: string) =>
+    updateCategory(blockId, categoryId, cat => ({ ...cat, subcategories: (cat.subcategories || []).filter(s => s.id !== subId) }));
 
   const handlePublish = async () => {
     if (!model) return;
@@ -1130,7 +1304,7 @@ export const CustomProductionConfigurator: React.FC = () => {
 
           {/* Editor do modelo */}
           <Card className="space-y-5">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 border-b border-wine-100 dark:border-slate-700 pb-4">
+            <div className="flex flex-col 2xl:flex-row 2xl:items-end justify-between gap-3 border-b border-wine-100 dark:border-slate-700 pb-4">
               <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3">
                 <Input
                   label="Nome do modelo"
@@ -1150,7 +1324,7 @@ export const CustomProductionConfigurator: React.FC = () => {
                   }}
                 />
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge color={model.status === 'PUBLICADO' ? 'green' : 'yellow'}>
                   {model.status === 'PUBLICADO' ? `Publicado v${model.version}` : `Rascunho v${model.version}`}
                 </Badge>
@@ -1163,385 +1337,191 @@ export const CustomProductionConfigurator: React.FC = () => {
               </div>
             </div>
 
-            {/* Blocos e Categorias */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-wine-900 dark:text-white flex items-center gap-1.5">
-                  <Layers size={15} /> Estrutura: blocos, campos e categorias
-                </h4>
-              </div>
+            {/* Novo bloco: ação principal, acima da estrutura */}
+            <form
+              onSubmit={handleAddBlock}
+              className="mt-5 flex flex-col sm:flex-row gap-2 p-3 rounded-lg border-2 border-dashed border-wine-300 dark:border-slate-500 bg-wine-50 dark:bg-slate-700/50"
+            >
+              <input
+                ref={newBlockInputRef}
+                className={`${SMALL_INPUT} flex-1 min-w-0 !py-2.5`}
+                placeholder="Nome do novo bloco (ex.: Briefing, Medidas, Acabamento)..."
+                value={newBlockName}
+                onChange={e => setNewBlockName(e.target.value)}
+              />
+              <Button type="submit" className="!px-6 !py-2.5 font-bold">
+                <Plus size={18} /> Novo bloco
+              </Button>
+            </form>
 
-              {model.blocks.map((block, index) => (
-                <div key={block.id} className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
-                  <div className="flex items-center gap-2 bg-gray-50 dark:bg-slate-700 px-3 py-2 border-b border-gray-200 dark:border-slate-600">
-                    <GripVertical size={15} className="text-slate-400" />
-                    <input
-                      className="font-bold text-xs uppercase bg-transparent text-wine-900 dark:text-white flex-1 outline-none focus:underline"
-                      value={block.name}
-                      onChange={e => {
-                        const name = e.target.value;
-                        updateModel(current => ({
-                          ...current,
-                          blocks: current.blocks.map(b => (b.id === block.id ? { ...b, name } : b)),
-                          status: 'RASCUNHO',
-                        }));
-                      }}
-                    />
-                    <button type="button" title="Mover bloco para cima" onClick={() => moveBlock(index, -1)} className="p-1 text-slate-500 hover:text-wine-900 dark:hover:text-white">
-                      <ArrowUp size={14} />
-                    </button>
-                    <button type="button" title="Mover bloco para baixo" onClick={() => moveBlock(index, 1)} className="p-1 text-slate-500 hover:text-wine-900 dark:hover:text-white">
-                      <ArrowDown size={14} />
-                    </button>
-                    <button type="button" title="Excluir bloco" onClick={() => handleDeleteBlock(block.id)} className="p-1 text-red-500 hover:text-red-700">
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
+            {/* Estrutura: cada nível fica dentro do anterior */}
+            <div className="mt-6 space-y-5">
+              <h4 className="text-sm font-bold text-wine-900 dark:text-white flex items-center gap-1.5">
+                <Layers size={15} /> Estrutura do modelo
+              </h4>
 
-                  <div className="p-3 space-y-2 bg-white dark:bg-slate-800">
-                    <button
-                      type="button"
-                      aria-pressed={activeBlock?.id === block.id}
-                      onClick={() => selectBlockFields(block.id)}
-                      className={`w-full rounded-lg border p-2.5 flex flex-wrap items-center gap-2 text-left ${
-                        activeBlock?.id === block.id
-                          ? 'border-wine-600 bg-wine-50/50 dark:bg-slate-700/60 ring-1 ring-wine-300'
-                          : 'border-wine-100 dark:border-slate-700'
-                      }`}
-                    >
-                      <Layers size={14} className="text-wine-700 dark:text-slate-300" />
-                      <span className="text-sm font-semibold text-wine-900 dark:text-white">Campos do bloco</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-auto">
-                        sem categoria · {(block.fields || []).length} campo(s)
-                      </span>
-                    </button>
-                    {block.categories.map(cat => (
-                      <div
-                        key={cat.id}
-                        className={`rounded-lg border p-2.5 flex items-center gap-2 ${
-                          cat.id === category?.id
-                            ? 'border-wine-600 bg-wine-50/50 dark:bg-slate-700/60 ring-1 ring-wine-300'
-                            : 'border-wine-100 dark:border-slate-700'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          className="flex items-center gap-2 flex-1 text-left"
-                          onClick={() => selectCategory(cat.id)}
-                        >
-                          <ChevronDown size={14} className="text-wine-700 dark:text-slate-300" />
-                          <span className="text-sm font-semibold text-wine-900 dark:text-white">{cat.name}</span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-auto">
-                            {(cat.subcategories || []).length} sub · {cat.fields.length} campo(s) · {cat.checklist.length} check
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          title="Excluir categoria"
-                          onClick={() => handleDeleteCategory(block.id, cat.id)}
-                          className="p-1 text-slate-400 hover:text-red-600"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
+              {model.blocks.length === 0 && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  Nenhum bloco ainda. Escreva um nome acima e clique em &ldquo;Novo bloco&rdquo;.
+                </p>
+              )}
 
-                    <div className="flex gap-2 pt-1">
+              {model.blocks.map((block, index) => {
+                const blockFields = block.fields || [];
+                const blockOpen = openSections.has(block.id);
+                return (
+                  <section
+                    key={block.id}
+                    id={`bloco-${block.id}`}
+                    aria-label={`Bloco ${block.name}`}
+                    className="rounded-xl border-2 border-wine-900 dark:border-slate-500 overflow-hidden"
+                  >
+                    <div className="flex items-center gap-1 bg-wine-900 dark:bg-wine-solid text-white px-3 py-2">
+                      <Layers size={17} className="shrink-0 mr-1" />
                       <input
-                        className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
-                        placeholder="Nova categoria neste bloco (opcional)..."
-                        value={newCategoryNameByBlock[block.id] || ''}
-                        onChange={e => setNewCategoryNameByBlock(prev => ({ ...prev, [block.id]: e.target.value }))}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddCategory(block.id);
-                          }
+                        aria-label="Nome do bloco"
+                        className="flex-1 min-w-0 px-1.5 py-1 rounded font-bold text-base bg-transparent text-white outline-none hover:bg-white/10 focus:bg-white/10 focus:ring-2 focus:ring-white/70"
+                        value={block.name}
+                        onChange={e => {
+                          const name = e.target.value;
+                          updateBlock(block.id, b => ({ ...b, name }));
                         }}
                       />
-                      <Button type="button" variant="outline" size="sm" onClick={() => handleAddCategory(block.id)}>
-                        + Categoria
-                      </Button>
+                      <button type="button" title="Mover bloco para cima" disabled={index === 0} onClick={() => moveBlock(index, -1)} className="p-1.5 rounded hover:bg-white/20 disabled:opacity-40">
+                        <ArrowUp size={16} />
+                      </button>
+                      <button type="button" title="Mover bloco para baixo" disabled={index === model.blocks.length - 1} onClick={() => moveBlock(index, 1)} className="p-1.5 rounded hover:bg-white/20 disabled:opacity-40">
+                        <ArrowDown size={16} />
+                      </button>
+                      <button type="button" title="Excluir bloco" onClick={() => handleDeleteBlock(block.id)} className="p-1.5 rounded hover:bg-white/20">
+                        <Trash2 size={16} />
+                      </button>
                     </div>
-                  </div>
-                </div>
-              ))}
 
-              <form onSubmit={handleAddBlock} className="flex gap-2">
-                <input
-                  className="flex-1 text-sm px-3 py-2 rounded-lg border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-wine-500"
-                  placeholder="Nome do novo bloco (ex.: Briefing, Medidas, Acabamento)..."
-                  value={newBlockName}
-                  onChange={e => setNewBlockName(e.target.value)}
-                />
-                <Button type="submit" variant="outline" className="gap-1.5">
-                  <Plus size={15} /> Novo bloco
-                </Button>
-              </form>
-            </div>
-
-            {/* Editor do alvo selecionado: campos do bloco, categoria ou subcategoria */}
-            {(category || activeBlock) && (
-              <div className="border-t border-wine-100 dark:border-slate-700 pt-5 space-y-4">
-                {/* Subcategorias */}
-                {category && (
-                  <div className="rounded-lg border border-wine-100 dark:border-slate-700 p-3 bg-wine-50/30 dark:bg-slate-800/60 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-wine-900 dark:text-white flex items-center gap-1.5">
-                        <FolderTree size={14} /> Subcategorias de {category.name}
-                      </h4>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSubcategoryId(null)}
-                          className={`px-2.5 py-1 rounded text-xs font-semibold border ${
-                            !activeSubcategory
-                              ? 'bg-wine-900 text-white border-wine-900'
-                              : 'bg-white dark:bg-slate-700 text-wine-900 dark:text-slate-200 border-wine-200 dark:border-slate-600'
-                          }`}
-                        >
-                          Geral da categoria
-                        </button>
-                        {(category.subcategories || []).map(sub => (
-                          <div key={sub.id} className="flex items-center">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedSubcategoryId(sub.id)}
-                              className={`px-2.5 py-1 rounded-l text-xs font-semibold border ${
-                                activeSubcategory?.id === sub.id
-                                  ? 'bg-wine-900 text-white border-wine-900'
-                                  : 'bg-white dark:bg-slate-700 text-wine-900 dark:text-slate-200 border-wine-200 dark:border-slate-600'
-                              }`}
-                            >
-                              {sub.name}
-                            </button>
-                            <button
-                              type="button"
-                              title={`Excluir subcategoria ${sub.name}`}
-                              onClick={() => handleDeleteSubcategory(sub.id)}
-                              className="px-1.5 py-1 rounded-r border border-l-0 border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-red-500 hover:bg-red-50 text-xs"
-                            >
-                              ×
-                            </button>
+                    <div className="p-3 sm:p-4 sm:pl-6 space-y-3 bg-white dark:bg-slate-800">
+                      <div className="rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/30">
+                        <div className="flex items-center px-3 py-1.5">
+                          <ToggleHeader
+                            open={blockOpen}
+                            onToggle={() => toggleSection(block.id)}
+                            controls={`secao-${block.id}`}
+                            title="Campos do bloco"
+                            titleClassName="text-sm font-semibold text-slate-800 dark:text-slate-100"
+                            summary={`${contentSummary(blockFields.length, 0, 0)} sem categoria`}
+                          />
+                        </div>
+                        {blockOpen && (
+                          <div id={`secao-${block.id}`} className="px-3 pb-3 sm:pl-9">
+                            <FieldsEditor
+                              name={block.name}
+                              fields={blockFields}
+                              onChange={fn => updateBlock(block.id, b => ({ ...b, fields: fn(b.fields || []) }))}
+                            />
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                    <form onSubmit={handleAddSubcategory} className="flex gap-2">
-                      <input
-                        className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
-                        placeholder="Nova subcategoria (ex.: Braço, Assento, Encosto)..."
-                        value={newSubcategoryName}
-                        onChange={e => setNewSubcategoryName(e.target.value)}
-                      />
-                      <Button type="submit" variant="outline" size="sm">+ Subcategoria</Button>
-                    </form>
-                  </div>
-                )}
-
-                {/* Campos do alvo atual. A lista de conferência existe só em categoria e subcategoria. */}
-                <div className={`grid grid-cols-1 gap-4 ${category ? 'xl:grid-cols-2' : ''}`}>
-                  {/* Campos */}
-                  <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                    <div className="bg-gray-50 dark:bg-slate-700 px-3 py-2 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase flex items-center justify-between">
-                      <span>Campos — {targetName}</span>
-                      <Badge color="blue">{targetFields.length}</Badge>
-                    </div>
-                    <div className="p-3 space-y-3">
-                      <form onSubmit={handleAddField} className="grid grid-cols-[1fr_120px_auto] gap-2">
-                        <input
-                          className="text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
-                          placeholder="Nome do campo..."
-                          value={newFieldLabel}
-                          onChange={e => setNewFieldLabel(e.target.value)}
-                        />
-                        <select
-                          className="text-xs px-2 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
-                          aria-label="Tipo do novo campo"
-                          value={newFieldType}
-                          onChange={e => setNewFieldType(e.target.value as CustomProductionFieldType)}
-                        >
-                          {Object.entries(FIELD_TYPE_LABEL).map(([val, lbl]) => (
-                            <option key={val} value={val}>{lbl}</option>
-                          ))}
-                        </select>
-                        <Button type="submit" size="sm">+ Campo</Button>
-                      </form>
-
-                      <div className="space-y-2">
-                        {targetFields.map(field => (
-                          <div key={field.id} className="rounded-lg border border-wine-100 dark:border-slate-700 p-2.5 space-y-2 bg-white dark:bg-slate-800">
-                            <div className="grid grid-cols-[1fr_115px_auto_auto] gap-2 items-center">
-                              <input
-                                className="text-xs font-semibold text-wine-900 dark:text-white bg-transparent border-b border-transparent focus:border-wine-400 outline-none"
-                                value={field.label}
-                                onChange={e => {
-                                  const label = e.target.value;
-                                  updateTargetFields(fields =>
-                                    fields.map(f => (f.id === field.id ? { ...f, label } : f))
-                                  );
-                                }}
-                              />
-                              <select
-                                className="text-xs px-1.5 py-1 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
-                                value={field.type}
-                                onChange={e => {
-                                  const nextType = e.target.value as CustomProductionFieldType;
-                                  updateTargetFields(fields =>
-                                    fields.map(f =>
-                                      f.id === field.id
-                                        ? {
-                                            ...f,
-                                            type: nextType,
-                                            unit: nextType === 'measure' ? f.unit || 'cm' : f.unit,
-                                            options: nextType === 'selection' ? f.options || ['Opção 1', 'Opção 2'] : f.options,
-                                            checklistItems: nextType === 'checklist' ? f.checklistItems || ['Item 1'] : f.checklistItems,
-                                          }
-                                        : f
-                                    )
-                                  );
-                                }}
-                              >
-                                {Object.entries(FIELD_TYPE_LABEL).map(([val, lbl]) => (
-                                  <option key={val} value={val}>{lbl}</option>
-                                ))}
-                              </select>
-                              <label className="text-[11px] flex items-center gap-1 dark:text-slate-300 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={!!field.required}
-                                  onChange={e => {
-                                    const required = e.target.checked;
-                                    updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, required } : f))
-                                    );
-                                  }}
-                                />
-                                Obrig.
-                              </label>
-                              <button
-                                type="button"
-                                title="Remover campo"
-                                onClick={() => updateTargetFields(fields => fields.filter(f => f.id !== field.id))}
-                                className="text-slate-400 hover:text-red-600"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-
-                            {/* Opções específicas por tipo */}
-                            {field.type === 'text' && (
-                              <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-                                <input
-                                  type="checkbox"
-                                  checked={!!field.multiline}
-                                  onChange={e => {
-                                    const multiline = e.target.checked;
-                                    updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, multiline } : f))
-                                    );
-                                  }}
-                                />
-                                Texto longo (múltiplas linhas)
-                              </label>
-                            )}
-
-                            {field.type === 'measure' && (
-                              <div className="flex items-center gap-2 text-[11px]">
-                                <span className="text-slate-500 dark:text-slate-400">Unidade:</span>
-                                <select
-                                  className="px-2 py-0.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
-                                  value={field.unit || 'cm'}
-                                  onChange={e => {
-                                    const unit = e.target.value;
-                                    updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, unit } : f))
-                                    );
-                                  }}
-                                >
-                                  {MEASURE_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                                </select>
-                              </div>
-                            )}
-
-                            {field.type === 'selection' && (
-                              <div className="space-y-1">
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400">Opções (separadas por vírgula):</span>
-                                <input
-                                  className="w-full text-xs px-2 py-1 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white"
-                                  value={(field.options || []).join(', ')}
-                                  onChange={e => {
-                                    const opts = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
-                                    updateTargetFields(fields =>
-                                      fields.map(f => (f.id === field.id ? { ...f, options: opts } : f))
-                                    );
-                                  }}
-                                />
-                              </div>
-                            )}
-
-                            {field.type === 'checklist' && (
-                              <ChecklistItemsInput
-                                items={field.checklistItems || []}
-                                onCommit={items =>
-                                  updateTargetFields(fields =>
-                                    fields.map(f => (f.id === field.id ? { ...f, checklistItems: items } : f))
-                                  )
-                                }
-                              />
-                            )}
-                          </div>
-                        ))}
-                        {targetFields.length === 0 && (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum campo configurado.</p>
                         )}
                       </div>
-                    </div>
-                  </div>
 
-                  {/* Checklist da etapa */}
-                  {category && (
-                    <div className="border border-gray-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                      <div className="bg-gray-50 dark:bg-slate-700 px-3 py-2 border-b border-gray-200 dark:border-slate-600 font-bold text-xs uppercase flex items-center justify-between">
-                        <span>Checklist — {targetName}</span>
-                        <Badge color="green">{targetChecklist.length}</Badge>
-                      </div>
-                      <div className="p-3 space-y-3">
-                        <form onSubmit={handleAddChecklist} className="flex gap-2">
-                          <input
-                            className="flex-1 text-xs px-2.5 py-1.5 rounded border border-wine-200 dark:border-slate-600 bg-white dark:bg-slate-700 dark:text-white outline-none focus:ring-1 focus:ring-wine-500"
-                            placeholder="Novo item de conferência..."
-                            value={newChecklistLabel}
-                            onChange={e => setNewChecklistLabel(e.target.value)}
-                          />
-                          <Button type="submit" size="sm">+ Item</Button>
-                        </form>
-                        <div className="space-y-1.5">
-                          {targetChecklist.map((item, idx) => (
-                            <div key={`${item}-${idx}`} className="flex items-center justify-between gap-2 p-2 rounded border border-wine-100 dark:border-slate-700 text-xs dark:text-slate-200">
-                              <span className="flex items-center gap-2">
-                                <CheckSquare size={14} className="text-emerald-600" />
-                                {item}
-                              </span>
+                      {block.categories.map(cat => {
+                        const subcategories = cat.subcategories || [];
+                        const catOpen = openSections.has(cat.id);
+                        return (
+                          <div key={cat.id} className="rounded-lg border border-wine-200 dark:border-slate-600 border-l-4 border-l-wine-600 dark:border-l-wine-400 overflow-hidden">
+                            <div className="flex items-center gap-2 px-3 py-1.5 bg-wine-100 dark:bg-slate-700">
+                              <ToggleHeader
+                                open={catOpen}
+                                onToggle={() => toggleSection(cat.id)}
+                                controls={`secao-${cat.id}`}
+                                title={cat.name}
+                                summary={contentSummary(cat.fields.length, subcategories.length, cat.checklist.length)}
+                              />
                               <button
                                 type="button"
-                                onClick={() => updateTargetChecklist(items => items.filter((_, i) => i !== idx))}
-                                className="text-slate-400 hover:text-red-600"
+                                title="Excluir categoria"
+                                onClick={() => handleDeleteCategory(block.id, cat.id)}
+                                className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:text-red-600"
                               >
-                                <Trash2 size={13} />
+                                <Trash2 size={15} />
                               </button>
                             </div>
-                          ))}
-                          {targetChecklist.length === 0 && (
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum item de checklist configurado.</p>
-                          )}
-                        </div>
-                      </div>
+
+                            {catOpen && (
+                              <div id={`secao-${cat.id}`} className="p-3 sm:pl-9 space-y-4 bg-wine-50/40 dark:bg-slate-800">
+                                <FieldsEditor
+                                  name={cat.name}
+                                  fields={cat.fields}
+                                  onChange={fn => updateCategory(block.id, cat.id, c => ({ ...c, fields: fn(c.fields) }))}
+                                />
+
+                                <div className="space-y-2 pt-3 border-t border-dashed border-slate-300 dark:border-slate-600">
+                                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Subcategorias</p>
+                                  {subcategories.map(sub => {
+                                    const subOpen = openSections.has(sub.id);
+                                    return (
+                                      <div key={sub.id} className="rounded-lg border border-slate-300 dark:border-slate-600 border-l-4 border-l-slate-400 dark:border-l-slate-400 overflow-hidden">
+                                        <div className="flex items-center gap-2 px-3 py-1 bg-slate-100 dark:bg-slate-700/60">
+                                          <ToggleHeader
+                                            open={subOpen}
+                                            onToggle={() => toggleSection(sub.id)}
+                                            controls={`secao-${sub.id}`}
+                                            title={sub.name}
+                                            titleClassName="text-sm font-semibold text-slate-800 dark:text-slate-100"
+                                            summary={contentSummary(sub.fields.length, 0, sub.checklist.length)}
+                                            icon={<FolderTree size={14} className="shrink-0 text-slate-600 dark:text-slate-300" />}
+                                          />
+                                          <button
+                                            type="button"
+                                            title={`Excluir subcategoria ${sub.name}`}
+                                            onClick={() => handleDeleteSubcategory(block.id, cat.id, sub.id)}
+                                            className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:text-red-600"
+                                          >
+                                            <Trash2 size={15} />
+                                          </button>
+                                        </div>
+                                        {subOpen && (
+                                          <div id={`secao-${sub.id}`} className="p-3 sm:pl-9 space-y-4 bg-white dark:bg-slate-800">
+                                            <FieldsEditor
+                                              name={sub.name}
+                                              fields={sub.fields}
+                                              onChange={fn => updateSubcategory(block.id, cat.id, sub.id, s => ({ ...s, fields: fn(s.fields) }))}
+                                            />
+                                            <ChecklistEditor
+                                              name={sub.name}
+                                              items={sub.checklist}
+                                              onChange={fn => updateSubcategory(block.id, cat.id, sub.id, s => ({ ...s, checklist: fn(s.checklist) }))}
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                  <AddByName
+                                    placeholder="Nova subcategoria (ex.: Braço, Assento, Encosto)..."
+                                    buttonLabel="+ Subcategoria"
+                                    onAdd={name => handleAddSubcategory(block.id, cat.id, name)}
+                                  />
+                                </div>
+
+                                <ChecklistEditor
+                                  name={cat.name}
+                                  items={cat.checklist}
+                                  onChange={fn => updateCategory(block.id, cat.id, c => ({ ...c, checklist: fn(c.checklist) }))}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      <AddByName
+                        placeholder="Nova categoria neste bloco (opcional)..."
+                        buttonLabel="+ Categoria"
+                        onAdd={name => handleAddCategory(block.id, name)}
+                      />
                     </div>
-                  )}
-                </div>
-              </div>
-            )}
+                  </section>
+                );
+              })}
+            </div>
           </Card>
         </div>
       )}
