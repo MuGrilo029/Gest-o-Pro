@@ -622,7 +622,7 @@ describe('duplicar', () => {
   });
 });
 
-// Registra o comportamento atual: a carga troca installments_total vazio por 1, e o gerador só aceita vazio ou 0.
+// Abrir a tela não cria conta: os meses das contas fixas só nascem pela regra (migração 099).
 it.each([null, 0, 1])('conta fixa de mês anterior (installments_total %s) não gera cópia ao abrir', async total => {
   await abrir(boleto({ account_type: 'FIXED', due_date: '2026-02-10', installments_total: total }));
   await act(async () => { await new Promise(r => setTimeout(r, 0)); });

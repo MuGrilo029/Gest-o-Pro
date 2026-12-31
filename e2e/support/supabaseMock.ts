@@ -1,3 +1,4 @@
+import { rpcContasFixas, TABELAS_099, type ContasFixasMock } from './contasFixasMock';
 import type { Page, Route } from '@playwright/test';
 import financeiroExemplo from '../../tests/fixtures/contrato-dashboard-financeiro-exemplo';
 
@@ -105,6 +106,8 @@ export class MockDb {
   activeStore: Record<string, string> = {};
   calls: { name: string; args: Row }[] = [];
   signupRequests: MockSignupRequest[] = [];
+  /** Migração 099 (contas fixas): só existe depois de `ligarContasFixas`. */
+  contasFixas: ContasFixasMock | null = null;
 
   table(name: string) {
     if (!this.tables[name]) this.tables[name] = [];
@@ -691,6 +694,13 @@ const inFilters = (url: URL) => {
   return out;
 };
 
+/** Lê coluna=gte.valor e coluna=lte.valor, comparando como texto (datas AAAA-MM-DD). */
+const matchesRange = (url: URL, row: Row): boolean => [...url.searchParams].every(([k, v]) => {
+  const [, op, value] = /^(gte|lte)\.(.*)$/.exec(v) ?? [];
+  if (!op) return true;
+  return row[k] != null && (op === 'gte' ? String(row[k]) >= value : String(row[k]) <= value);
+});
+
 const json = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) =>
   route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', ...headers }, body: body === undefined ? '' : JSON.stringify(body) });
 
@@ -786,6 +796,9 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
     if (path.startsWith('/rest/v1/rpc/')) {
       const name = path.slice('/rest/v1/rpc/'.length);
       db.calls.push({ name, args: body || {} });
+      const recurring = rpcContasFixas(name, body || {}, db);
+      if (recurring === 'perdida') return route.abort();
+      if (recurring) return json(route, recurring.status ?? 200, recurring.body);
       const h = RPC[name];
       if (name === 'admin_end_trial' && db.faults.endTrialDelayMs) await new Promise(r => setTimeout(r, db.faults.endTrialDelayMs));
       if (!h) return json(route, 404, { code: 'PGRST202', message: `Could not find the function public.${name}` });
@@ -796,6 +809,7 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
     // ---------------- Tabelas
     if (path.startsWith('/rest/v1/')) {
       const table = path.slice('/rest/v1/'.length);
+      if (TABELAS_099.includes(table) && !db.contasFixas) return json(route, 404, { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` });
       const rows = db.table(table);
       const filters = eqFilters(url);
       const match = (r: Row) => filters.every(([k, v]) => String(r[k]) === v) && matchesOr(url, r);
@@ -824,7 +838,8 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
       }
 
       if (method === 'GET' || method === 'HEAD') {
-        const found = rows.filter(match);
+        const lists = inFilters(url);
+        const found = rows.filter(r => match(r) && matchesRange(url, r) && lists.every(([k, values]) => values.includes(String(r[k]))));
         if (wantsObject) return found.length ? json(route, 200, found[0]) : json(route, 406, { code: 'PGRST116', message: 'no rows' });
         return json(route, 200, found, { 'content-range': `0-${Math.max(found.length - 1, 0)}/${found.length}` });
       }
@@ -853,6 +868,11 @@ export const installSupabaseMock = async (page: Page, db: MockDb) => {
         // 063: DELETE direto em sales negado para todos os papéis (só pela RPC delete_sale).
         if (table === 'sales') return json(route, 403, { code: '42501', message: 'permission denied for table sales' });
         const inLists = inFilters(url);
+        // 099: excluir a conta deixa o mês marcado como excluído.
+        if (table === 'transactions') {
+          const gone = new Set(rows.filter(r => match(r) && inLists.every(([k, values]) => values.includes(String(r[k])))).map(r => r.id));
+          for (const link of db.table('recurring_bill_months')) if (gone.has(link.transaction_id)) link.transaction_id = null;
+        }
         db.tables[table] = rows.filter(r => !(match(r) && inLists.every(([k, values]) => values.includes(String(r[k])))));
         return json(route, 200, []);
       }

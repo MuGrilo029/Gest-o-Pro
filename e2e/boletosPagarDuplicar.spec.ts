@@ -562,6 +562,7 @@ test.describe('boletos no celular', () => {
       const today = spDay();
       const b = seed(mock, { due_date: plus(today, offset), status });
       await open(page, /^boletos$/i);
+      await page.getByLabel('Período').selectOption('ALL'); // o vencimento pode cair no mês seguinte
       await item(page, 'Boleto E2E').getByRole('button', { name: /dar baixa/i }).click();
       await expect(payDialog(page).getByTestId('payment-date-today')).toContainText(`hoje, ${br(today)}`);
       await expect(payDialog(page).locator('input[type="date"]')).toHaveCount(0);
@@ -582,6 +583,7 @@ test.describe('boletos no celular', () => {
     const due = plus(spDay(), 9);
     const b = seed(mock, { due_date: due });
     await open(page, /^boletos$/i);
+    await page.getByLabel('Período').selectOption('ALL');
     await item(page, 'Boleto E2E').getByRole('button', { name: /dar baixa/i }).click();
     await payDialog(page).getByLabel(/valor/i).fill('301');
     await expect(payDialog(page).getByLabel(/valor/i)).toHaveValue('300');
@@ -664,6 +666,7 @@ test.describe('boletos no celular', () => {
     const b = seed(mock, { status: 'PAID', attachment_url: attachment, supplier_id: supplier, payment_method: 'BOLETO', account_type: 'FIXED', installments_total: 1, current_installment: 1 });
     const before = { ...b };
     await open(page, /^boletos$/i);
+    await page.getByLabel('Período').selectOption('ALL');
     await expect(item(page, 'Boleto E2E').getByRole('button', { name: /duplicar/i })).toBeVisible();
     await shot(page, 'celular-lista');
     await assertNoHorizontalOverflow(page, 'Boletos (lista com Duplicar)');
@@ -699,6 +702,7 @@ test.describe('boletos no celular', () => {
     const total = mock.table('transactions').length;
     seed(mock, { ...{ description: 'Parcela (2/4)', due_date: due, account_type: 'FIXED', installments_total: 4, current_installment: 2 }, status: 'PAID' });
     await open(page, /^boletos$/i);
+    await page.getByLabel('Período').selectOption('ALL');
     await item(page, 'Parcela (2/4)').getByRole('button', { name: /duplicar/i }).click();
     await copyDialog(page).getByRole('button', { name: /salvar boleto/i }).click();
     await expect(item(page, 'Parcela')).toHaveCount(2);
