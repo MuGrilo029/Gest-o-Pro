@@ -9,7 +9,8 @@ import { parseISO, formatISO, formatBrazilDateTime, isSameMonth, getUUID } from 
 import { useStore } from './contexts/StoreContext';
 import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
-import { orphanedAttachment, removeBoletoFiles } from './lib/boletoStorage';
+import { orphanedAttachment, removeUnusedBoletoFile } from './lib/boletoStorage';
+import { isPayableBoleto } from './lib/boletoActions';
 import { LOAD_LIMITS } from './lib/loadLimits';
 
 interface AppState {
@@ -42,6 +43,8 @@ interface AppState {
   updateTransaction: (t: Transaction) => void;
   deleteTransaction: (id: string) => void;
   splitTransactionPayment: (originalId: string, paidAmount: number, method: string, notes: string, date: string) => Promise<void>;
+  /** Baixa de boleto (total ou parcial) com a data de hoje em Brasília. false = nada foi pago (o motivo já foi avisado). */
+  payBoleto: (id: string, amount: number, method: string, notes?: string) => Promise<boolean>;
 
   addProduct: (p: Product) => void;
   updateProduct: (p: Product) => void;
@@ -692,7 +695,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addTransaction = async (t: Transaction) => {
     // LOGICA DE PARCELAMENTO FIXO
-    if (t.accountType === 'FIXED' && t.installmentsTotal && t.installmentsTotal > 1) {
+    // Com currentInstallment, é a cópia de uma parcela só: não gera a série de novo.
+    if (t.accountType === 'FIXED' && t.installmentsTotal && t.installmentsTotal > 1 && !t.currentInstallment) {
       const transactionsToInsert: Transaction[] = [];
 
       for (let i = 0; i < t.installmentsTotal; i++) {
@@ -812,9 +816,119 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // Boletos com baixa em andamento: clique duplo não paga duas vezes.
+  const payingBoletos = useRef(new Set<string>());
+
+  // `_notes`: transactions não tem coluna de observação, então o texto não é gravado (como já era no splitTransactionPayment).
+  const payBoleto = async (id: string, amount: number, method: string, _notes?: string): Promise<boolean> => {
+    const today = formatISO(new Date());
+    const original: Transaction | undefined = data.transactions.find((t: Transaction) => t.id === id);
+    const paid = Math.round(amount * 100) / 100;
+    if (!original || !isPayableBoleto(original) || !(paid > 0)) {
+      addNotification('Não foi possível registrar o pagamento deste boleto.', 'error');
+      return false;
+    }
+    if (original.status === 'PAID') {
+      addNotification('Este boleto já está pago.', 'info');
+      return false;
+    }
+    if (payingBoletos.current.has(id)) return false;
+    payingBoletos.current.add(id);
+
+    // O RLS recusa um UPDATE sem erro, só com zero linhas: por isso confere a linha devolvida.
+    const updateRow = async (fields: Record<string, unknown>): Promise<boolean> => {
+      try {
+        const { data: rows, error } = await supabase.from('transactions').update(fields).eq('id', id).select('id');
+        return !error && !!rows?.length;
+      } catch {
+        return false;
+      }
+    };
+    const fail = (): boolean => {
+      addNotification('Erro ao registrar pagamento. O boleto continua em aberto.', 'error');
+      return false;
+    };
+
+    try {
+      const remaining = Math.round((original.amount - paid) * 100) / 100;
+
+      if (remaining <= 0) {
+        if (!(await updateRow({ status: 'PAID', due_date: today, payment_method: method }))) return fail();
+        setData((prev: any) => ({
+          ...prev,
+          transactions: prev.transactions.map((t: Transaction) =>
+            t.id === id ? { ...t, status: 'PAID', dueDate: today, paymentMethod: method } : t
+          )
+        }));
+      } else {
+        // Parcial: a parte paga vira outra linha com a data de hoje; o saldo fica no vencimento original.
+        const paidTrans: Transaction = { ...original, id: getUUID(), amount: paid, status: 'PAID', dueDate: today, paymentMethod: method };
+        let inserted = false;
+        try {
+          const { error } = await supabase.from('transactions').insert({
+            id: paidTrans.id,
+            description: paidTrans.description,
+            amount: paidTrans.amount,
+            type: paidTrans.type,
+            category: paidTrans.category,
+            date: paidTrans.date,
+            due_date: paidTrans.dueDate,
+            status: paidTrans.status,
+            supplier_id: paidTrans.supplierId,
+            has_boleto: paidTrans.hasBoleto,
+            attachment_url: paidTrans.attachmentUrl,
+            account_type: paidTrans.accountType || 'VARIABLE',
+            installments_total: paidTrans.installmentsTotal,
+            current_installment: paidTrans.currentInstallment,
+            payment_method: paidTrans.paymentMethod,
+            sale_id: paidTrans.saleId || null
+          });
+          inserted = !error;
+        } catch {
+          // Resposta perdida: a linha pode ter sido gravada, então o desfazer abaixo também a apaga.
+        }
+
+        const reduced = inserted && await updateRow({ amount: remaining });
+        if (!reduced) {
+          // Desfaz as duas gravações, para o valor pago não contar em dobro nem a dívida sumir.
+          const restored = !inserted || await updateRow({ amount: original.amount });
+          let removed = false;
+          try {
+            removed = !(await supabase.from('transactions').delete().eq('id', paidTrans.id)).error;
+          } catch {
+            // Tratado abaixo com a recarga.
+          }
+          if (!restored || !removed) await refreshData(true); // mostra o que ficou de fato no banco
+          return fail();
+        }
+
+        setData((prev: any) => ({
+          ...prev,
+          transactions: [
+            paidTrans,
+            // A recarga em tempo real pode ter trazido a linha paga antes daqui.
+            ...prev.transactions.filter((t: Transaction) => t.id !== paidTrans.id)
+              .map((t: Transaction) => t.id === id ? { ...t, amount: remaining } : t)
+          ]
+        }));
+      }
+
+      addNotification(`Pagamento de R$ ${paid.toLocaleString('pt-BR')} registrado!`, 'success');
+      return true;
+    } finally {
+      payingBoletos.current.delete(id);
+    }
+  };
+
   const splitTransactionPayment = async (originalId: string, paidAmount: number, method: string, notes: string, date: string) => {
     const original = data.transactions.find((t: Transaction) => t.id === originalId);
     if (!original) return;
+
+    // Boleto a pagar sempre usa a data do clique, venha a baixa de que tela vier.
+    if (isPayableBoleto(original)) {
+      await payBoleto(originalId, paidAmount, method, notes);
+      return;
+    }
 
     const remainingAmount = original.amount - paidAmount;
 
@@ -904,8 +1018,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateTransaction = async (t: Transaction) => {
     const todayStr = formatISO(new Date());
     const finalStatus = (t.status === 'PENDING' && t.dueDate < todayStr) ? 'LATE' : t.status;
-    const ut = { ...t, status: finalStatus };
-    const previous = data.transactions.find((i: Transaction) => i.id === ut.id);
+    const previous = data.transactions.find((i: Transaction) => i.id === t.id);
+    // Marcar um boleto como pago por aqui também é baixa: vale a data do clique.
+    const paidNow = finalStatus === 'PAID' && !!previous && previous.status !== 'PAID' && isPayableBoleto(t);
+    const ut = { ...t, status: finalStatus, dueDate: paidNow ? todayStr : t.dueDate };
     const orphan = orphanedAttachment(previous?.attachmentUrl, ut.attachmentUrl, ut.id, data.transactions);
 
     setData((prev: any) => ({ ...prev, transactions: prev.transactions.map((i: Transaction) => i.id === ut.id ? ut : i) }));
@@ -947,7 +1063,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (error) {
       addNotification('Erro ao atualizar transação.', 'error');
     } else if (orphan) {
-      await removeBoletoFiles([orphan]);
+      await removeUnusedBoletoFile(orphan);
     }
   };
 
@@ -960,7 +1076,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addNotification('Erro ao excluir transação.', 'error');
       await refreshData(true);
     } else if (orphan) {
-      await removeBoletoFiles([orphan]);
+      await removeUnusedBoletoFile(orphan);
     }
   };
 
@@ -2216,6 +2332,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateTransaction,
       deleteTransaction,
       splitTransactionPayment,
+      payBoleto,
       addProduct,
       updateProduct,
       deleteProduct,

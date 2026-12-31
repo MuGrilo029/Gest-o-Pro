@@ -73,3 +73,17 @@ export const orphanedAttachment = (
   if (!oldRef || oldRef === newRef || isExternalAttachment(oldRef)) return null;
   return all.some(t => t.id !== transactionId && t.attachmentUrl === oldRef) ? null : oldRef;
 };
+
+/**
+ * Apaga o arquivo só se nenhum lançamento no banco ainda aponta para ele. A lista da tela carrega um
+ * número limitado de lançamentos, então a cópia de um boleto pode não estar nela. Na dúvida, guarda.
+ */
+export const removeUnusedBoletoFile = async (ref: string): Promise<void> => {
+  try {
+    const { data, error } = await supabase.from('transactions').select('id').eq('attachment_url', ref).limit(1);
+    if (error || !data || data.length) return;
+    await removeBoletoFiles([ref]);
+  } catch (err) {
+    console.warn('BOLETOS: não foi possível conferir o uso do arquivo', err);
+  }
+};
