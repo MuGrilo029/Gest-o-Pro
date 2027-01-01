@@ -157,6 +157,13 @@ describe('apagar conta fixa', () => {
     expect(res.ok && deleteMessage(res.data)).toBe('Conta fixa apagada. 9 lançamentos apagados.');
   });
 
+  it('repetição responde só a conta, sem contagens: diz que apagou', async () => {
+    db.rpc.mockResolvedValue({ data: { bill: { id: 'r1' }, replayed: true }, error: null, status: 200 });
+    const res = await deleteRecurringBill(regra({ version: 4 }), HOJE, 'p1');
+    expect(res).toMatchObject({ ok: true, data: { outcome: 'deleted', replayed: true, removed: 0, kept: [] } });
+    expect(res.ok && deleteMessage(res.data)).toBe('Conta fixa apagada.');
+  });
+
   it('banco sem a função: cancela pelo caminho atual e avisa', async () => {
     db.rpc.mockResolvedValueOnce(semFuncao).mockResolvedValueOnce({ data: { removed: 2, kept: [] }, error: null, status: 200 });
     const res = await deleteRecurringBill(regra({ version: 4 }), HOJE, 'p1');
@@ -175,7 +182,7 @@ describe('apagar conta fixa', () => {
     db.rpc.mockResolvedValue(semFuncao);
     const res = await deleteRecurringBill(regra(over), HOJE, 'p1');
     expect(nomes()).toEqual(['delete_recurring_bill']);
-    expect(res.ok && deleteMessage(res.data)).toMatch(/^Nada mudou: .*já estava cancelada/);
+    expect(res.ok && deleteMessage(res.data)).toMatch(/^Nada mudou: .*já estava encerrada ou cancelada/);
   });
 
   it.each([

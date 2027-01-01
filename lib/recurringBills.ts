@@ -170,7 +170,7 @@ export const endRecurringBill = (rule: RecurringBill, endMonth: string | null, r
   call('end_recurring_bill', { p_id: rule.id, p_request_id: requestId, p_version: rule.version, p_end_month: endMonth }, effectFromReply);
 
 const NO_EFFECT: ChangeEffect = { replayed: false, version: null, effectiveMonth: null, shifted: false, updated: 0, removed: 0, created: 0, nextYear: 0, kept: [] };
-const isOver = (rule: RecurringBill, today: string) => ['ended', 'cancelled'].includes(ruleState(rule, today));
+export const isOver = (rule: RecurringBill, today: string) => ['ended', 'cancelled'].includes(ruleState(rule, today));
 
 /** O que sai e o que fica ao apagar. A encerrada já não tem futuros intactos, e a prévia do banco a recusaria. */
 export const previewRuleDelete = async (rule: RecurringBill, today: string): Promise<RuleResult<ChangeEffect>> =>

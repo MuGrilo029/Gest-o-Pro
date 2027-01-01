@@ -190,7 +190,8 @@ test.describe('contas fixas no computador', () => {
   const pedirApagar = async (page: Page, text: string) => {
     await linha(page, text).getByRole('button', { name: `Apagar conta fixa ${text}` }).click();
     const apagar = page.getByRole('dialog', { name: 'Apagar conta fixa' });
-    await expect(apagar.getByText(/O que some:.*a conta fixa.*futuros ainda não pagos/)).toBeVisible();
+    await expect(apagar.getByText(/O que some:.*futuros ainda não pagos/)).toBeVisible();
+    await expect(apagar.getByText(/só sai da lista se a exclusão definitiva já estiver ativada/)).toBeVisible();
     await expect(apagar.getByText(/O que fica:.*pagos, os vencidos, os que vencem hoje e os alterados ou pagos em parte/)).toBeVisible();
     return apagar;
   };
@@ -238,13 +239,18 @@ test.describe('contas fixas no computador', () => {
     const rule = semear(mock);
     await abrir(page);
     await page.getByRole('button', { name: 'Contas fixas' }).click();
-    await (await pedirApagar(page, 'Aluguel')).getByRole('button', { name: 'Apagar conta fixa' }).click();
+    const ativa = await pedirApagar(page, 'Aluguel');
+    await expect(ativa.getByText(/ela é só cancelada e continua na lista, como encerrada ou cancelada\./)).toBeVisible();
+    expect(chamadas(mock, 'delete_recurring_bill')).toHaveLength(0); // o aviso vem antes, sem tentar apagar
+    await ativa.getByRole('button', { name: 'Apagar conta fixa' }).click();
     await expect(page.getByText(/foi só cancelada, porque a exclusão definitiva ainda não está ativada\. 10 lançamentos apagados\./)).toHaveCount(1);
     expect(rule.end_month).toBe('2026-02-01');
     await expect(linha(page, 'Aluguel').getByText('Encerrada em 02/2026')).toBeVisible();
 
-    await (await pedirApagar(page, 'Aluguel')).getByRole('button', { name: 'Apagar conta fixa' }).click();
-    await expect(page.getByText(/^Nada mudou: esta conta fixa já estava cancelada/)).toHaveCount(1);
+    const encerrada = await pedirApagar(page, 'Aluguel');
+    await expect(encerrada.getByText(/Se não estiver, nada muda e ela continua na lista\./)).toBeVisible();
+    await encerrada.getByRole('button', { name: 'Apagar conta fixa' }).click();
+    await expect(page.getByText(/^Nada mudou: esta conta fixa já estava encerrada ou cancelada/)).toHaveCount(1);
     await expect(linha(page, 'Aluguel')).toHaveCount(1);
     expect(chamadas(mock, 'end_recurring_bill')).toHaveLength(1);
   });
