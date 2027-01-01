@@ -148,6 +148,16 @@ export const printableSpecs = (specs?: string): string => {
   return lines.join('\n');
 };
 
+/** Foto de referência anexada na configuração do serviço (ficha sob medida ou antiga). */
+export const specsPhoto = (specs?: string): string | undefined => {
+  try {
+    const photo = JSON.parse(specs || '')?.visualReference;
+    return typeof photo === 'string' && photo ? photo : undefined;
+  } catch {
+    return undefined; // texto livre
+  }
+};
+
 const money = (n?: number) => formatCurrency(n || 0);
 
 const isDelivered = (o: ProductionOrder, deliveries: Delivery[]) =>

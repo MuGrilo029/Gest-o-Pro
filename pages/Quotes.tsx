@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useAppStore } from '../store';
 import { Product, Customer, Quote, QuoteItem, FurnitureSpecs, Sale, QuoteStatus, PendingSale } from '../types';
 import { nextCartQuantity, isAtStockLimit, cartStockLimit } from '../lib/cartQuantity';
@@ -10,7 +10,8 @@ import { withoutBoleto } from '../lib/boletos';
 import { Search, ShoppingCart, Trash, Plus, Minus, ArrowRight, ArrowLeft, Printer, FileText, Check, DollarSign, UserCheck, Calendar, Clock, History, Edit, CheckCircle, Trash2, Info, Upload, Image as ImageIcon, Loader2, AlertCircle } from 'lucide-react';
 
 import { ServiceConfigForm } from '../components/ServiceConfigForm';
-import { printableSpecs } from '../components/CustomProductionBoard';
+import { printableSpecs, specsPhoto } from '../components/CustomProductionBoard';
+import { waitForImages } from '../lib/printImages';
 import { ManagerOnly } from '../components/ManagerOnly';
 import { uploadProductImage, PRODUCT_IMAGE_ACCEPT } from '../lib/productImage';
 import { useStore } from '../contexts/StoreContext';
@@ -113,6 +114,8 @@ export const Quotes: React.FC = () => {
     // Custom Item Modal State
     const [showCustomItemModal, setShowCustomItemModal] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
+    const [isPrinting, setIsPrinting] = useState(false); // esperando as fotos para abrir a impressão
+    const printRef = useRef<HTMLDivElement>(null);
     const [customItemForm, setCustomItemForm] = useState({ name: '', price: '', image: '', description: '', category: 'Personalizado' });
     const [variantProduct, setVariantProduct] = useState<Product | null>(null);
     const [selectedVariantId, setSelectedVariantId] = useState('');
@@ -210,6 +213,7 @@ export const Quotes: React.FC = () => {
     // --- ACTIONS ---
 
     const handleNewQuote = () => {
+        setIsPrinting(false);
         setEditingId(null);
         setCart([]);
         setClientName('');
@@ -227,6 +231,7 @@ export const Quotes: React.FC = () => {
     };
 
     const handleLoadQuote = (q: Quote) => {
+        setIsPrinting(false); // outro orçamento na tela: a impressão que esperava fotos não vale mais
         setEditingId(q.id);
         setClientName(q.clientName);
         setClientPhone(q.clientPhone || '');
@@ -292,16 +297,32 @@ export const Quotes: React.FC = () => {
                 category: i.category || originalProduct?.category || '',
                 image: i.image || originalProduct?.image,
                 description: i.description || originalProduct?.description,
+                serviceType: i.serviceType,
+                serviceSpecs: i.serviceSpecs,
                 variantId: i.variantId,
                 variantName: i.variantName,
             } as CartItem;
         });
         setCart(loadedCart);
-
-        setTimeout(() => {
-            window.print();
-        }, 150);
+        setIsPrinting(true);
     };
+
+    // Imprime depois que o orçamento está na página e as fotos abriram.
+    useEffect(() => {
+        const paper = printRef.current;
+        if (!isPrinting || !paper) return;
+        let cancelled = false;
+        void waitForImages(paper).then(missing => {
+            if (cancelled) return;
+            setIsPrinting(false);
+            window.print();
+            if (missing > 0) {
+                addNotification(missing === 1 ? 'Uma foto do orçamento não abriu e ficou fora da impressão.' : `${missing} fotos do orçamento não abriram e ficaram fora da impressão.`, 'info');
+            }
+        });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isPrinting, cart]);
 
     const addProductToCart = (product: Product, variantId?: string) => {
         const variant = product.variants?.find(v => v.id === variantId);
@@ -965,8 +986,8 @@ export const Quotes: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-lg mx-auto">
-                <Button onClick={() => window.print()} className="h-14 text-lg bg-gray-800 hover:bg-gray-900 flex items-center justify-center gap-2 shadow-xl">
-                    <Printer size={24} /> Imprimir Orçamento
+                <Button onClick={() => setIsPrinting(true)} disabled={isPrinting} className="h-14 text-lg bg-gray-800 hover:bg-gray-900 flex items-center justify-center gap-2 shadow-xl">
+                    <Printer size={24} /> {isPrinting ? 'Preparando...' : 'Imprimir Orçamento'}
                 </Button>
                 <Button onClick={() => { setView('HISTORY'); setStep('POS'); }} variant="outline" className="h-14 text-lg border-2">
                     Ir para Histórico
@@ -1089,8 +1110,8 @@ export const Quotes: React.FC = () => {
                             <Button variant="outline" size="sm" onClick={() => handleLoadQuote(quote)} className="gap-2">
                                 <Edit size={14} /> Editar
                             </Button>
-                            <Button variant="outline" size="sm" onClick={() => handleQuickPrint(quote)} className="gap-2 border-slate-300">
-                                <Printer size={14} /> Imprimir / PDF
+                            <Button variant="outline" size="sm" onClick={() => handleQuickPrint(quote)} disabled={isPrinting} className="gap-2 border-slate-300">
+                                <Printer size={14} /> {isPrinting && editingId === quote.id ? 'Preparando...' : 'Imprimir / PDF'}
                             </Button>
                             <ManagerOnly>
                             <Button variant="ghost" size="sm" onClick={() => deleteQuote(quote.id)} className="text-red-600 dark:text-red-400 hover:text-red-600 hover:bg-red-50 col-span-2">
@@ -1160,7 +1181,7 @@ export const Quotes: React.FC = () => {
 }
 `}</style>
 
-            <div id="printable-quote" className="hidden print:block w-full max-w-[210mm] mx-auto p-0">
+            <div id="printable-quote" ref={printRef} className="hidden print:block w-full max-w-[210mm] mx-auto p-0">
                 {/* Header */}
                 <div className="premium-header">
                     <div className="flex items-center gap-6">
@@ -1207,10 +1228,13 @@ export const Quotes: React.FC = () => {
                         <span className="w-4 h-[2px] bg-[#722F37]"></span> Descrição dos Itens e Serviços
                     </h3>
 
-                    {cart.map((item, i) => (
+                    {cart.map((item, i) => {
+                        // A referência anexada neste serviço vale mais que a foto geral do cadastro.
+                        const photo = specsPhoto(item.serviceSpecs) || item.image;
+                        return (
                         <div key={i} className="item-row">
-                            {item.image ? (
-                                <img src={item.image} alt={item.name} className="item-thumb" />
+                            {photo ? (
+                                <img key={photo} src={photo} alt={item.name} className="item-thumb" />
                             ) : (
                                 <div className="item-thumb flex items-center justify-center text-slate-600 dark:text-slate-300">
                                     <ShoppingCart size={32} />
@@ -1249,7 +1273,8 @@ export const Quotes: React.FC = () => {
                                 </div>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
 
                 {/* Totals */}
