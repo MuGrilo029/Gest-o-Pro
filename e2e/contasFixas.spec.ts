@@ -187,6 +187,29 @@ test.describe('contas fixas no computador', () => {
     expect(contas(mock, 'Seguro')).toHaveLength(0);
   });
 
+  test('apagar lançamentos: diz quantos saem e quais ficam, apaga e não volta', async ({ page, db }) => {
+    const mock = ligar(db);
+    const rule = semear(mock);
+    contas(mock, 'Aluguel')[5].status = 'PAID';
+    contas(mock, 'Aluguel')[6].amount = 99;
+    await abrir(page);
+    await page.getByRole('button', { name: 'Contas fixas' }).click();
+    await linha(page, 'Aluguel').getByRole('button', { name: 'Apagar lançamentos de Aluguel' }).click();
+    const apagar = page.getByRole('dialog', { name: 'Apagar lançamentos da conta fixa' });
+    await expect(apagar.getByText('8 contas em aberto serão removidas.')).toBeVisible();
+    await expect(apagar.getByText('06/2026, vencimento 20/06/2026: paga')).toBeVisible();
+    await expect(apagar.getByText('07/2026, vencimento 20/07/2026: valor, dados ou anexo alterados')).toBeVisible();
+    expect(contas(mock, 'Aluguel')).toHaveLength(12);
+    await page.screenshot({ path: test.info().outputPath('apagar-computador.png') });
+    await apagar.getByRole('button', { name: 'Apagar 8 lançamentos' }).click();
+    await expect(page.getByText('8 lançamentos apagados. 2 lançamentos ficaram. A conta fixa foi encerrada e não gera novos.')).toHaveCount(1);
+    await expect(apagar).toHaveCount(0);
+    expect(contas(mock, 'Aluguel').map(t => t.due_date.slice(5, 7))).toEqual(['01', '02', '06', '07']);
+    expect(rule.end_month).toBe('2026-02-01');
+    await expect(linha(page, 'Aluguel').getByText('Encerrada em 02/2026')).toBeVisible();
+    await expect(linha(page, 'Aluguel').getByRole('button', { name: /apagar lançamentos/i })).toHaveCount(0);
+  });
+
   test('ao abrir uma conta da regra: salvar vale só para ela, e o valor digitado segue para as próximas', async ({ page, db }) => {
     const mock = ligar(db);
     const rule = semear(mock);
@@ -333,6 +356,24 @@ test.describe('contas fixas no celular', () => {
     await expect(edit).toHaveCount(0);
     expect(rule.due_day).toBe(25);
     expect(contas(mock, 'Aluguel').slice(1, 4).map(t => t.due_date)).toEqual(['2026-02-20', '2026-03-25', '2026-04-25']);
+  });
+
+  test('abrir a conta no celular oferece apagar os lançamentos futuros', async ({ page, db }) => {
+    const mock = ligar(db);
+    semear(mock);
+    await abrir(page, /contas a pagar/i);
+    await page.getByRole('listitem').filter({ hasText: 'Aluguel' }).getByRole('button', { name: /aluguel/i }).first().click();
+    const form = page.getByRole('dialog', { name: 'Editar Lançamento' });
+    await form.getByRole('button', { name: 'Apagar lançamentos futuros' }).click();
+    const apagar = page.getByRole('dialog', { name: 'Apagar lançamentos da conta fixa' });
+    await expect(apagar.getByRole('button', { name: 'Apagar 10 lançamentos' })).toBeVisible();
+    await assertTouchTargets44(page, 'apagar lançamentos', '[role="dialog"]');
+    await assertNoHorizontalOverflow(page, 'apagar lançamentos');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: test.info().outputPath('apagar-celular.png') });
+    await apagar.getByRole('button', { name: 'Apagar 10 lançamentos' }).click();
+    await expect(apagar).toHaveCount(0);
+    expect(contas(mock, 'Aluguel')).toHaveLength(2);
   });
 
   test('Boletos abre no mês atual, mostra os atrasados e avisa dos outros meses', async ({ page, db }) => {

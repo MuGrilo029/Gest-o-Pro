@@ -30,6 +30,15 @@ export const dueDateInMonth = (month: string, dueDay: number): string => `${mont
 /** Mesma data `count` meses depois, sem escorregar para o mês seguinte. */
 export const addMonthsToDate = (date: string, count: number): string => dueDateInMonth(addMonths(monthOf(date), count), Number(date.slice(8, 10)));
 
+/**
+ * Fim que apaga todos os lançamentos futuros: o mês anterior ao atual, ou o anterior ao início se a regra nem começou.
+ * O banco remove só as contas intactas que vencem depois de hoje, e a regra para de gerar.
+ */
+export const endMonthToDeleteFuture = (startMonth: string, today: string): string => {
+  const first = startMonth > monthOf(today) ? startMonth : monthOf(today);
+  return addMonths(first, -1);
+};
+
 export const decemberOf = (date: string): string => `${date.slice(0, 4)}-12-01`;
 export const nextJanuary = (date: string): string => `${yearOf(date) + 1}-01-01`;
 

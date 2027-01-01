@@ -24,6 +24,7 @@ import { RepeatFields } from '../components/recurring/RepeatFields';
 import { RecurringBillsView } from '../components/recurring/RecurringBillsView';
 import { RuleEditDialog, type OpenBill } from '../components/recurring/RuleEditDialog';
 import { BillRuleNotice, typedFields } from '../components/recurring/BillRuleNotice';
+import { RuleDeleteDialog } from '../components/recurring/RuleDeleteDialog';
 
 const isBoleto = (t?: Partial<Transaction> | null): boolean => !!t && isPayableBoleto(t as Transaction);
 
@@ -37,6 +38,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   // Visão "Contas fixas" no lugar da lista, e a mudança de "esta e as próximas".
   const [showRecurring, setShowRecurring] = useState(false);
   const [ruleEdit, setRuleEdit] = useState<{ rule: RecurringBill; bill: OpenBill; initial: Partial<RuleFields> } | null>(null);
+  const [ruleDelete, setRuleDelete] = useState<RecurringBill | null>(null);
   // O lançamento como estava ao abrir o formulário: se o banco já mudou, a edição é recusada.
   const [opened, setOpened] = useState<Transaction>();
   const [isPaying, runPayment] = useSingleRun();
@@ -459,6 +461,11 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
   const openRuleEdit = () => {
     if (!billRule || billRule === 'error' || !formData.id || isSaveBusy()) return;
     setRuleEdit({ rule: billRule.rule, bill: { transactionId: formData.id, month: billRule.month.month }, initial: typedFields(formData, opened) });
+    closeForm();
+  };
+  const openRuleDelete = () => {
+    if (!billRule || billRule === 'error' || isSaveBusy()) return;
+    setRuleDelete(billRule.rule);
     closeForm();
   };
 
@@ -1210,7 +1217,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
           {billRule && (
             <div className="md:col-span-2">
-              <BillRuleNotice link={billRule} disabled={isSaving || isUploading} onChangeNext={openRuleEdit} />
+              <BillRuleNotice link={billRule} disabled={isSaving || isUploading} onChangeNext={openRuleEdit} onDeleteFuture={openRuleDelete} />
             </div>
           )}
 
@@ -1577,6 +1584,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
         )}
       </div>
       {ruleEdit && <RuleEditDialog {...ruleEdit} categories={categoryNames} allowBoleto={!hideBoleto} onDone={() => setRuleEdit(null)} />}
+      {ruleDelete && <RuleDeleteDialog rule={ruleDelete} onDone={() => setRuleDelete(null)} />}
     </div>
   );
 };

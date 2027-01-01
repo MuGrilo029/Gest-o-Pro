@@ -38,11 +38,11 @@ export const useRuleOperation = (rule: RecurringBill, onDone: () => void) => {
     setEffect(res.data);
   });
 
-  const confirm = (request: (id: string) => Promise<RuleResult<ChangeEffect>>, success: string) => run(async () => {
+  const confirm = (request: (id: string) => Promise<RuleResult<ChangeEffect>>, success: string | ((result: ChangeEffect) => string)) => run(async () => {
     setError('');
     const res = await request(requestId.current);
     if (res.ok === false) return fail(res);
-    addNotification(success, 'success');
+    addNotification(typeof success === 'string' ? success : success(res.data), 'success');
     await refreshData(true);
     onDone();
   });

@@ -16,6 +16,7 @@ import { RepeatFields } from '../recurring/RepeatFields';
 import { RecurringBillsView } from '../recurring/RecurringBillsView';
 import { RuleEditDialog, type OpenBill } from '../recurring/RuleEditDialog';
 import { BillRuleNotice, typedFields } from '../recurring/BillRuleNotice';
+import { RuleDeleteDialog } from '../recurring/RuleDeleteDialog';
 import {
   AlertCircle,
   ArrowDownCircle,
@@ -98,6 +99,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const isInstallments = showRepeat && repeat.mode === 'INSTALLMENTS';
   const [showRecurring, setShowRecurring] = useState(false);
   const [ruleEdit, setRuleEdit] = useState<{ rule: RecurringBill; bill: OpenBill; initial: Partial<RuleFields> } | null>(null);
+  const [ruleDelete, setRuleDelete] = useState<RecurringBill | null>(null);
   const billRule = useBillRule(showForm && isPayable ? formData.id : undefined, repeat.canRecur);
   useEffect(() => { setShowRecurring(false); }, [type]);
 
@@ -275,6 +277,11 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
   const openRuleEdit = () => {
     if (!billRule || billRule === 'error' || !formData.id || isSaveBusy()) return;
     setRuleEdit({ rule: billRule.rule, bill: { transactionId: formData.id, month: billRule.month.month }, initial: typedFields(formData, opened) });
+    closeForm();
+  };
+  const openRuleDelete = () => {
+    if (!billRule || billRule === 'error' || isSaveBusy()) return;
+    setRuleDelete(billRule.rule);
     closeForm();
   };
 
@@ -535,7 +542,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-3">
-              <BillRuleNotice link={billRule} mobile disabled={isSaving || isUploading} onChangeNext={openRuleEdit} />
+              <BillRuleNotice link={billRule} mobile disabled={isSaving || isUploading} onChangeNext={openRuleEdit} onDeleteFuture={openRuleDelete} />
               <label className="block text-xs text-slate-300 space-y-1">
                 <span>Descrição *</span>
                 <input
@@ -758,6 +765,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
         </div>
       )}
       {ruleEdit && <RuleEditDialog {...ruleEdit} mobile categories={categoryNames} allowBoleto={!hideBoleto} onDone={() => setRuleEdit(null)} />}
+      {ruleDelete && <RuleDeleteDialog rule={ruleDelete} mobile onDone={() => setRuleDelete(null)} />}
     </div>
   );
 };

@@ -10,7 +10,7 @@ import {
   type BillMonth, type RecurringBill,
 } from '../lib/recurringBills';
 import {
-  addMonths, addMonthsToDate, dueDateInMonth, dueWithinDays, isAfterThisMonth, previewNewRule, previewPostponedEnd, ruleState, startMonthOptions, todayInBrazil,
+  addMonths, addMonthsToDate, dueDateInMonth, dueWithinDays, endMonthToDeleteFuture, isAfterThisMonth, previewNewRule, previewPostponedEnd, ruleState, startMonthOptions, todayInBrazil,
 } from '../lib/recurringDates';
 import { buildInstallments, installmentId } from '../lib/installments';
 import { loadOpenTransactions, loadPaidTransactions, mergeTransactionHalves } from '../lib/transactionLoad';
@@ -54,6 +54,12 @@ describe('datas (mesmos casos do banco)', () => {
 
   it('adiar o fim: o que nasce agora e o que fica para janeiro', () => {
     expect(previewPostponedEnd({ startMonth: '2027-01-01', endMonth: '2027-09-01' }, '2028-02-01', '2027-06-10')).toMatchObject({ now: ['2027-10-01', '2027-11-01', '2027-12-01'], januaryCount: 2, januaryYear: 2028 });
+  });
+
+  it('apagar os futuros: fim no mês anterior ao atual, ou ao início se a regra nem começou', () => {
+    expect(endMonthToDeleteFuture('2026-03-01', '2027-01-15')).toBe('2026-12-01');
+    expect(endMonthToDeleteFuture('2027-01-01', '2027-01-15')).toBe('2026-12-01');
+    expect(endMonthToDeleteFuture('2027-06-01', '2027-01-15')).toBe('2027-05-01');
   });
 
   it('situação da regra', () => {

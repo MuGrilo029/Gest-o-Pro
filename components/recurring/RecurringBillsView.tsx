@@ -12,6 +12,7 @@ import { confirmDialog } from '../UI';
 import { Notice, money, theme } from './parts';
 import { RuleEditDialog } from './RuleEditDialog';
 import { RuleEndDialog } from './RuleEndDialog';
+import { RuleDeleteDialog } from './RuleDeleteDialog';
 
 /** Situação escrita, além da cor. */
 const cellText = (cell: MonthCell, today: string): string => {
@@ -69,7 +70,7 @@ export const RecurringBillsView: React.FC<{ categories: string[]; allowBoleto: b
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const [dialog, setDialog] = useState<{ kind: 'edit' | 'end' | 'cancel'; rule: RecurringBill } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'edit' | 'end' | 'cancel' | 'delete'; rule: RecurringBill } | null>(null);
   const [isCreating, runCreate] = useSingleRun();
   const request = useRef(0);
   const shownYear = useRef(year);
@@ -140,7 +141,7 @@ export const RecurringBillsView: React.FC<{ categories: string[]; allowBoleto: b
 
   // Durante a recarga a lista é a anterior: abrir uma regra com a versão antiga acusaria mudança em outro aparelho.
   const actions = (row: typeof rows[number]) => (row.state === 'active' || row.state === 'not_started') && (
-    <div className={`flex gap-2 ${mobile ? '' : 'flex-wrap'}`}>
+    <div className={`flex flex-wrap gap-2`}>
       <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'edit', rule: row.rule })} aria-label={`Editar ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.secondary} flex-1` : 'text-xs font-semibold underline min-h-[24px] inline-flex items-center gap-1 text-wine-800 dark:text-wine-200'}`}>
         <Pencil size={12} aria-hidden="true" /> Editar
       </button>
@@ -150,6 +151,11 @@ export const RecurringBillsView: React.FC<{ categories: string[]; allowBoleto: b
       {row.state === 'not_started' && (
         <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'cancel', rule: row.rule })} aria-label={`Cancelar ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.danger} flex-1` : 'text-xs font-semibold underline min-h-[24px] text-red-700 dark:text-red-300'}`}>
           Cancelar
+        </button>
+      )}
+      {row.state === 'active' && (
+        <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'delete', rule: row.rule })} aria-label={`Apagar lançamentos de ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.danger} w-full` : 'text-xs font-semibold underline min-h-[24px] text-red-700 dark:text-red-300'}`}>
+          Apagar lançamentos
         </button>
       )}
     </div>
@@ -240,6 +246,7 @@ export const RecurringBillsView: React.FC<{ categories: string[]; allowBoleto: b
 
       {dialog?.kind === 'edit' && <RuleEditDialog rule={dialog.rule} categories={categories} allowBoleto={allowBoleto} mobile={mobile} onDone={() => { setDialog(null); load(year); }} />}
       {(dialog?.kind === 'end' || dialog?.kind === 'cancel') && <RuleEndDialog rule={dialog.rule} cancel={dialog.kind === 'cancel'} mobile={mobile} onDone={() => { setDialog(null); load(year); }} />}
+      {dialog?.kind === 'delete' && <RuleDeleteDialog rule={dialog.rule} mobile={mobile} onDone={() => { setDialog(null); load(year); }} />}
     </div>
   );
 };

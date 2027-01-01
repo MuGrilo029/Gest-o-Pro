@@ -1,5 +1,6 @@
 // 099: pagar, ajustar, excluir, editar, encerrar, adiar e cancelar.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { endMonthToDeleteFuture } from '../../lib/recurringDates';
 import { id, setup, type Bill } from './contasFixasHelper';
 
 let x: Awaited<ReturnType<typeof setup>>;
@@ -209,6 +210,42 @@ describe('encerrar, adiar e cancelar', () => {
   it('o CHECK da tabela aceita só até um mês antes do início', async () => {
     const { bill } = await yearly();
     await expect(x.t.sql(`UPDATE recurring_bills SET end_month = '2026-11-01' WHERE id = $1`, [bill.id])).rejects.toThrow(/period_check/);
+  });
+});
+
+describe('apagar os lançamentos futuros (ação da tela)', () => {
+  const HOJE = '2027-05-15';
+  it('apaga as futuras intactas; paga, vencida e alterada ficam; nada volta a ser gerado', async () => {
+    const { bill, acc } = await yearly({ p_due_day: 20 });   // maio ainda vai vencer
+    await own(`UPDATE transactions SET status = 'PAID' WHERE id = $1`, [acc[7].id]);
+    await own(`UPDATE transactions SET amount = 50 WHERE id = $1`, [acc[8].id]);
+    const r = await x.end(owner, bill, endMonthToDeleteFuture(bill.start_month, HOJE));
+    expect(r).toMatchObject({ removed: 6, created: 0, next_year: 0 });   // mai, jun, jul, out, nov, dez
+    expect(reasons(r)).toEqual({ '08': 'PAGA', '09': 'ALTERADA' });
+    const ficam = ['2027-01', '2027-02', '2027-03', '2027-04', '2027-08', '2027-09'];   // jan a abr vencidas
+    expect(await x.rows(bill.id)).toEqual(ficam);
+    expect(await x.txCount(s)).toBe(6);
+    expect(await x.rpc(owner, 'generate_my_recurring_bills')).toMatchObject({ created: 0 });
+    for (const day of ['2027-06-01', '2028-01-01']) {
+      await x.setDay(day);
+      await x.job();
+      expect(await x.rows(bill.id)).toEqual(ficam);
+      expect(await x.txCount(s)).toBe(6);
+    }
+  });
+  it('regra que começa no mês que vem: apaga tudo e fica cancelada', async () => {
+    const { bill } = await x.create(owner, { p_start_month: '2027-06-01' });
+    expect(await x.end(owner, bill, endMonthToDeleteFuture(bill.start_month, HOJE))).toMatchObject({ removed: 7, created: 0 });
+    expect(await x.txCount(s)).toBe(0);
+  });
+  it('vendedor não vê a prévia nem apaga', async () => {
+    const { bill } = await yearly();
+    const seller = await x.t.createUser('vendedor-apagar@teste.local');
+    await x.t.addMember(s, seller, 'SELLER');
+    const args = x.endArgs(bill, endMonthToDeleteFuture(bill.start_month, HOJE));
+    expect(await x.rpcFails(seller, 'end_recurring_bill', args)).toMatch(/^SEM_PERMISSAO/);
+    expect(await x.rpcFails(seller, 'preview_recurring_bill_change', { p_id: bill.id, p_action: 'END', p_month: args.p_end_month, p_open_transaction_id: null })).toMatch(/^SEM_PERMISSAO/);
+    expect(await x.txCount(s)).toBe(12);
   });
 });
 
