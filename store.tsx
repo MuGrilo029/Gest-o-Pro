@@ -16,7 +16,7 @@ import { LOAD_LIMITS } from './lib/loadLimits';
 import { loadOpenTransactions, loadPaidTransactions, mergeTransactionHalves } from './lib/transactionLoad';
 import { createCoalescer } from './lib/coalesce';
 import { buildInstallments } from './lib/installments';
-import { editSalePayload, saleEditError, salePayments, type SaleEditBase, type SaleEditOutcome, type SaleEditResult, type SalePayments } from './lib/saleEdit';
+import { editPreviewPayload, editSalePayload, openInstallments, saleEditError, type SaleEditBase, type SaleEditOutcome, type SaleEditResult, type SalePaymentsOutcome } from './lib/saleEdit';
 import { readGeneratedDueDate } from './lib/recurringBills';
 
 interface AppState {
@@ -64,8 +64,8 @@ interface AppState {
   addSale: (s: Sale, onError?: (message: string) => void) => void;
   /** Edita a venda pelo edit_sale. `base` é o que a tela leu ao abrir; `dueDate` só vale para um saldo novo (parcela que já existe mantém o vencimento). */
   updateSale: (s: Sale, base: SaleEditBase, dueDate: string | null) => Promise<SaleEditOutcome>;
-  /** Já pago e vencimento do saldo, lidos do banco (a lista da store tem limite de carga). null = não deu para ler. */
-  loadSalePayments: (saleId: string) => Promise<SalePayments | null>;
+  /** Já pago (prévia do edit_sale, nada é gravado) e parcelas em aberto da venda. */
+  loadSalePayments: (sale: Sale) => Promise<SalePaymentsOutcome>;
   deleteSale: (id: string) => void;
 
   addOrder: (o: Order) => void;
@@ -1344,14 +1344,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return true;
   };
 
-  const loadSalePayments = async (saleId: string): Promise<SalePayments | null> => {
+  const loadSalePayments = async (sale: Sale): Promise<SalePaymentsOutcome> => {
+    if (!isManager) return { ok: false, message: saleEditError({ code: '42501' }).message };
     try {
-      const { data: rows, error } = await supabase.from('transactions').select('type, status, amount, due_date, description').eq('sale_id', saleId);
-      if (error) throw error;
-      return salePayments((rows || []).map((t: any) => ({ ...t, dueDate: t.due_date })));
+      const [preview, installments] = await Promise.all([
+        supabase.rpc('edit_sale', editPreviewPayload(sale)),
+        supabase.from('transactions').select('type, status, due_date').eq('sale_id', sale.id),
+      ]);
+      const error = preview.error || installments.error;
+      if (error) {
+        console.error('Erro ao ler os pagamentos da venda:', error.code, error.message);
+        const { code, message } = saleEditError(error);
+        // Sem resposta do banco nada foi gravado: era só a prévia.
+        return { ok: false, message: code === 'UNKNOWN' ? 'Não foi possível conferir o que já foi pago. Verifique a internet e tente de novo.' : message };
+      }
+      return { ok: true, payments: { paid: Number(preview.data.paid), ...openInstallments(installments.data || []) } };
     } catch (err) {
       console.error('Erro ao ler os pagamentos da venda:', err instanceof Error ? err.message : err);
-      return null;
+      return { ok: false, message: 'Não foi possível conferir o que já foi pago. Verifique a internet e tente de novo.' };
     }
   };
 

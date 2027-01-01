@@ -5,7 +5,7 @@ import { sellerDiscountProblem } from '../lib/discount';
 import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState, Toggle, onEnterOrSpace } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
-import { belowPaidProblem, editQuantityLimit, money, nextEditQuantity, openBalance, paidForSale, quantityInSale, type SalePayments } from '../lib/saleEdit';
+import { belowPaidProblem, editQuantityLimit, money, nextEditQuantity, openBalance, quantityInSale, type SalePayments } from '../lib/saleEdit';
 import {
   ShoppingCart, Trash2, Plus, Minus, Check, Search, User, MapPin, Phone, FileText, Send,
   Building, Package, CreditCard, DollarSign, X, UserCheck, Truck, Store, Printer,
@@ -271,14 +271,14 @@ export const Sales: React.FC = () => {
   const [balanceDueDate, setBalanceDueDate] = useState('');
   const [editError, setEditError] = useState('');
   const [editReload, setEditReload] = useState(0);
-  const [paymentsFailed, setPaymentsFailed] = useState(false);
-  const readPayments = async (saleId: string) => {
+  const [paymentsError, setPaymentsError] = useState('');
+  const readPayments = async (sale: Sale) => {
     setPayments(null);
-    setPaymentsFailed(false);
-    const read = await loadSalePayments(saleId);
-    if (loadedSaleIdRef.current !== saleId) return; // outra venda foi aberta enquanto lia
-    setPayments(read);
-    setPaymentsFailed(!read);
+    setPaymentsError('');
+    const read = await loadSalePayments(sale);
+    if (loadedSaleIdRef.current !== sale.id) return; // outra venda foi aberta enquanto lia
+    if (read.ok === true) setPayments(read.payments);
+    else setPaymentsError(read.message);
   };
 
   // --- RESET FLOW WHEN NAVIGATING TO SALES FROM SIDEBAR ---
@@ -302,7 +302,7 @@ export const Sales: React.FC = () => {
         setIsSuccess(false);
         setLastSale(null);
         setBalanceDueDate('');
-        readPayments(sale.id);
+        readPayments(sale);
 
         // Populate Customer
         setCustomerName(sale.customerName);
@@ -497,7 +497,7 @@ export const Sales: React.FC = () => {
 
   // Edição: o pago vem dos lançamentos e não muda; a diferença vai para o saldo.
   const isEditing = !!editingSaleId && !!editedSale;
-  const paidAmount = payments && editedSale ? paidForSale(payments, editedSale) : 0;
+  const paidAmount = payments?.paid ?? 0;
   const openAmount = openBalance(total, paidAmount);
   // Cobrança nova (o total subiu e não há parcela em aberto): o vencimento é escolhido aqui. Parcela que já existe mantém o dela.
   const financialEnabled = useStore().isModuleEnabled('financial');
@@ -538,7 +538,8 @@ export const Sales: React.FC = () => {
   };
 
   const addToCart = (product: Product) => {
-    if (product.hasVariations && product.variants?.length) {
+    // Na edição o servidor exige a variação sempre que o produto tem alguma cadastrada.
+    if ((product.hasVariations || isEditing) && product.variants?.length) {
       setVariantProduct(product);
       setSelectedVariantId(product.variants.find(v => variantAvailable(product.id, v) > 0)?.id || product.variants[0].id);
       return;
@@ -710,7 +711,7 @@ export const Sales: React.FC = () => {
 
   const resetSalesFlow = () => {
     setStep('POS'); setCart([]); setDiscount(0); setCustomerName(''); setCustomerDoc(''); setCustomerPhone(''); setCustomerAddress(''); setDeliveryType('PICKUP'); setDeliveryDate(''); setIsPartialPayment(false); setDownPayment(0); setObservations(''); setIsSuccess(false); setLastSale(null);
-    setEditingSaleId(null); setSourceQuoteId(null); setEditedSale(null); setPayments(null); setPaymentsFailed(false); setBalanceDueDate(''); setRemainingPaymentMethod('Cartão Crédito'); setEditError('');
+    setEditingSaleId(null); setSourceQuoteId(null); setEditedSale(null); setPayments(null); setPaymentsError(''); setBalanceDueDate(''); setRemainingPaymentMethod('Cartão Crédito'); setEditError('');
   };
 
   const handleSaveNewCustomer = () => {
@@ -888,13 +889,13 @@ export const Sales: React.FC = () => {
                   {isEditing ? (
                     <>
                         <div className="grid grid-cols-2 gap-4 p-4 bg-wine-50 dark:bg-slate-700/50 rounded-lg border border-wine-100 dark:border-slate-600" data-testid="edit-payments">
-                          <div><p className="text-xs font-bold text-wine-ink dark:text-slate-300">Já pago</p><p className="text-lg font-black text-emerald-700 dark:text-emerald-400">{payments ? `R$ ${formatCurrency(paidAmount)}` : paymentsFailed ? '—' : 'Conferindo…'}</p></div>
-                          <div><p className="text-xs font-bold text-wine-ink dark:text-slate-300">A receber</p><p className="text-lg font-black text-amber-800 dark:text-amber-300">{payments ? `R$ ${formatCurrency(openAmount)}` : paymentsFailed ? '—' : 'Conferindo…'}</p></div>
+                          <div><p className="text-xs font-bold text-wine-ink dark:text-slate-300">Já pago</p><p className="text-lg font-black text-emerald-700 dark:text-emerald-400">{payments ? `R$ ${formatCurrency(paidAmount)}` : paymentsError ? '—' : 'Conferindo…'}</p></div>
+                          <div><p className="text-xs font-bold text-wine-ink dark:text-slate-300">A receber</p><p className="text-lg font-black text-amber-800 dark:text-amber-300">{payments ? `R$ ${formatCurrency(openAmount)}` : paymentsError ? '—' : 'Conferindo…'}</p></div>
                           <p className="col-span-2 text-xs text-wine-ink dark:text-slate-300">O valor já pago não muda. A diferença vai para o saldo a receber.</p>
-                          {paymentsFailed && (
+                          {paymentsError && (
                             <div className="col-span-2 space-y-2">
-                              <EditError message="Não foi possível conferir o que já foi pago. Sem isso a venda não pode ser salva." />
-                              <Button variant="outline" onClick={() => readPayments(editedSale!.id)}>Conferir de novo</Button>
+                              <EditError message={paymentsError} />
+                              <Button variant="outline" onClick={() => readPayments(editedSale!)}>Conferir de novo</Button>
                             </div>
                           )}
                         </div>

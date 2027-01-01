@@ -6,20 +6,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 
 type Row = Record<string, any>;
 const db = vi.hoisted(() => ({
-  tables: {} as Record<string, any[]>, calls: [] as [string, any][], writes: [] as string[], rpc: null as any, failPayments: false, manager: true,
+  tables: {} as Record<string, any[]>, calls: [] as [string, any][], writes: [] as string[], rpc: null as any, previews: [] as any[], preview: null as any, manager: true,
 }));
 
 vi.mock('../lib/supabase', () => {
   const query = (table: string) => {
     const filters: [string, any][] = [];
-    let columns = '*';
     const write = (op: string) => () => { db.writes.push(`${table}.${op}`); return q; };
     const exec = async () => {
-      if (table === 'transactions' && columns.startsWith('type,') && db.failPayments) return { data: null, error: { code: '500', message: 'x' } };
       return { data: (db.tables[table] || []).filter(r => filters.every(([k, v]) => r[k] === v)).map(r => structuredClone(r)), error: null };
     };
     const q: any = {
-      select: (c = '*') => { columns = c; return q; },
+      select: () => q,
       eq: (k: string, v: any) => { filters.push([k, v]); return q; },
       single: () => Promise.resolve({ data: null, error: null }), maybeSingle: () => Promise.resolve({ data: null, error: null }),
       insert: write('insert'), update: write('update'), delete: write('delete'), upsert: write('upsert'),
@@ -31,7 +29,11 @@ vi.mock('../lib/supabase', () => {
   const channel: any = { on: () => channel, subscribe: () => channel };
   return { supabase: {
     from: query, channel: () => channel, removeChannel: () => {},
-    rpc: async (name: string, args: any) => { db.calls.push([name, args]); return db.rpc(args); },
+    rpc: async (name: string, args: any) => {
+      if (args.p_dry_run) { db.previews.push(args); return db.preview(args); }
+      db.calls.push([name, args]);
+      return db.rpc(args);
+    },
   } };
 });
 const loja = { id: 'loja-1' };
@@ -94,7 +96,18 @@ beforeEach(() => {
   };
   db.calls = [];
   db.writes = [];
-  db.failPayments = false;
+  db.previews = [];
+  // Mesma conta do servidor (v_paid_ref), a partir das linhas gravadas.
+  db.preview = (a: any) => {
+    const s = db.tables.sales.find(x => x.id === a.p_sale)!;
+    const income = db.tables.transactions.filter(t => t.sale_id === s.id && t.type === 'INCOME');
+    const paidRows = income.filter(t => t.status === 'PAID').reduce((acc, t) => acc + t.amount, 0);
+    const legacy = income.every(t => String(t.description || '').startsWith('Diferença Venda #'));
+    const paid = !legacy ? paidRows : income.length ? paidRows + (s.down_payment || 0)
+      : s.payment_type === 'PARTIAL' ? (s.down_payment || 0) + (s.remaining_status === 'PAID' ? s.remaining_amount || 0 : 0)
+      : s.remaining_status === 'PENDING' ? 0 : s.total;
+    return { data: { sale_id: s.id, total: s.total, paid, open: s.total - paid, stock: [], warnings: [] }, error: null };
+  };
   db.manager = true;
   db.rpc = (a: any) => {
     const paid = a.p_expected.paid, total = a.p_sale_data.total;
@@ -114,6 +127,8 @@ describe('editar venda', () => {
     expect(await screen.findByText('Venda atualizada com sucesso.')).toBeTruthy();
     expect(db.calls.map(c => c[0])).toEqual(['edit_sale']);
     expect(db.writes).toEqual([]);
+    // A abertura fez só a prévia, com os itens originais.
+    expect(db.previews[0]).toMatchObject({ p_sale: 's1', p_dry_run: true, p_items: [{ product_id: 'p1', variant_id: 'v1', quantity: 2 }] });
     expect(enviado()).toMatchObject({
       p_sale: 's1', p_expected: { total: 200, paid: 200 },
       p_sale_data: { customer_name: 'Bianca', customer_address: 'Rua A, 1', total: 200, discount: 0, due_date: null },
@@ -218,6 +233,24 @@ describe('editar venda', () => {
     expect(enviado().p_expected).toEqual({ total: 200, paid: 200 });
   });
 
+  it('entrada sem lançamento e com a situação do restante vazia: usa o pago do servidor, não o da tela', async () => {
+    db.tables.sales = [venda({ payment_type: 'PARTIAL', down_payment: 80, remaining_amount: 120, remaining_status: null })];
+    db.tables.transactions = [];
+    await abrir();
+    expect(store.sales[0].remainingStatus).toBe('PAID'); // a store lê vazio como pago
+    expect(pagamentos()).toEqual(['R$ 80,00', 'R$ 120,00']);
+    await salvar();
+    expect(enviado().p_expected).toEqual({ total: 200, paid: 80 });
+  });
+
+  it('produto com variações e a marca desligada: na edição pede a variação', async () => {
+    db.tables.products.push({ id: 'p2', name: 'Banco', price: 50, quantity: 2, category: 'Cadeiras', has_variations: false, variants: [{ id: 'v9', name: 'Alto', quantity: 2 }] });
+    await abrir();
+    voltarAoCarrinho();
+    fireEvent.click(screen.getByText('Banco'));
+    expect(screen.getByText(/Alto — 2 disponível/)).toBeTruthy();
+  });
+
   it('venda antiga que já ganhou uma diferença: o pago soma a entrada da venda e a diferença paga', async () => {
     db.tables.sales = [venda({ total: 250, payment_type: 'PARTIAL', down_payment: 200, remaining_amount: 50, sale_items: [item({ unit_price: 125 })] })];
     db.tables.transactions = [receita({ amount: 50, description: 'Diferença Venda #s1 - Bia' })];
@@ -239,11 +272,12 @@ describe('editar venda', () => {
   });
 
   it('não leu os pagamentos: bloqueia, e "Conferir de novo" libera', async () => {
-    db.failPayments = true;
+    const ok = db.preview;
+    db.preview = () => { throw new TypeError('Failed to fetch'); };
     await abrir();
     expect(screen.getByRole('alert').textContent).toMatch(/conferir o que já foi pago/);
     expect((botao(/salvar venda/i) as HTMLButtonElement).disabled).toBe(true);
-    db.failPayments = false;
+    db.preview = ok;
     await act(async () => { fireEvent.click(botao('Conferir de novo')); });
     expect(pagamentos()).toEqual(['R$ 200,00', 'R$ 0,00']);
     expect((botao(/salvar venda/i) as HTMLButtonElement).disabled).toBe(false);
@@ -266,6 +300,7 @@ describe('erros do edit_sale', () => {
     ['sem permissão', erro(null, 'permission denied', '42501'), /Só o dono ou o gerente/],
     ['função ainda não aplicada', erro(null, 'Could not find the function', 'PGRST202'), /ainda não foi liberada/],
     ['rede', () => { throw new TypeError('Failed to fetch'); }, /Confira a venda no Histórico/],
+    ['variação obrigatória', erro(null, 'Escolha a variação de Cadeira.'), /Escolha a variação de Cadeira\. Nada foi salvo/],
     ['outro', erro(null, 'Informe ao menos um item.'), /Informe ao menos um item/],
   ])('%s: mensagem clara e a edição continua aberta', async (_nome, rpc, texto) => {
     db.rpc = rpc;
@@ -299,8 +334,8 @@ describe('erros do edit_sale', () => {
   it('vendedor é recusado antes de chamar o servidor', async () => {
     db.manager = false;
     await abrir();
-    await salvar();
     expect(screen.getByRole('alert').textContent).toMatch(/Só o dono ou o gerente/);
-    expect(db.calls).toEqual([]);
+    expect((botao(/salvar venda/i) as HTMLButtonElement).disabled).toBe(true);
+    expect([...db.calls, ...db.previews]).toEqual([]);
   });
 });

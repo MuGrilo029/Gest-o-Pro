@@ -27,45 +27,28 @@ export type SaleEditOutcome =
   | { ok: false; code: string; message: string };
 
 export interface SalePayments {
-  /** Soma das receitas pagas. */
+  /** Já pago, calculado pelo servidor na prévia do edit_sale: é o que volta em p_expected. */
   paid: number;
   hasIncome: boolean;
-  /** Venda antiga: sem receita lançada, ou só com as diferenças criadas pela edição. O pago antigo está na própria venda. */
-  legacy: boolean;
   /** Já existe parcela em aberto: o servidor ajusta essa parcela e mantém o vencimento dela. */
   hasOpen: boolean;
   /** Vencimento mais próximo entre as parcelas em aberto. */
   dueDate: string;
 }
 
-interface PaymentRow {
-  type?: string;
-  status?: string;
-  amount?: unknown;
-  dueDate?: string | null;
-  description?: string | null;
-}
+export type SalePaymentsOutcome =
+  | { ok: true; payments: SalePayments }
+  | { ok: false; message: string };
 
-/** Já pago e vencimento do saldo, pelos lançamentos de receita da venda (a taxa de cartão é despesa e não entra). */
-export const salePayments = (rows: PaymentRow[]): SalePayments => {
+/** Parcelas de receita da venda (a taxa de cartão é despesa e não entra). O valor pago não sai daqui. */
+export const openInstallments = (rows: { type?: string; status?: string; due_date?: string | null }[]): Omit<SalePayments, 'paid'> => {
   const income = rows.filter(t => t.type === 'INCOME');
-  const isPaid = (t: PaymentRow) => String(t.status || '').toUpperCase() === 'PAID';
   const open = income.filter(t => ['PENDING', 'LATE'].includes(String(t.status || '').toUpperCase()));
   return {
-    paid: money(income.filter(isPaid).reduce((acc, t) => acc + (Number(t.amount) || 0), 0)),
     hasIncome: income.length > 0,
-    legacy: income.every(t => String(t.description || '').startsWith('Diferença Venda #')),
     hasOpen: open.length > 0,
-    dueDate: open.filter(t => t.dueDate).map(t => String(t.dueDate).slice(0, 10)).sort()[0] || '',
+    dueDate: open.filter(t => t.due_date).map(t => String(t.due_date).slice(0, 10)).sort()[0] || '',
   };
-};
-
-/** Quanto o cliente já pagou, pela mesma regra do edit_sale (v_paid_ref): é o que vai em p_expected. */
-export const paidForSale = (p: SalePayments, sale: Sale): number => {
-  if (!p.legacy) return p.paid;
-  if (p.hasIncome) return money(p.paid + (sale.downPayment || 0));
-  if (sale.paymentType === 'PARTIAL') return money((sale.downPayment || 0) + (sale.remainingStatus === 'PAID' ? sale.remainingAmount || 0 : 0));
-  return sale.remainingStatus === 'PENDING' ? 0 : money(sale.total);
 };
 
 export const openBalance = (total: number, paid: number): number => Math.max(0, money(total - paid));
@@ -123,6 +106,24 @@ export const nextEditQuantity = (quantity: number, delta: number, limit: number 
 
 // --- Envio e erros ---
 
+const editItems = (items: SaleItem[]) => items.map(i => ({
+  product_id: i.productId || null,
+  variant_id: i.variantId || null,
+  variant_name: i.variantName || null,
+  product_name: i.productName || 'Item sem nome',
+  description: i.description || null,
+  quantity: Number(i.quantity),
+  unit_price: Number(i.unitPrice) || 0,
+  category: i.category || 'Geral',
+  service_type: i.serviceType || null,
+  service_specs: (typeof i.serviceSpecs === 'object' ? JSON.stringify(i.serviceSpecs) : i.serviceSpecs) || null,
+  color: i.color || null,
+  by_order: !!i.byOrder,
+}));
+
+/** Prévia da venda como está (nada é gravado): devolve o já pago. Cabeçalho vazio = o servidor mantém o gravado. */
+export const editPreviewPayload = (s: Sale) => ({ p_sale: s.id, p_sale_data: {}, p_items: editItems(s.items), p_expected: {}, p_dry_run: true });
+
 export const editSalePayload = (s: Sale, dueDate: string | null) => ({
   p_sale: s.id,
   p_sale_data: {
@@ -139,20 +140,7 @@ export const editSalePayload = (s: Sale, dueDate: string | null) => ({
     remaining_payment_method: s.remainingPaymentMethod || undefined,
     due_date: dueDate || null,
   },
-  p_items: s.items.map(i => ({
-    product_id: i.productId || null,
-    variant_id: i.variantId || null,
-    variant_name: i.variantName || null,
-    product_name: i.productName || 'Item sem nome',
-    description: i.description || null,
-    quantity: Number(i.quantity),
-    unit_price: Number(i.unitPrice) || 0,
-    category: i.category || 'Geral',
-    service_type: i.serviceType || null,
-    service_specs: (typeof i.serviceSpecs === 'object' ? JSON.stringify(i.serviceSpecs) : i.serviceSpecs) || null,
-    color: i.color || null,
-    by_order: !!i.byOrder,
-  })),
+  p_items: editItems(s.items),
 });
 
 interface RpcError {
@@ -187,6 +175,9 @@ export const saleEditError = (error: RpcError): { code: string; message: string 
   // Sem código do banco, a resposta se perdeu: a alteração pode ter sido gravada.
   if (!error.code) {
     return { code: 'UNKNOWN', message: 'Não foi possível confirmar se a alteração foi salva. Confira a venda no Histórico antes de tentar de novo.' };
+  }
+  if (/^Escolha a variação/i.test(detail)) {
+    return { code: 'FAILED', message: `${detail} Nada foi salvo. Volte aos produtos, remova o item e adicione de novo com a variação.` };
   }
   return { code: 'FAILED', message: `Não foi possível salvar a venda: ${detail || 'erro desconhecido'}` };
 };

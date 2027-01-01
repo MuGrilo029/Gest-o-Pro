@@ -519,6 +519,8 @@ const RPC: Record<string, RpcHandler> = {
     const data: Row = a.p_sale_data;
     const income = db.table('transactions').filter(t => t.sale_id === sale.id && t.type === 'INCOME');
     const paid = r2(income.filter(t => t.status === 'PAID').reduce((acc, t) => acc + Number(t.amount), 0));
+    // Prévia ao abrir a edição: a tela só usa o já pago.
+    if (a.p_dry_run) return { body: { sale_id: sale.id, total: Number(sale.total), paid, open: r2(Number(sale.total) - paid), stock: [], warnings: [] } };
     if (Math.abs(a.p_expected.total - Number(sale.total)) > 0.01 || Math.abs(a.p_expected.paid - paid) > 0.01) {
       return fail('A venda ou os pagamentos mudaram. Recarregue e edite de novo.', 'SALE_CHANGED');
     }
