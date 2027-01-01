@@ -135,3 +135,11 @@ Método: o banco local (PGlite) foi montado com `MASTER_SCHEMA.sql.example` + as
 
 - **Por enquanto, produção (gestaoproerp.site) e teste usam o MESMO banco** (`yfyckreoprwfwhjadfkl`), porque o sistema ainda não foi lançado. O que for aplicado ou gravado nele vale para os dois. O job diário das contas fixas segue ligado.
 - **Futuro, ainda não feito:** criar um banco só de teste e um banco de produção separado; depois dos testes, lançar no banco de produção.
+
+## Aplicação da 100 (01/01/2027, Backend, a pedido do SeniorDev, com aprovação do dono via Tonny Stark)
+
+- **Projeto:** ref yfyckreoprwfwhjadfkl (o mesmo banco de produção e teste). Arquivo `100_edit_sale.sql` exatamente como em 0510aec, aprovado por Segurança e pelos dois estagiários.
+- **Snapshot antes:** schema `snapshot_20270101_100` (46 tabelas de `public`, mais `_functions` com 153 definições e `_policies` 149), sem acesso para anon e authenticated. Contagem e hash de cada tabela iguais à origem. Não copiou `auth`.
+- **100_edit_sale** aplicada em uma transação, sem erro (HTTP 201).
+- **Verificação:** `edit_sale(uuid,jsonb,jsonb,jsonb,boolean)` SECURITY DEFINER com `search_path` vazio; anon e PUBLIC sem EXECUTE, authenticated com; corpo igual ao do arquivo; acentos íntegros; 46 tabelas com contagem e hash iguais à cópia.
+- **Teste em transação desfeita (loja "teste"):** venda criada no próprio teste, prévia sem gravar, edição gravada (total 200 → 300, pago 50, restante 250, estoque 8 → 7), total abaixo do pago e vendedor recusados. Nada ficou.
