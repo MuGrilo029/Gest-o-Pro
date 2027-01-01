@@ -25,6 +25,7 @@ test.describe('módulos de marca e push nas Configurações', () => {
 
   test('(a) loja sem brand/push: 390px não mostra as duas opções', async ({ page, db }) => {
     db!.stores[0].plan = 'crescimento';
+    await page.setViewportSize({ width: 390, height: 844 });
     await mobileOn(page);
     await login(page, 'owner');
     await page.getByRole('navigation', { name: /navegação principal/i }).getByRole('button', { name: 'Mais' }).click();
