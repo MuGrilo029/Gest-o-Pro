@@ -6,6 +6,7 @@ import { StoreProvider, useStore } from './contexts/StoreContext';
 import { PushNotificationProvider } from './components/PushNotificationProvider';
 import { AppView } from './types';
 import { NoStore } from './pages/NoStore';
+import { NoScreens } from './pages/NoScreens';
 import { AccessExpired } from './pages/AccessExpired';
 import { DialogHost } from './components/UI';
 import { useDailyBillGeneration } from './hooks/useDailyBillGeneration';
@@ -186,6 +187,7 @@ const AppContent: React.FC = () => {
     impersonatedStore,
     stopImpersonation,
     canAccessView,
+    homeView,
     switchStore,
     subscription,
   } = useStore();
@@ -245,7 +247,7 @@ const AppContent: React.FC = () => {
     if (user) void first.preload();
     else return preloadWhenIdle([first]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, user?.id, isMobileMode]);
+  }, [loading, user?.id, isMobileMode, storeStatus]);
 
   // Loja aberta no computador: as outras telas que este usuário pode abrir baixam com o navegador ocioso.
   const desktopReady = isInitialized && storeStatus === 'ready' && !isMobileMode && role !== 'ENTREGADOR';
@@ -274,6 +276,7 @@ const AppContent: React.FC = () => {
   }
   if (subscription && !subscription.accessOk) return <AccessExpired />;
   if (!isInitialized) return <LoadingScreen message="Carregando dados da loja..." />;
+  if (activeStore && !isPlatformAdmin && !homeView) return <NoScreens />;
 
   // Entregador (decisão 71) usa só a tela de entregas no celular, sem a versão desktop.
   if (isMobileMode && isSuperAdminMode) {
@@ -296,7 +299,7 @@ const AppContent: React.FC = () => {
         <ToastContainer mobile />
         <ScreenErrorBoundary dark screenKey="mobile">
           <Suspense fallback={<LoadingScreen message="Carregando versão mobile..." />}>
-            <MobileApp onSwitchToDesktop={() => handleToggleMobileMode(false)} />
+            <MobileApp key={user.id} onSwitchToDesktop={() => handleToggleMobileMode(false)} />
           </Suspense>
         </ScreenErrorBoundary>
       </>
@@ -320,16 +323,12 @@ const AppContent: React.FC = () => {
 
   const handleSwitchStore = async (storeId: string) => {
     try {
-      await switchStore(storeId);
-      navigateTo('DASHBOARD');
+      await switchStore(storeId); // a outra loja abre na tela inicial dela
       addNotification('Loja alterada.', 'success');
     } catch (err: any) {
       addNotification(err.message || 'Não foi possível trocar de loja.', 'error');
     }
   };
-
-  // Primeira tela que o usuário pode abrir (para o botão "voltar").
-  const firstAllowedView = MODULES.flatMap(m => m.views).find(v => canAccessView(v.view))?.view;
 
   const renderView = () => {
     if (!canAccessView(currentView)) {
@@ -345,9 +344,9 @@ const AppContent: React.FC = () => {
             Esta tela não está liberada para você, ou o módulo dela está desligado nesta loja.
             Fale com o dono ou gerente da loja.
           </p>
-          {firstAllowedView && (
+          {homeView && (
             <button
-              onClick={() => navigateTo(firstAllowedView)}
+              onClick={() => navigateTo(homeView)}
               className="mt-6 px-6 py-2 bg-wine-900 text-white rounded-lg hover:bg-wine-800 transition-colors"
             >
               Voltar
@@ -415,7 +414,7 @@ const AppContent: React.FC = () => {
         className={`${isSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full invisible md:visible md:translate-x-0 w-64 md:w-20'} fixed md:relative z-30 h-full ${isSuperAdminMode ? 'bg-[#0D111C] border-r border-white/[0.06] text-slate-100' : 'bg-wine-900 text-white'} transition-all duration-300 ease-in-out flex flex-col shadow-xl print:hidden overflow-hidden`}
       >
         <button
-          onClick={() => navigateTo('DASHBOARD')}
+          onClick={() => navigateTo(isSuperAdminMode || canAccessView('DASHBOARD') ? 'DASHBOARD' : homeView ?? 'DASHBOARD')}
           className={`p-4 sm:p-6 border-b flex items-center ${isSidebarOpen ? 'gap-3 justify-start' : 'justify-center'} transition-colors text-left w-full focus:outline-none flex-shrink-0 ${
             isSuperAdminMode ? 'border-white/[0.06] hover:bg-white/[0.04]' : 'border-wine-800 hover:bg-wine-800'
           }`}

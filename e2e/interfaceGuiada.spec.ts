@@ -88,12 +88,11 @@ test.describe('interface guiada em 390px (telas do desktop reaproveitadas)', () 
   test('modo desktop em tela pequena: atalho e telas vazias sem rolagem lateral', async ({ page, db }) => {
     test.skip(!db, 'só no modo mock');
     db!.stores[0].plan = 'avancado';
-    await page.addInitScript(() => {
-      localStorage.setItem('COM_STILLO_VIEW_MODE', 'desktop');
-      localStorage.setItem('COM_STILLO_CURRENT_VIEW', 'ORDERS');
-    });
+    await page.addInitScript(() => localStorage.setItem('COM_STILLO_VIEW_MODE', 'desktop'));
     await login(page, 'owner');
-    await page.getByTitle('Alternar Menu').waitFor();
+    await page.getByTitle('Alternar Menu').click();
+    await open(page, 'Encomendas');
+    await expect(main(page).getByRole('button', { name: 'Criar encomenda' })).toBeVisible();
     await assertNoHorizontalOverflow(page, 'Desktop em 390px');
   });
 });

@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { AppView } from '../types';
 import { applyBrandColor, normalizeHex } from '../lib/brand';
 import { effectiveImpersonation } from '../lib/privacy';
+import { homeViewFor } from '../lib/homeView';
 import { DEFAULT_SELLER_DISCOUNT_PERCENT, readDiscountPercent } from '../lib/discount';
 import {
   StoreMember,
@@ -80,6 +81,10 @@ interface StoreContextValue {
   /** 'brand' (Cor da marca) não está em ModuleKey: vem de store_module_enabled, separado. */
   isModuleEnabled: (key: ModuleKey | 'brand') => boolean;
   canAccessView: (view: AppView) => boolean;
+  /** Tela em que esta pessoa começa nesta loja; null = nenhuma liberada (ou ainda carregando). */
+  homeView: AppView | null;
+  /** Usuário + loja donos da última tela salva. undefined = ainda carregando; null = ninguém entrou. */
+  viewOwner: string | null | undefined;
   switchStore: (storeId: string) => Promise<void>;
   createStore: (name: string, enabledModules?: ModuleKey[]) => Promise<string | null>;
   listMembers: () => Promise<StoreMember[]>;
@@ -101,7 +106,7 @@ const isMissingFunction = (error: any) =>
   !!error && (error.code === 'PGRST202' || error.code === '42883' || /function .* does not exist|Could not find the function/i.test(error.message || ''));
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [status, setStatus] = useState<StoreStatus>('loading');
   const [legacyMode, setLegacyMode] = useState(false);
   const [stores, setStores] = useState<StoreSummary[]>([]);
@@ -299,10 +304,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     permissions: activeStore?.permissions,
   }), [moduleStates, role, activeStore, isPlatformAdmin]);
 
+  const homeView = useMemo<AppView | null>(
+    () => (isPlatformAdmin && !impersonatedStore ? 'STORE_ADMIN' : homeViewFor(role, canAccessView)),
+    [isPlatformAdmin, impersonatedStore, role, canAccessView],
+  );
+  const viewOwner = user
+    ? (activeStoreId ? `${user.id}:${activeStoreId}` : undefined)
+    : (authLoading ? undefined : null);
+
   const switchStore = useCallback(async (storeId: string) => {
     if (legacyMode || storeId === activeStoreId) return;
     const { error } = await supabase.rpc('set_active_store', { p_store: storeId });
     if (error) throw new Error(error.message);
+    // Até as permissões e os módulos da outra loja chegarem, nenhuma tela é decidida.
+    setStatus('loading');
     await reload();
   }, [legacyMode, activeStoreId, reload]);
 
@@ -423,6 +438,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     saveSellerDiscountLimit,
     isModuleEnabled,
     canAccessView,
+    homeView,
+    viewOwner,
     switchStore,
     createStore,
     listMembers,
@@ -432,7 +449,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     removeMember,
     reload,
   }), [
-    status, legacyMode, stores, activeStore, role, isManager, isPlatformAdmin, impersonatedStore, startImpersonation, stopImpersonation, brandColor, setBrandColor, subscription, moduleStates, sellerDiscountLimit, saveSellerDiscountLimit, isModuleEnabled, canAccessView, switchStore, createStore, listMembers, createMember, setMemberPassword, updateMember, removeMember, reload,
+    status, legacyMode, stores, activeStore, role, isManager, isPlatformAdmin, impersonatedStore, startImpersonation, stopImpersonation, brandColor, setBrandColor, subscription, moduleStates, sellerDiscountLimit, saveSellerDiscountLimit, isModuleEnabled, canAccessView, homeView, viewOwner, switchStore, createStore, listMembers, createMember, setMemberPassword, updateMember, removeMember, reload,
   ]);
 
   return (

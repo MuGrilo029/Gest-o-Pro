@@ -33,6 +33,7 @@ test.describe('mobile 390px: abas seguem a permissão do vendedor (F01)', () => 
     await expect(nav(page).getByRole('button', { name: 'Histórico' })).toBeVisible();
     await expect(nav(page).getByRole('button', { name: 'Mais' })).toBeVisible();
 
+    await nav(page).getByRole('button', { name: 'Início' }).click(); // o vendedor entra no PDV
     // Início: o card "Valor do Estoque" e o atalho "Ver Estoque" não levam a uma tela sem acesso.
     await expect(page.getByRole('button', { name: /ver estoque/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /nova venda/i })).toBeVisible();
@@ -64,6 +65,7 @@ test.describe('mobile 390px: abas seguem a permissão do vendedor (F01)', () => 
 
     await expect(nav(page).getByRole('button', { name: 'Início' })).toBeVisible();
     await expect(nav(page).getByRole('button', { name: 'Estoque' })).toBeVisible();
+    await nav(page).getByRole('button', { name: 'Início' }).click(); // o vendedor entra no PDV
     await expect(page.getByRole('button', { name: /ver estoque/i })).toBeVisible();
   });
 });

@@ -7,6 +7,7 @@ import { insertOrRollback } from './lib/optimisticInsert';
 import { deliveryFromRow, deliveryToRow, ensureOrderDelivery, readOrderStatus, removePendingOrderDelivery, saveOrderStatus } from './lib/productionDelivery';
 import { formatISO, formatBrazilDateTime, getUUID } from './lib/utils';
 import { useStore } from './contexts/StoreContext';
+import { ViewChoice, clearSavedView, readSavedView, resolveCurrentView, saveView } from './lib/homeView';
 import { addToast } from './lib/toasts';
 import { sellerDiscountProblem } from './lib/discount';
 import { orphanedAttachment, removeUnusedBoletoFile } from './lib/boletoStorage';
@@ -224,7 +225,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Loja ativa e módulos ligados. As automações abaixo só rodam se o módulo
   // de destino estiver ligado, para que uma venda nunca dependa de um módulo
   // que a loja não usa (ex.: venda com entrega sem o módulo de Entregas).
-  const { activeStore, status: storeStatus, isModuleEnabled, isManager, role, isPlatformAdmin, sellerDiscountLimit } = useStore();
+  const { activeStore, status: storeStatus, isModuleEnabled, isManager, role, isPlatformAdmin, sellerDiscountLimit, canAccessView, homeView, viewOwner } = useStore();
 
   const [data, setData] = useState<any>({
     ...MOCK_DATA,
@@ -559,10 +560,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  const [currentView, setCurrentView] = useState<AppView>(() => {
-    const storedView = localStorage.getItem('COM_STILLO_CURRENT_VIEW');
-    return (storedView as AppView) || 'DASHBOARD';
-  });
+  // A tela atual é calculada, não corrigida depois: assim nenhuma tela bloqueada pisca na entrada.
+  const [viewChoice, setViewChoice] = useState<ViewChoice | null>(() => readSavedView(localStorage));
+  const currentView = resolveCurrentView(viewChoice, viewOwner, homeView, canAccessView);
+
+  // Ninguém logado (saiu, sessão vencida): o próximo login começa na tela inicial.
+  useEffect(() => {
+    if (viewOwner !== null) return;
+    clearSavedView(localStorage);
+    setViewChoice(null);
+  }, [viewOwner]);
+
+  // Permissões prontas: fixa a tela de entrada, para uma mudança de permissão não trocar a tela no meio do uso.
+  const viewSettled = !!viewChoice && viewChoice.owner === viewOwner && !viewChoice.restored;
+  useEffect(() => {
+    if (storeStatus !== 'ready' || !homeView || viewSettled) return;
+    setViewChoice({ owner: viewOwner, view: currentView });
+  }, [storeStatus, homeView, viewOwner, viewSettled, currentView]);
 
   // Dark Mode State
   const [darkMode, setDarkMode] = useState(() => {
@@ -625,8 +639,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [pendingSale, setPendingSale] = useState<PendingSale | null>(null);
 
   const navigateTo = (view: AppView) => {
-    setCurrentView(view);
-    localStorage.setItem('COM_STILLO_CURRENT_VIEW', view);
+    setViewChoice({ owner: viewOwner, view });
+    saveView(localStorage, viewOwner, view);
     // Auto-clear editing state when navigating AWAY from Sales if needed, 
     // but better to handle it inside Sales.tsx or explicitly.
   };

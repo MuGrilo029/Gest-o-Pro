@@ -90,16 +90,18 @@ const renderPage = (view: AppView) => {
 };
 
 interface MobileMoreProps {
+  /** Tela que já abre aberta (entrada de quem não tem nenhuma aba própria liberada). */
+  initialView?: AppView | null;
   onSwitchToDesktop?: () => void;
   prefs?: MobilePrefs;
   onChangePrefs?: (next: MobilePrefs) => void;
 }
 
 /** Aba "Mais": todas as outras telas do sistema, personalização, troca de loja e volta ao desktop. */
-export const MobileMore: React.FC<MobileMoreProps> = ({ onSwitchToDesktop, prefs, onChangePrefs }) => {
+export const MobileMore: React.FC<MobileMoreProps> = ({ initialView = null, onSwitchToDesktop, prefs, onChangePrefs }) => {
   const { navigateTo, darkMode } = useAppStore();
   const { canAccessView, stores, activeStore, switchStore } = useStore();
-  const [openView, setOpenView] = useState<AppView | null>(null);
+  const [openView, setOpenView] = useState<AppView | null>(initialView);
   const [storeError, setStoreError] = useState<string | null>(null);
 
   const changeStore = (storeId: string) => {

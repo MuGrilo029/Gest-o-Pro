@@ -80,8 +80,8 @@ test.describe('390px', () => {
   });
 
   test('modo desktop em tela pequena: a lista de produtos aparece e o carrinho cabe na tela', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('COM_STILLO_CURRENT_VIEW', 'SALES'));
     await login(page, 'owner');
+    await page.locator('header').getByRole('button', { name: 'Nova venda' }).click();
     await main(page).getByRole('heading', { name: 'Sofá E2E 3 lugares' }).click();
     for (const alvo of [
       main(page).getByRole('switch', { name: 'Apenas em estoque' }),

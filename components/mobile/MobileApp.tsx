@@ -38,15 +38,18 @@ interface MobileAppProps {
 }
 
 const MobileAppInner: React.FC<MobileAppProps> = ({
-  initialTab = 'DASHBOARD',
+  initialTab,
   onSwitchToDesktop
 }) => {
   // Try connecting to global App Store
   const store = useAppStore();
   const auth = useAuth();
-  const { role: storeRole, canAccessView } = useStore();
+  const { role: storeRole, canAccessView, homeView } = useStore();
 
-  const [activeTab, setActiveTab] = useState<MobileTab>(initialTab);
+  // Mesma tela inicial do desktop. Quando ela não tem aba própria, abre direto dentro de "Mais".
+  const homeTab: MobileTab = MOBILE_TAB_ORDER.find(t => !!homeView && MOBILE_TAB_VIEW[t] === homeView) ?? 'MORE';
+  const [activeTab, setActiveTab] = useState<MobileTab>(initialTab ?? homeTab);
+  const [moreStart, setMoreStart] = useState<AppView | null>(!initialTab && homeTab === 'MORE' ? homeView : null);
 
   // Preferências por usuário (atalhos da barra e cards do Dashboard), guardadas neste navegador.
   const userId = auth?.user?.id ?? null;
@@ -241,14 +244,12 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
   }
 
   // Mesma checagem do desktop (canAccessView): aba sem permissão ou módulo desligado não aparece.
-  // Se a aba salva (ou a inicial) não for permitida, abre a primeira aba liberada.
+  // Se a aba aberta deixar de ser permitida, volta para a tela inicial.
   const tabAllowed = (tab: MobileTab) => {
     const view = MOBILE_TAB_VIEW[tab];
     return !view || canAccessView(view);
   };
-  const visibleTab: MobileTab = tabAllowed(activeTab)
-    ? activeTab
-    : (MOBILE_TAB_ORDER.find(tabAllowed) ?? 'MORE');
+  const visibleTab: MobileTab = tabAllowed(activeTab) ? activeTab : homeTab;
 
   return (
     <MobileLayout
@@ -256,6 +257,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
       barTabs={prefs.barTabs}
       onTabChange={(tab) => {
         if (tab !== 'INVENTORY') setFilterCriticalInStock(false);
+        setMoreStart(null);
         setActiveTab(tab);
       }}
       cartCount={cartItemsCount}
@@ -341,6 +343,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
         <MobileSettings />
       ) : visibleTab === 'MORE' ? (
         <MobileMore
+          initialView={moreStart}
           onSwitchToDesktop={onSwitchToDesktop}
           prefs={prefs}
           onChangePrefs={changePrefs}
