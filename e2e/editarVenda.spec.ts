@@ -3,7 +3,7 @@ import { test, expect, login } from './support/fixtures';
 /** Dono edita uma venda com variação e entrada paga, sem cancelar: o pago fica e a diferença vai para o saldo. */
 test('editar venda com variação mantém a entrada paga', async ({ page, db }) => {
   test.skip(!db, 'só no modo mock');
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const produto = db!.table('products').find(p => p.name === 'Mesa E2E')!;
   Object.assign(produto, { quantity: 1, has_variations: true, variants: [{ id: 'var-1', name: 'Nogueira', quantity: 1 }] });
   db!.table('sales').push({
