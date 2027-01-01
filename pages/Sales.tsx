@@ -5,7 +5,7 @@ import { sellerDiscountProblem } from '../lib/discount';
 import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState, Toggle, onEnterOrSpace } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
-import { belowPaidProblem, editQuantityLimit, money, nextEditQuantity, openBalance, quantityInSale, type SalePayments } from '../lib/saleEdit';
+import { belowPaidProblem, editQuantityLimit, money, nextEditQuantity, openBalance, saleValuesChanged, type SalePayments } from '../lib/saleEdit';
 import {
   ShoppingCart, Trash2, Plus, Minus, Check, Search, User, MapPin, Phone, FileText, Send,
   Building, Package, CreditCard, DollarSign, X, UserCheck, Truck, Store, Printer,
@@ -34,6 +34,24 @@ const itemModelLabel = (serviceSpecs?: string): string => {
   const spec = serviceSpecs ? parseCustomSpecs(serviceSpecs) : null;
   return spec ? modelLabel(spec) : '';
 };
+
+/** Linha do carrinho no formato do item da venda. */
+const toSaleItem = (item: CartItem) => ({
+  // Item avulso não tem produto: o id da linha do carrinho não pode ir como produto (o create_sale recusa a venda).
+  productId: item.productId,
+  productName: item.name,
+  description: item.description,
+  quantity: item.cartQty,
+  unitPrice: item.price,
+  category: item.category,
+  variantId: item.variantId,
+  variantName: item.variantName,
+  serviceType: item.serviceType,
+  serviceSpecs: item.serviceSpecs,
+  color: item.color,
+  byOrder: item.byOrder, // item novo sem estoque vira encomenda no servidor
+  id: item.recordId // If editing, preserve the original sale item ID (optional, but good for reference)
+});
 
 type SalesStep = 'POS' | 'CHECKOUT' | 'CONFIRM';
 
@@ -484,7 +502,11 @@ export const Sales: React.FC = () => {
   const subtotal = cart.reduce((acc, item) => acc + (item.price * item.cartQty), 0);
   // Desconto sempre entre 0 e o subtotal (valor negativo aumentaria o total).
   const effectiveDiscount = Math.min(Math.max(0, Number(discount) || 0), subtotal);
-  const total = Math.max(0, subtotal - effectiveDiscount);
+  const cartTotal = Math.max(0, subtotal - effectiveDiscount);
+  const isEditing = !!editingSaleId && !!editedSale;
+  // Edição sem mudar itens nem desconto: vale o total gravado, mesmo que ele não bata com os itens (o servidor faz igual).
+  const valuesChanged = isEditing && saleValuesChanged(editedSale!, cart.map(toSaleItem), discount);
+  const total = isEditing && !valuesChanged ? money(editedSale!.total) : cartTotal;
   // Limite do vendedor (D4): avisa e bloqueia antes do envio (edição de venda é só de dono/gerente).
   const { role, isPlatformAdmin, sellerDiscountLimit } = useStore();
   const discountProblem = sellerDiscountProblem({ role, isPlatformAdmin, subtotal, discount: effectiveDiscount, limitPercent: sellerDiscountLimit });
@@ -495,22 +517,23 @@ export const Sales: React.FC = () => {
   const effectiveDownPayment = Math.min(Math.max(0, Number(downPayment) || 0), total);
   const remainingAmount = Math.max(0, total - effectiveDownPayment);
 
-  // Edição: o pago vem dos lançamentos e não muda; a diferença vai para o saldo.
-  const isEditing = !!editingSaleId && !!editedSale;
+  // Edição: o pago vem do servidor e não muda; a diferença vai para o saldo.
   const paidAmount = payments?.paid ?? 0;
   const openAmount = openBalance(total, paidAmount);
   // Cobrança nova (o total subiu e não há parcela em aberto): o vencimento é escolhido aqui. Parcela que já existe mantém o dela.
-  const financialEnabled = useStore().isModuleEnabled('financial');
-  const newBalance = isEditing && !!payments && !payments.hasOpen && openAmount > 0 && money(total) > money(editedSale!.total)
-    && (payments.hasIncome || financialEnabled);
+  const newBalance = isEditing && !!payments && !payments.itemsLocked && !payments.openCount && openAmount > 0 && money(total) > money(editedSale!.total);
   const dueDate = openAmount <= 0 ? '' : newBalance ? balanceDueDate || deliveryDate || formatISO(new Date()) : payments?.dueDate || '';
+  // Com várias parcelas, uma data só não vale para o saldo todo: a revisão e o comprovante ficam sem ela.
+  const receiptDueDate = payments && payments.openCount > 1 ? '' : dueDate;
   const balanceMethod = remainingPaymentMethod || (newBalance ? 'Dinheiro' : '');
-  const editProblem = isEditing && payments ? belowPaidProblem(total, paidAmount) : null;
+  const editProblem = valuesChanged && payments ? belowPaidProblem(total, paidAmount) : null;
   const editBlocked = isEditing && (!payments || !!editProblem || cart.length === 0);
+  /** Até o servidor responder, e quando o Financeiro não confere, itens e desconto ficam como estão. */
+  const valuesLocked = isEditing && (!payments || payments.itemsLocked);
   const editLimit = (line: CartItem, lines: CartItem[] = cart) => editQuantityLimit(line, lines, editedSale?.items || [], products);
-  /** Variação disponível no seletor: na edição conta também o que já está na venda. */
+  /** Variação disponível no seletor: na edição conta o que já está na venda e desconta o que está no carrinho. */
   const variantAvailable = (productId: string, variant: { id: string; quantity: number }) =>
-    Math.max(0, variant.quantity) + (isEditing ? quantityInSale({ productId, variantId: variant.id }, editedSale!.items) : 0);
+    isEditing ? editQuantityLimit({ productId, variantId: variant.id }, cart, editedSale!.items, products) ?? 0 : Math.max(0, variant.quantity);
 
   const calculateFeeAmount = (amount: number, method: string, inst: number) => {
     if (!method.toLowerCase().includes('cartão')) return 0;
@@ -607,24 +630,7 @@ export const Sales: React.FC = () => {
       customerAddress: deliveryType === 'DELIVERY' || isEditing ? customerAddress : undefined,
       deliveryType,
       date: formatBrazilDateTime(),
-      items: finalCart.map(item => {
-        return {
-          // Item avulso não tem produto: o id da linha do carrinho não pode ir como produto (o create_sale recusa a venda).
-          productId: item.productId,
-          productName: item.name,
-          description: item.description,
-          quantity: item.cartQty,
-          unitPrice: item.price,
-          category: item.category,
-          variantId: item.variantId,
-          variantName: item.variantName,
-          serviceType: item.serviceType,
-          serviceSpecs: item.serviceSpecs,
-          color: item.color,
-          byOrder: item.byOrder, // item novo sem estoque vira encomenda no servidor
-          id: item.recordId // If editing, preserve the original sale item ID (optional, but good for reference)
-        };
-      }),
+      items: finalCart.map(toSaleItem),
       total,
       discount: effectiveDiscount,
       paymentMethod,
@@ -652,7 +658,7 @@ export const Sales: React.FC = () => {
         const edited: Sale = {
           ...editedSale!,
           customerName: saleData.customerName, customerPhone, customerAddress, deliveryType, deliveryDate: saleData.deliveryDate,
-          items: saleData.items, total: money(total), discount: money(effectiveDiscount), paymentMethod, observations,
+          items: saleData.items, total: money(cartTotal), discount: money(effectiveDiscount), paymentMethod, observations,
           remainingPaymentMethod: openAmount > 0 ? balanceMethod : editedSale!.remainingPaymentMethod,
         };
         // Forma de pagamento só vai quando mudou ou quando o saldo está sendo criado agora.
@@ -674,13 +680,14 @@ export const Sales: React.FC = () => {
         }
         // O comprovante usa os valores que o servidor gravou.
         const paid = Number(outcome.result?.paid ?? paidAmount);
-        const open = Number(outcome.result?.open ?? openAmount);
+        const open = Math.max(0, Number(outcome.result?.open ?? openAmount));
         setLastSale({
           ...edited,
+          total: Number(outcome.result?.total ?? total),
           paymentType: open > 0 ? 'PARTIAL' : edited.paymentType,
           downPayment: paid, remainingAmount: open, remainingStatus: open > 0 ? 'PENDING' : 'PAID',
           downPaymentMethod: edited.downPaymentMethod || edited.paymentMethod,
-          edit: { paid, open, dueDate },
+          edit: { paid, open, dueDate: receiptDueDate },
         });
         setIsSuccess(true);
         setCart([]);
@@ -741,7 +748,7 @@ export const Sales: React.FC = () => {
   const liveView: ConfirmView = {
     customer: { name: customerName, phone: customerPhone, address: customerAddress, doc: customerDoc },
     items: cart,
-    payment: { method: paymentMethod, downMethod: downPaymentMethod, remainingMethod: remainingPaymentMethod, type: isPartialPayment ? 'PARTIAL' : 'FULL', discount: effectiveDiscount, downPayment, total, remainingAmount, edit: isEditing ? { paid: paidAmount, open: openAmount, dueDate } : undefined },
+    payment: { method: paymentMethod, downMethod: downPaymentMethod, remainingMethod: remainingPaymentMethod, type: isPartialPayment ? 'PARTIAL' : 'FULL', discount: effectiveDiscount, downPayment, total, remainingAmount, edit: isEditing ? { paid: paidAmount, open: openAmount, dueDate: receiptDueDate } : undefined },
     deliveryType,
   };
   const confirmView = isSuccess && lastSale ? summaryFromSale(lastSale, customerDoc) : liveView;
@@ -839,7 +846,7 @@ export const Sales: React.FC = () => {
       ) : step === 'CHECKOUT' ? (
         <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-fade-in text-black dark:text-white">
           <div className="flex justify-between items-center">
-            <button onClick={() => setStep('POS')} className="flex items-center gap-2 text-wine-ink dark:text-wine-300 hover:underline">
+            <button disabled={valuesLocked} onClick={() => setStep('POS')} className="flex items-center gap-2 text-wine-ink dark:text-wine-300 hover:underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed">
               <ArrowLeft size={20} /> Voltar para Produtos
             </button>
             {editingSaleId && (
@@ -849,6 +856,12 @@ export const Sales: React.FC = () => {
             )}
           </div>
           {editError && <EditError message={editError} />}
+          {isEditing && !!payments?.warnings.length && (
+            <div role="status" data-testid="sale-edit-warning" className="text-sm font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 rounded-lg p-3">
+              {payments.warnings.map(w => <p key={w}>{w}</p>)}
+              {payments.itemsLocked && <p className="font-normal">O Financeiro não confere com a venda, por isso os itens e o desconto estão bloqueados.</p>}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
             <div className="md:col-span-7 space-y-6">
               <Card title="1. Dados do Cliente">
@@ -911,7 +924,9 @@ export const Sales: React.FC = () => {
                             {editPaymentOptions(balanceMethod).map(m => <option key={m} value={m}>{m}</option>)}
                           </Select>
                           {newBalance && <Input label="Vencimento do saldo" type="date" value={dueDate} onChange={e => setBalanceDueDate(e.target.value)} />}
-                          {payments.hasOpen && <p className="text-sm text-wine-ink dark:text-slate-300 self-end">{dueDate ? `Vencimento do saldo: ${formatDisplayDate(dueDate)}. ` : ''}Para mudar a data, use o Financeiro.</p>}
+                          {payments.openCount > 0 && <p className="text-sm text-wine-ink dark:text-slate-300 self-end">{payments.openCount > 1
+                            ? `${payments.openCount} parcelas em aberto${dueDate ? `, a última com vencimento em ${formatDisplayDate(dueDate)}` : ''}. ${payments.itemsLocked ? '' : 'A diferença é ajustada a partir da última. '}`
+                            : dueDate ? `Vencimento do saldo: ${formatDisplayDate(dueDate)}. ` : ''}Para mudar a data, use o Financeiro.</p>}
                         </div>
                       )}
                     </>
@@ -993,7 +1008,7 @@ export const Sales: React.FC = () => {
                     </div>
                   )}
                   </>)}
-                  <Input label="Desconto" type="number" min={0} max={subtotal} value={discount} onChange={e => setDiscount(Math.min(Math.max(0, Number(e.target.value) || 0), subtotal))} />
+                  <Input label="Desconto" type="number" disabled={valuesLocked} min={0} max={subtotal} value={discount} onChange={e => setDiscount(Math.min(Math.max(0, Number(e.target.value) || 0), subtotal))} />
                   {discountAlert}
                   {editProblem && <EditError message={editProblem} />}
                   <textarea className="w-full p-2 border rounded h-24" placeholder="Obs..." value={observations} onChange={e => setObservations(e.target.value)} />

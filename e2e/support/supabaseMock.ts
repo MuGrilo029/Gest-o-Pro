@@ -518,14 +518,27 @@ const RPC: Record<string, RpcHandler> = {
     const items: Row[] = a.p_items;
     const data: Row = a.p_sale_data;
     const income = db.table('transactions').filter(t => t.sale_id === sale.id && t.type === 'INCOME');
-    const paid = r2(income.filter(t => t.status === 'PAID').reduce((acc, t) => acc + Number(t.amount), 0));
-    // Prévia ao abrir a edição: a tela só usa o já pago.
-    if (a.p_dry_run) return { body: { sale_id: sale.id, total: Number(sale.total), paid, open: r2(Number(sale.total) - paid), stock: [], warnings: [] } };
-    if (Math.abs(a.p_expected.total - Number(sale.total)) > 0.01 || Math.abs(a.p_expected.paid - paid) > 0.01) {
+    const sum = (...status: string[]) => r2(income.filter(t => status.includes(t.status)).reduce((acc, t) => acc + Number(t.amount), 0));
+    // Pago = o maior entre os lançamentos pagos e o cabeçalho; valores só mudam se o Financeiro confere com a venda.
+    const headerPaid = sale.payment_type === 'PARTIAL'
+      ? Number(sale.down_payment || 0) + (sale.remaining_status === 'PAID' ? Number(sale.remaining_amount || 0) : 0)
+      : sale.remaining_status === 'PENDING' ? 0 : Number(sale.total);
+    const paid = Math.max(sum('PAID'), headerPaid);
+    const matches = income.length > 0 && Math.abs(sum('PENDING', 'LATE', 'PAID') - Number(sale.total)) <= 0.01 && headerPaid <= sum('PAID') + 0.01;
+    const values = (list: Row[]) => list.map(i => JSON.stringify([i.product_id ? `${i.product_id}/${i.variant_id || ''}` : i.product_name, Number(i.quantity), Number(i.unit_price), i.service_specs || '', !!i.by_order])).sort().join();
+    const changed = Math.abs(Number(data.discount ?? sale.discount ?? 0) - Number(sale.discount || 0)) > 0.005 || values(items) !== values(sale.sale_items || []);
+    const warnings = matches ? [] : ['Nesta venda só nome e dados do cliente podem ser editados.'];
+    if (!a.p_dry_run && (Math.abs(a.p_expected.total - Number(sale.total)) > 0.01 || Math.abs(a.p_expected.paid - paid) > 0.01)) {
       return fail('A venda ou os pagamentos mudaram. Recarregue e edite de novo.', 'SALE_CHANGED');
     }
-    const total = r2(items.reduce((acc, i) => acc + Number(i.quantity) * Number(i.unit_price), 0) - Number(data.discount || 0));
-    if (Math.abs(total - Number(data.total)) > 0.01) return fail(`O total da venda não confere com os itens (calculado: ${total}).`);
+    const total = r2(items.reduce((acc, i) => acc + Number(i.quantity) * Number(i.unit_price), 0) - Number(data.discount ?? sale.discount ?? 0));
+    if (data.total !== undefined && Math.abs(total - Number(data.total)) > 0.01) return fail(`O total da venda não confere com os itens (calculado: ${total}).`);
+    if (changed && !matches) return fail(`${income.length ? 'O Financeiro desta venda não confere com ela' : 'Esta venda não tem lançamento no Financeiro'}: só nome e dados do cliente podem ser editados.`, 'LOCKED');
+    if (!changed) {
+      const { due_date: _due, total: _total, discount: _discount, ...customer } = data;
+      if (!a.p_dry_run) Object.assign(sale, customer);
+      return { body: { sale_id: sale.id, total: Number(sale.total), paid, open: r2(Number(sale.total) - paid), stock: [], warnings } };
+    }
     if (total < paid) return fail(`O novo total (${total}) fica abaixo do que já foi pago (${paid}).`, 'TOTAL_BELOW_PAID');
     const deltas = new Map<string, number>();
     const add = (list: Row[], sign: number) => list.filter(i => i.product_id && !i.by_order && i.category !== 'Serviços')

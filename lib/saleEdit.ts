@@ -29,10 +29,13 @@ export type SaleEditOutcome =
 export interface SalePayments {
   /** Já pago, calculado pelo servidor na prévia do edit_sale: é o que volta em p_expected. */
   paid: number;
-  hasIncome: boolean;
-  /** Já existe parcela em aberto: o servidor ajusta essa parcela e mantém o vencimento dela. */
-  hasOpen: boolean;
-  /** Vencimento mais próximo entre as parcelas em aberto. */
+  /** Avisos do servidor para a venda como está. */
+  warnings: string[];
+  /** O Financeiro não confere com a venda: itens e desconto não mudam (o servidor responde LOCKED). */
+  itemsLocked: boolean;
+  /** Parcelas em aberto: o servidor ajusta a diferença a partir da última e mantém os vencimentos. */
+  openCount: number;
+  /** Vencimento da última parcela em aberto (a mais tardia), a que recebe a diferença. */
   dueDate: string;
 }
 
@@ -40,14 +43,18 @@ export type SalePaymentsOutcome =
   | { ok: true; payments: SalePayments }
   | { ok: false; message: string };
 
+/** O que a prévia sem mudança diz da venda. Os outros avisos do servidor não travam a edição. */
+export const previewPayments = (preview: SaleEditResult): Pick<SalePayments, 'paid' | 'warnings' | 'itemsLocked'> => {
+  const warnings = preview.warnings || [];
+  return { paid: Number(preview.paid), warnings, itemsLocked: warnings.some(w => /só nome e dados do cliente/i.test(w)) };
+};
+
 /** Parcelas de receita da venda (a taxa de cartão é despesa e não entra). O valor pago não sai daqui. */
-export const openInstallments = (rows: { type?: string; status?: string; due_date?: string | null }[]): Omit<SalePayments, 'paid'> => {
-  const income = rows.filter(t => t.type === 'INCOME');
-  const open = income.filter(t => ['PENDING', 'LATE'].includes(String(t.status || '').toUpperCase()));
+export const openInstallments = (rows: { type?: string; status?: string; due_date?: string | null }[]): Pick<SalePayments, 'openCount' | 'dueDate'> => {
+  const open = rows.filter(t => t.type === 'INCOME' && ['PENDING', 'LATE'].includes(String(t.status || '').toUpperCase()));
   return {
-    hasIncome: income.length > 0,
-    hasOpen: open.length > 0,
-    dueDate: open.filter(t => t.due_date).map(t => String(t.due_date).slice(0, 10)).sort()[0] || '',
+    openCount: open.length,
+    dueDate: open.filter(t => t.due_date).map(t => String(t.due_date).slice(0, 10)).sort().at(-1) || '',
   };
 };
 
@@ -120,6 +127,14 @@ const editItems = (items: SaleItem[]) => items.map(i => ({
   color: i.color || null,
   by_order: !!i.byOrder,
 }));
+
+/** Itens ou desconto mudaram? Mesma comparação do servidor: sem mudança, ele mantém o total gravado. */
+export const saleValuesChanged = (original: Sale, items: SaleItem[], discount: number): boolean => {
+  const values = (list: SaleItem[]) => editItems(list)
+    .map(i => JSON.stringify([i.product_id ? `${i.product_id}/${i.variant_id || ''}` : `n:${i.product_name}`, i.quantity, i.unit_price, i.service_specs || '', i.by_order]))
+    .sort().join();
+  return Math.abs(Number(discount) - (Number(original.discount) || 0)) > 0.005 || values(items) !== values(original.items);
+};
 
 /** Prévia da venda como está (nada é gravado): devolve o já pago. Cabeçalho vazio = o servidor mantém o gravado. */
 export const editPreviewPayload = (s: Sale) => ({ p_sale: s.id, p_sale_data: {}, p_items: editItems(s.items), p_expected: {}, p_dry_run: true });

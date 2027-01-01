@@ -16,7 +16,7 @@ import { LOAD_LIMITS } from './lib/loadLimits';
 import { loadOpenTransactions, loadPaidTransactions, mergeTransactionHalves } from './lib/transactionLoad';
 import { createCoalescer } from './lib/coalesce';
 import { buildInstallments } from './lib/installments';
-import { editPreviewPayload, editSalePayload, openInstallments, saleEditError, type SaleEditBase, type SaleEditOutcome, type SaleEditResult, type SalePaymentsOutcome } from './lib/saleEdit';
+import { editPreviewPayload, editSalePayload, openInstallments, previewPayments, saleEditError, type SaleEditBase, type SaleEditOutcome, type SaleEditResult, type SalePaymentsOutcome } from './lib/saleEdit';
 import { readGeneratedDueDate } from './lib/recurringBills';
 
 interface AppState {
@@ -1358,7 +1358,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Sem resposta do banco nada foi gravado: era só a prévia.
         return { ok: false, message: code === 'UNKNOWN' ? 'Não foi possível conferir o que já foi pago. Verifique a internet e tente de novo.' : message };
       }
-      return { ok: true, payments: { paid: Number(preview.data.paid), ...openInstallments(installments.data || []) } };
+      return { ok: true, payments: { ...previewPayments(preview.data), ...openInstallments(installments.data || []) } };
     } catch (err) {
       console.error('Erro ao ler os pagamentos da venda:', err instanceof Error ? err.message : err);
       return { ok: false, message: 'Não foi possível conferir o que já foi pago. Verifique a internet e tente de novo.' };

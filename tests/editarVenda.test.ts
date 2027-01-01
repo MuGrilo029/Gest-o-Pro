@@ -47,6 +47,7 @@ vi.mock('../hooks/useHideBoleto', () => ({ useHideBoleto: () => false }));
 
 import { AppProvider, useAppStore } from '../store';
 import { Sales } from '../pages/Sales';
+import { editQuantityLimit, nextEditQuantity } from '../lib/saleEdit';
 import { getToasts, removeToast } from '../lib/toasts';
 
 let store: ReturnType<typeof useAppStore>;
@@ -85,6 +86,14 @@ const salvar = async () => {
   revisar();
   await act(async () => { fireEvent.click(botao('Salvar Alterações')); });
 };
+const AVISO = 'Nesta venda só nome e dados do cliente podem ser editados.';
+/** O aviso aparece e não há como mudar itens nem desconto. */
+const esperaTravada = () => {
+  expect(screen.getByTestId('sale-edit-warning').textContent).toContain(AVISO);
+  expect((screen.getByLabelText('Desconto') as HTMLInputElement).disabled).toBe(true);
+  expect((botao(/voltar para produtos/i) as HTMLButtonElement).disabled).toBe(true);
+  expect((botao(/salvar venda/i) as HTMLButtonElement).disabled).toBe(false);
+};
 const enviado = () => db.calls.filter(c => c[0] === 'edit_sale').at(-1)![1];
 const erro = (hint: string | null, message = 'x', code = 'P0001') => () => ({ data: null, error: { code, hint, message } });
 
@@ -97,16 +106,16 @@ beforeEach(() => {
   db.calls = [];
   db.writes = [];
   db.previews = [];
-  // Mesma conta do servidor (v_paid_ref), a partir das linhas gravadas.
+  // Mesma regra do servidor: pago = o maior entre PAID e o cabeçalho; valores só mudam se o Financeiro confere.
   db.preview = (a: any) => {
     const s = db.tables.sales.find(x => x.id === a.p_sale)!;
     const income = db.tables.transactions.filter(t => t.sale_id === s.id && t.type === 'INCOME');
     const paidRows = income.filter(t => t.status === 'PAID').reduce((acc, t) => acc + t.amount, 0);
-    const legacy = income.every(t => String(t.description || '').startsWith('Diferença Venda #'));
-    const paid = !legacy ? paidRows : income.length ? paidRows + (s.down_payment || 0)
-      : s.payment_type === 'PARTIAL' ? (s.down_payment || 0) + (s.remaining_status === 'PAID' ? s.remaining_amount || 0 : 0)
+    const header = s.payment_type === 'PARTIAL' ? (s.down_payment || 0) + (s.remaining_status === 'PAID' ? s.remaining_amount || 0 : 0)
       : s.remaining_status === 'PENDING' ? 0 : s.total;
-    return { data: { sale_id: s.id, total: s.total, paid, open: s.total - paid, stock: [], warnings: [] }, error: null };
+    const paid = Math.max(paidRows, header);
+    const confere = income.length > 0 && income.reduce((acc, t) => acc + t.amount, 0) === s.total && header <= paidRows;
+    return { data: { sale_id: s.id, total: s.total, paid, open: s.total - paid, stock: [], warnings: confere ? [] : [AVISO] }, error: null };
   };
   db.manager = true;
   db.rpc = (a: any) => {
@@ -163,6 +172,27 @@ describe('editar venda', () => {
     expect(pagamentos()).toEqual(['R$ 80,00', 'R$ 20,00']);
     await salvar();
     expect(enviado()).toMatchObject({ p_items: [{ quantity: 1 }], p_sale_data: { total: 100, due_date: null }, p_expected: { total: 200, paid: 80 } });
+  });
+
+  it('várias parcelas em aberto: mostra a última, que recebe a diferença, e o comprovante não fixa uma data', async () => {
+    comEntrada();
+    db.tables.transactions[1].amount = 60;
+    db.tables.transactions.push(receita({ id: 't4', amount: 60, status: 'PENDING', due_date: '2027-03-10' }));
+    await abrir();
+    expect(screen.getByText(/2 parcelas em aberto, a última com vencimento em 10\/03\/2027\. A diferença é ajustada a partir da última/)).toBeTruthy();
+    revisar();
+    expect(screen.queryByText(/Vencimento do saldo:/)).toBeNull();
+  });
+
+  it('seletor de variação desconta o que já está no carrinho: sem saldo, não deixa adicionar', async () => {
+    await abrir();
+    voltarAoCarrinho();
+    fireEvent.click(screen.getByText('Cadeira', { selector: 'h3' }));
+    expect(screen.getByText(/Azul — 1 disponível/)).toBeTruthy();
+    fireEvent.click(botao('Adicionar'));
+    fireEvent.click(screen.getByText('Cadeira', { selector: 'h3' }));
+    expect(screen.getByText(/Azul — 0 disponível/)).toBeTruthy();
+    expect((botao('Adicionar') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('saldo em aberto sem data nem forma gravada: nada é inventado; mudar a forma envia só ela', async () => {
@@ -229,8 +259,10 @@ describe('editar venda', () => {
     db.tables.transactions = [];
     await abrir();
     expect(pagamentos()).toEqual(['R$ 200,00', 'R$ 0,00']);
+    esperaTravada();
+    fireEvent.change(screen.getByDisplayValue('Bia'), { target: { value: 'Bianca' } });
     await salvar();
-    expect(enviado().p_expected).toEqual({ total: 200, paid: 200 });
+    expect(enviado()).toMatchObject({ p_expected: { total: 200, paid: 200 }, p_sale_data: { customer_name: 'Bianca', due_date: null } });
   });
 
   it('entrada sem lançamento e com a situação do restante vazia: usa o pago do servidor, não o da tela', async () => {
@@ -239,6 +271,7 @@ describe('editar venda', () => {
     await abrir();
     expect(store.sales[0].remainingStatus).toBe('PAID'); // a store lê vazio como pago
     expect(pagamentos()).toEqual(['R$ 80,00', 'R$ 120,00']);
+    esperaTravada();
     await salvar();
     expect(enviado().p_expected).toEqual({ total: 200, paid: 80 });
   });
@@ -251,24 +284,44 @@ describe('editar venda', () => {
     expect(screen.getByText(/Alto — 2 disponível/)).toBeTruthy();
   });
 
-  it('venda antiga que já ganhou uma diferença: o pago soma a entrada da venda e a diferença paga', async () => {
-    db.tables.sales = [venda({ total: 250, payment_type: 'PARTIAL', down_payment: 200, remaining_amount: 50, sale_items: [item({ unit_price: 125 })] })];
-    db.tables.transactions = [receita({ amount: 50, description: 'Diferença Venda #s1 - Bia' })];
+  it('Financeiro não confere: a forma de pagamento ainda pode mudar', async () => {
+    db.tables.transactions = [receita({ amount: 150 })];
     await abrir();
-    expect(pagamentos()).toEqual(['R$ 250,00', 'R$ 0,00']);
+    esperaTravada();
+    fireEvent.change(screen.getByLabelText('Método de Pagamento'), { target: { value: 'Dinheiro' } });
     await salvar();
-    expect(enviado().p_expected).toEqual({ total: 250, paid: 250 });
+    expect(enviado().p_sale_data).toMatchObject({ payment_method: 'Dinheiro', total: 200, discount: 0 });
   });
 
-  it('venda sem lançamento que aumenta: deixa escolher o vencimento da diferença', async () => {
-    db.tables.transactions = [];
+  it('pago acima do total: mudar só o nome é permitido', async () => {
+    db.tables.transactions = [receita({ amount: 250 })];
     await abrir();
-    voltarAoCarrinho();
-    quantidade('Aumentar');
-    continuar();
-    fireEvent.change(screen.getByLabelText('Vencimento do saldo'), { target: { value: '2027-03-01' } });
+    expect(pagamentos()).toEqual(['R$ 250,00', 'R$ 0,00']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    esperaTravada();
+    fireEvent.change(screen.getByDisplayValue('Bia'), { target: { value: 'Bianca' } });
     await salvar();
-    expect(enviado()).toMatchObject({ p_expected: { total: 200, paid: 200 }, p_sale_data: { total: 300, due_date: '2027-03-01' } });
+    expect(enviado()).toMatchObject({ p_expected: { total: 200, paid: 250 }, p_sale_data: { customer_name: 'Bianca' } });
+    expect(await screen.findByText('Venda atualizada com sucesso.')).toBeTruthy();
+  });
+
+  it('total gravado diferente da soma dos itens: sem mudança, mostra o gravado e não cria saldo', async () => {
+    db.tables.sales = [venda({ total: 180 })];
+    db.tables.transactions = [receita({ amount: 180 })];
+    await abrir();
+    expect(pagamentos()).toEqual(['R$ 180,00', 'R$ 0,00']);
+    expect(screen.queryByLabelText('Vencimento do saldo')).toBeNull();
+    await salvar();
+    // O servidor confere o total enviado com os itens; sem mudança, mantém o gravado.
+    expect(enviado()).toMatchObject({ p_expected: { total: 180, paid: 180 }, p_sale_data: { total: 200, due_date: null } });
+  });
+
+  it('outro aviso do servidor aparece, mas não trava os itens', async () => {
+    const ok = db.preview;
+    db.preview = (a: any) => { const r = ok(a); r.data.warnings = ['Confira o boleto.']; return r; };
+    await abrir();
+    expect(screen.getByTestId('sale-edit-warning').textContent).toBe('Confira o boleto.');
+    expect((botao(/voltar para produtos/i) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('não leu os pagamentos: bloqueia, e "Conferir de novo" libera', async () => {
@@ -289,6 +342,32 @@ describe('editar venda', () => {
     await act(async () => { fireEvent.click(botao(/nova venda/i)); });
     expect(screen.queryByText('Venda atualizada com sucesso.')).toBeNull();
     expect(screen.getByText('Carrinho vazio')).toBeTruthy();
+  });
+});
+
+describe('teto de quantidade na edição', () => {
+  const produtos = [{ id: 'p1', quantity: 5, variants: [{ id: 'v1', quantity: 3 }, { id: 'v2', quantity: 2 }] }] as any;
+  const linha = (id: string, cartQty: number, over: Row = {}): any => ({ id, productId: 'p1', variantId: 'v1', cartQty, ...over });
+  const original = [{ productId: 'p1', variantId: 'v1', quantity: 1 }, { productId: 'p1', variantId: 'v1', quantity: 2 }] as any;
+
+  it('itens repetidos: as linhas do mesmo produto e variação dividem estoque + o que já estava na venda', () => {
+    const a = linha('a', 1), b = linha('b', 2);
+    expect(editQuantityLimit(a, [a, b], original, produtos)).toBe(4); // 3 + 3 - 2
+    expect(editQuantityLimit(b, [a, b], original, produtos)).toBe(5); // 3 + 3 - 1
+    const cheia = linha('b', 6);
+    expect(editQuantityLimit(a, [a, cheia], original, produtos)).toBe(0);
+  });
+
+  it('outra variação, encomenda e serviço não entram na conta', () => {
+    const a = linha('a', 1);
+    const outras = [linha('b', 2, { variantId: 'v2' }), linha('c', 9, { byOrder: true }), linha('d', 9, { category: 'Serviços' })];
+    expect(editQuantityLimit(a, [a, ...outras], original, produtos)).toBe(6);
+    expect(outras.slice(1).map(l => editQuantityLimit(l, [a, ...outras], original, produtos))).toEqual([null, null]);
+  });
+
+  it('o + para no teto, o − para em 1, e a linha que já passou do teto não é reduzida sozinha', () => {
+    expect([nextEditQuantity(3, 1, 4), nextEditQuantity(4, 1, 4), nextEditQuantity(6, 1, 4)]).toEqual([4, 4, 6]);
+    expect([nextEditQuantity(6, -1, 4), nextEditQuantity(1, -1, 4), nextEditQuantity(9, 1, null)]).toEqual([5, 1, 10]);
   });
 });
 
