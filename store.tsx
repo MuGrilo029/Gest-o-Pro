@@ -16,6 +16,7 @@ import { LOAD_LIMITS } from './lib/loadLimits';
 import { loadOpenTransactions, loadPaidTransactions, mergeTransactionHalves } from './lib/transactionLoad';
 import { createCoalescer } from './lib/coalesce';
 import { buildInstallments } from './lib/installments';
+import { editSalePayload, saleEditError, salePayments, type SaleEditBase, type SaleEditOutcome, type SaleEditResult, type SalePayments } from './lib/saleEdit';
 import { readGeneratedDueDate } from './lib/recurringBills';
 
 interface AppState {
@@ -61,7 +62,10 @@ interface AppState {
   deleteProduct: (id: string) => void;
 
   addSale: (s: Sale, onError?: (message: string) => void) => void;
-  updateSale: (s: Sale) => void;
+  /** Edita a venda pelo edit_sale. `base` é o que a tela leu ao abrir; `dueDate` só vale para um saldo novo (parcela que já existe mantém o vencimento). */
+  updateSale: (s: Sale, base: SaleEditBase, dueDate: string | null) => Promise<SaleEditOutcome>;
+  /** Já pago e vencimento do saldo, lidos do banco (a lista da store tem limite de carga). null = não deu para ler. */
+  loadSalePayments: (saleId: string) => Promise<SalePayments | null>;
   deleteSale: (id: string) => void;
 
   addOrder: (o: Order) => void;
@@ -1340,103 +1344,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return true;
   };
 
-  const updateSale = async (s: Sale) => {
-    // Edição de venda é do dono/gerente: edit_sale_items (058) e o gatilho da 059 recusam o vendedor.
-    if (!isManager) {
-      addNotification('Só o dono ou o gerente altera uma venda.', 'error');
-      return false;
+  const loadSalePayments = async (saleId: string): Promise<SalePayments | null> => {
+    try {
+      const { data: rows, error } = await supabase.from('transactions').select('type, status, amount, due_date, description').eq('sale_id', saleId);
+      if (error) throw error;
+      return salePayments((rows || []).map((t: any) => ({ ...t, dueDate: t.due_date })));
+    } catch (err) {
+      console.error('Erro ao ler os pagamentos da venda:', err instanceof Error ? err.message : err);
+      return null;
     }
-    if (!s.items || s.items.length === 0) {
-      addNotification('Erro: Não é possível atualizar uma venda removendo todos os itens.', 'error');
-      return false;
+  };
+
+  /**
+   * Edição de venda numa transação só no servidor (RPC edit_sale, migração 100): cabeçalho, itens, estoque
+   * (com variação) e saldo a receber. O valor já pago não muda. O estado local só muda na recarga.
+   */
+  const updateSale = async (s: Sale, base: SaleEditBase, dueDate: string | null): Promise<SaleEditOutcome> => {
+    const refuse = (code: string, message: string): SaleEditOutcome => ({ ok: false, code, message });
+    if (!isManager) return refuse('FORBIDDEN', saleEditError({ code: '42501' }).message);
+    if (!s.items || s.items.length === 0) return refuse('INVALID', 'A venda precisa ter pelo menos um item.');
+    if (s.items.some(i => !Number.isInteger(Number(i.quantity)) || Number(i.quantity) <= 0)) {
+      return refuse('INVALID', 'A quantidade de cada item deve ser maior que zero.');
     }
+    if (s.items.some(i => !(Number(i.unitPrice) >= 0))) return refuse('INVALID', 'O preço de cada item não pode ser negativo.');
 
-    const previousSale = data.sales.find((item: Sale) => item.id === s.id);
-    if (!previousSale) {
-      addNotification('Erro: Venda não encontrada para edição.', 'error');
-      return false;
+    let response: { data: any; error: any };
+    try {
+      response = await supabase.rpc('edit_sale', { ...editSalePayload(s, dueDate), p_expected: { total: base.total, paid: base.paid } });
+    } catch (err) {
+      response = { data: null, error: { message: err instanceof Error ? err.message : '' } };
     }
-
-    const updatedSale: Sale = { ...previousSale, ...s };
-    setData((prev: any) => ({ ...prev, sales: prev.sales.map((item: Sale) => item.id === s.id ? updatedSale : item) }));
-
-    const rollback = () => {
-      setData((prev: any) => ({ ...prev, sales: prev.sales.map((item: Sale) => item.id === s.id ? previousSale : item) }));
-    };
-
-    // Itens de produto, estoque e total gravados em uma única transação no banco (migração 020: edit_sale_items).
-    // Itens com variante ainda não passam por essa função: o banco exige ajuste manual de estoque.
-    if (updatedSale.items.some(i => i.variantId)) {
-      addNotification('Venda com variação: cancele e refaça', 'error');
-      rollback();
-      return false;
-    }
-
-    const itemsPayload = updatedSale.items.map(i => {
-      // FK Safety: só envia product_id se o produto existir na loja
-      const productExists = data.products.some((p: Product) => p.id === i.productId);
-      return {
-        product_id: (i.productId && productExists) ? i.productId : null,
-        product_name: i.productName || 'Item sem nome',
-        description: i.description,
-        quantity: i.quantity || 1,
-        unit_price: i.unitPrice || 0,
-        category: i.category || 'Geral',
-        service_type: i.serviceType,
-        service_specs: typeof i.serviceSpecs === 'object' ? JSON.stringify(i.serviceSpecs) : i.serviceSpecs,
-        color: i.color,
-        by_order: i.byOrder
-      };
-    });
-
-    const { error: itemsRpcError } = await supabase.rpc('edit_sale_items', {
-      p_sale: s.id,
-      p_items: itemsPayload,
-      p_total: updatedSale.total,
-      p_discount: updatedSale.discount || 0
-    });
-
-    if (itemsRpcError) {
-      console.error('❌ STORE: Erro ao salvar itens da venda (edit_sale_items):', itemsRpcError);
-      addNotification(`Erro ao salvar venda: ${itemsRpcError.message}`, 'error');
-      rollback();
-      return false;
-    }
-
-    const { error } = await supabase.from('sales').update({
-      customer_name: updatedSale.customerName,
-      customer_phone: updatedSale.customerPhone,
-      customer_address: updatedSale.customerAddress,
-      delivery_type: updatedSale.deliveryType,
-      date: updatedSale.date,
-      total: updatedSale.total,
-      discount: updatedSale.discount,
-      payment_method: updatedSale.paymentMethod,
-      down_payment_method: updatedSale.downPaymentMethod,
-      remaining_payment_method: updatedSale.remainingPaymentMethod,
-      payment_type: updatedSale.paymentType,
-      down_payment: updatedSale.downPayment,
-      remaining_amount: updatedSale.remainingAmount,
-      remaining_status: updatedSale.remainingStatus,
-      status: updatedSale.status,
-      observations: updatedSale.observations,
-      delivery_date: updatedSale.deliveryDate || null,
-      card_fee_amount: updatedSale.cardFeeAmount || 0,
-      card_fee_percentage: updatedSale.cardFeePercentage || 0,
-      card_installments: updatedSale.cardInstallments || 0
-    }).eq('id', s.id);
-
-    if (error) {
-      console.error('❌ STORE: Itens salvos, mas erro ao atualizar cabeçalho da venda:', error);
-      addNotification(`Itens salvos, mas o cabeçalho da venda falhou: ${error.message}`, 'error');
+    if (response.error) {
+      console.error('❌ STORE: Erro ao editar venda (edit_sale):', response.error.code, response.error.hint, response.error.message);
+      const failure = saleEditError(response.error);
+      // Traz o estoque, os pagamentos e a venda atuais para a próxima tentativa.
       await refreshData(true);
-      return false;
+      return { ok: false, ...failure };
     }
 
-    // Recarrega do banco para pegar os novos IDs dos itens
     await refreshData(true);
-    addNotification('Venda e produtos atualizados com sucesso!', 'success');
-    return true;
+    addNotification('Venda atualizada com sucesso!', 'success');
+    const result: SaleEditResult = response.data;
+    (result?.warnings || []).forEach(w => addNotification(w, 'info'));
+    return { ok: true, result };
   };
 
   /**
@@ -2351,6 +2301,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       deleteProduct,
       addSale,
       updateSale,
+      loadSalePayments,
       deleteSale,
       addOrder,
       updateOrder,

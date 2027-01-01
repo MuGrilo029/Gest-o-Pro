@@ -5,12 +5,13 @@ import { sellerDiscountProblem } from '../lib/discount';
 import { Card, Button, Input, Select, Badge, formatCpfCnpj, formatPhone, Modal, alertDialog, EmptyState, Toggle, onEnterOrSpace } from '../components/UI';
 import { useHideBoleto } from '../hooks/useHideBoleto';
 import { withoutBoleto } from '../lib/boletos';
+import { belowPaidProblem, editQuantityLimit, money, nextEditQuantity, openBalance, paidForSale, quantityInSale, type SalePayments } from '../lib/saleEdit';
 import {
   ShoppingCart, Trash2, Plus, Minus, Check, Search, User, MapPin, Phone, FileText, Send,
   Building, Package, CreditCard, DollarSign, X, UserCheck, Truck, Store, Printer,
   AlertCircle, ArrowLeft, ArrowRight, Trash, Edit2, ChevronLeft, ChevronRight, Filter
 } from 'lucide-react';
-import { Product, Customer, FurnitureSpecs, CardFee } from '../types';
+import { Product, Customer, FurnitureSpecs, CardFee, Sale } from '../types';
 import { formatBrazilDateTime, formatISO, formatDisplayDate, getUUID, formatCurrency } from '../lib/utils';
 import { docProblem, findDocOwner } from '../lib/documents';
 import { modelLabel, parseCustomSpecs } from '../components/CustomProductionBoard';
@@ -24,6 +25,8 @@ interface CartItem extends Product {
   productId?: string; // Optional for custom items (Avulso)
   variantId?: string;
   variantName?: string;
+  color?: string;
+  byOrder?: boolean;
 }
 
 /** "Mesa v2" quando o item foi configurado a partir de um modelo da loja; vazio nos demais. */
@@ -39,7 +42,7 @@ import { ServiceConfigForm } from '../components/ServiceConfigForm';
 
 // --- SUB-COMPONENT: CONFIRMATION VIEW ---
 interface ConfirmItem { cartQty: number; name: string; description?: string; price: number }
-interface ConfirmPayment { method: string; downMethod?: string; remainingMethod?: string; type: string; discount: number; downPayment: number; total: number; remainingAmount: number }
+interface ConfirmPayment { method: string; downMethod?: string; remainingMethod?: string; type: string; discount: number; downPayment: number; total: number; remainingAmount: number; edit?: { paid: number; open: number; dueDate: string } }
 interface ConfirmView { customer: { name: string; phone: string; address: string; doc: string }; items: ConfirmItem[]; payment: ConfirmPayment; deliveryType: string }
 
 /**
@@ -58,9 +61,16 @@ const summaryFromSale = (sale: any, doc: string): ConfirmView => ({
     downPayment: Number(sale.downPayment) || 0,
     total: Number(sale.total) || 0,
     remainingAmount: Number(sale.remainingAmount) || 0,
+    edit: sale.edit,
   },
   deliveryType: sale.deliveryType ?? 'PICKUP',
 });
+
+const EditError: React.FC<{ message: string }> = ({ message }) => (
+  <p role="alert" data-testid="sale-edit-error" className="flex items-start gap-2 text-sm font-semibold text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-900/40 border border-red-200 dark:border-red-800 rounded-lg p-3">
+    <AlertCircle size={18} className="shrink-0 mt-0.5" /> <span>{message}</span>
+  </p>
+);
 
 const ConfirmationView: React.FC<{
   customer: { name: string; phone: string; address: string; doc: string };
@@ -73,7 +83,8 @@ const ConfirmationView: React.FC<{
   onBack: () => void;
   onConfirm: () => void;
   onReset: () => void;
-}> = ({ customer, items, payment, deliveryType, observations, isSuccess, isLoading, onBack, onConfirm, onReset }) => {
+  error?: string;
+}> = ({ customer, items, payment, deliveryType, observations, isSuccess, isLoading, onBack, onConfirm, onReset, error }) => {
   return (
     <div className="pb-20">
       <Card className="max-w-4xl mx-auto border-2 border-wine-100 dark:border-slate-700 shadow-2xl overflow-hidden animate-fade-in">
@@ -121,7 +132,13 @@ const ConfirmationView: React.FC<{
             <div className="space-y-4">
               <h3 className="text-sm font-bold text-wine-900 dark:text-wine-400 uppercase tracking-widest flex items-center gap-2"><DollarSign size={16} /> Condição de Pagamento</h3>
               <div className="bg-wine-50 dark:bg-slate-700/50 p-4 rounded-xl space-y-3 border border-wine-100 dark:border-slate-700">
-                {payment.type === 'FULL' ? (
+                {payment.edit ? (
+                  <>
+                    <div className="flex justify-between items-center text-sm"><span>Já pago:</span><span className="font-black text-emerald-700 dark:text-emerald-500">R$ {formatCurrency(payment.edit.paid)}</span></div>
+                    <div className="flex justify-between items-center text-sm"><span>A receber:</span><span className="font-black text-amber-800 dark:text-amber-400">R$ {formatCurrency(payment.edit.open)}</span></div>
+                    {payment.edit.open > 0 && payment.edit.dueDate && <div className="flex justify-between items-center text-sm"><span>Vencimento do saldo:</span><span className="font-bold">{formatDisplayDate(payment.edit.dueDate)}</span></div>}
+                  </>
+                ) : payment.type === 'FULL' ? (
                   <div className="flex justify-between items-center text-sm"><span>Método:</span><span className="font-bold">{payment.method}</span></div>
                 ) : (
                   <>
@@ -142,7 +159,7 @@ const ConfirmationView: React.FC<{
                     <div className="flex justify-between items-center text-sm"><span>Status Restante:</span><span className="font-bold">{payment.remainingStatus === 'PAID' ? 'Pago Agora' : 'Pendente'}</span></div>
                   </>
                 )}
-                <div className="flex justify-between items-center text-sm"><span>Tipo:</span><span>{payment.type === 'PARTIAL' ? 'Entrada + Restante' : 'Integral'}</span></div>
+                {!payment.edit && <div className="flex justify-between items-center text-sm"><span>Tipo:</span><span>{payment.type === 'PARTIAL' ? 'Entrada + Restante' : 'Integral'}</span></div>}
                 <div className="pt-2 border-t border-wine-100 flex justify-between items-end"><span className="text-xs font-bold uppercase">Total Final</span><span className="text-2xl font-black">R$ {formatCurrency(payment.total)}</span></div>
               </div>
             </div>
@@ -169,6 +186,7 @@ const ConfirmationView: React.FC<{
             </div>
           </div>
 
+          {error && !isSuccess && <EditError message={error} />}
           {!isSuccess ? (
             <div className="flex gap-4 pt-6">
               <Button onClick={onBack} variant="outline" className="flex-1" disabled={isLoading}>Corrigir</Button>
@@ -179,7 +197,7 @@ const ConfirmationView: React.FC<{
                     Processando...
                   </span>
                 ) : (
-                  "Confirmar Lançamento"
+                  payment.edit ? "Salvar Alterações" : "Confirmar Lançamento"
                 )}
               </Button>
             </div>
@@ -188,7 +206,7 @@ const ConfirmationView: React.FC<{
               <div className="p-8 bg-emerald-50 rounded-2xl border-2 border-emerald-200">
                 <div className="w-16 h-16 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto mb-4 animat-bounce"><Check size={32} /></div>
                 <h4 className="text-2xl font-black text-emerald-900">SUCESSO!</h4>
-                <p className="text-emerald-700">Venda realizada com sucesso.</p>
+                <p className="text-emerald-700">{payment.edit ? 'Venda atualizada com sucesso.' : 'Venda realizada com sucesso.'}</p>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <Button onClick={() => window.print()} className="h-14 bg-blue-600 flex items-center justify-center gap-2"><Printer size={20} /> Imprimir Pedido</Button>
@@ -204,7 +222,7 @@ const ConfirmationView: React.FC<{
 
 // --- MAIN COMPONENT: SALES ---
 export const Sales: React.FC = () => {
-  const { products, addSale, updateSale, sales, editingSaleId, setEditingSaleId, pendingSale, setPendingSale, customers, addCustomer, navigateTo, categories: allCategories, companySettings, currentView, cardFees, linkQuoteToSale } = useAppStore();
+  const { products, addSale, updateSale, loadSalePayments, sales, editingSaleId, setEditingSaleId, pendingSale, setPendingSale, customers, addCustomer, navigateTo, categories: allCategories, companySettings, currentView, cardFees, linkQuoteToSale } = useAppStore();
   const [step, setStep] = useState<SalesStep>('POS');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
@@ -247,11 +265,28 @@ export const Sales: React.FC = () => {
   // Track loaded ID to prevent re-running useEffect and overwriting user changes
   const loadedSaleIdRef = React.useRef<string | null>(null);
 
+  // Edição: a venda como foi aberta e os pagamentos lidos. O servidor recusa se um dos dois mudou.
+  const [editedSale, setEditedSale] = useState<Sale | null>(null);
+  const [payments, setPayments] = useState<SalePayments | null>(null);
+  const [balanceDueDate, setBalanceDueDate] = useState('');
+  const [editError, setEditError] = useState('');
+  const [editReload, setEditReload] = useState(0);
+  const [paymentsFailed, setPaymentsFailed] = useState(false);
+  const readPayments = async (saleId: string) => {
+    setPayments(null);
+    setPaymentsFailed(false);
+    const read = await loadSalePayments(saleId);
+    if (loadedSaleIdRef.current !== saleId) return; // outra venda foi aberta enquanto lia
+    setPayments(read);
+    setPaymentsFailed(!read);
+  };
+
   // --- RESET FLOW WHEN NAVIGATING TO SALES FROM SIDEBAR ---
   useEffect(() => {
     // If user clicks "Vendas / PDV" in sidebar and we are NOT editing, 
     // or if we are already in SALES and they click it again, reset to POS.
-    if (currentView === 'SALES' && !editingSaleId) {
+    // A edição salva fica na tela de sucesso até "Nova Venda".
+    if (currentView === 'SALES' && !editingSaleId && !isSuccess) {
       setStep('POS');
     }
   }, [currentView, editingSaleId]);
@@ -263,6 +298,11 @@ export const Sales: React.FC = () => {
       const sale = sales.find(s => s.id === editingSaleId);
       if (sale) {
         loadedSaleIdRef.current = editingSaleId; // Mark as loaded
+        setEditedSale(sale);
+        setIsSuccess(false);
+        setLastSale(null);
+        setBalanceDueDate('');
+        readPayments(sale.id);
 
         // Populate Customer
         setCustomerName(sale.customerName);
@@ -281,7 +321,7 @@ export const Sales: React.FC = () => {
         setPaymentMethod(sale.paymentMethod || 'Dinheiro');
         setDownPayment(sale.downPayment || 0);
         setDownPaymentMethod(sale.downPaymentMethod || 'Dinheiro');
-        setRemainingPaymentMethod(sale.remainingPaymentMethod || 'Dinheiro');
+        setRemainingPaymentMethod(sale.remainingPaymentMethod || ''); // vazio = não informado
         setIsRemainingPaidNow(sale.remainingStatus === 'PAID');
         setInstallments(sale.cardInstallments || 1);
         setInstallmentsRemaining(sale.cardInstallments || 1);
@@ -305,8 +345,10 @@ export const Sales: React.FC = () => {
             image: originalProduct?.image,
             serviceType: item.serviceType,
             serviceSpecs: item.serviceSpecs,
-            variantId: item.variantId,
-            variantName: item.variantName,
+            description: item.description, // a do item da venda, não a do cadastro
+            color: item.color,
+            variantId: item.variantId || undefined,
+            variantName: item.variantName || undefined,
             recordId: item.id, // Store the original sale item ID as recordId
             byOrder: item.byOrder // Persist byOrder flag
           } as CartItem;
@@ -318,7 +360,7 @@ export const Sales: React.FC = () => {
       // If editingSaleId is cleared, reset the ref so we can load again later
       loadedSaleIdRef.current = null;
     }
-  }, [editingSaleId, sales, products, customers]);
+  }, [editingSaleId, sales, products, customers, editReload]);
 
 
 
@@ -430,6 +472,12 @@ export const Sales: React.FC = () => {
   const paymentOptions = (current: string) =>
     withoutBoleto(['Dinheiro', 'Cartão Crédito', 'Cartão Débito', 'PIX', 'Boleto'], hideBoleto, editingSaleId ? current : null);
 
+  /** Na edição a forma gravada sempre aparece, mesmo fora da lista atual (venda antiga). */
+  const editPaymentOptions = (current: string) => {
+    const options = paymentOptions(current);
+    return current && !options.includes(current) ? [current, ...options] : options;
+  };
+
   const filteredProducts = useMemo(() => products.filter(p => (selectedCategory === 'Todos' || p.category === selectedCategory) && (p.name.toLowerCase().includes(searchTerm.toLowerCase()) || p.sku.toLowerCase().includes(searchTerm.toLowerCase())) && (!onlyInStock || p.quantity > 0)), [products, selectedCategory, searchTerm, onlyInStock]);
   const filteredCustomers = useMemo(() => customerSearch ? (customers || []).filter(c => c.name.toLowerCase().includes(customerSearch.toLowerCase()) || c.cpfCnpj?.includes(customerSearch) || c.phone?.includes(customerSearch)).slice(0, 5) : [], [customers, customerSearch]);
 
@@ -446,6 +494,23 @@ export const Sales: React.FC = () => {
   // Entrada sempre entre 0 e o total (valor negativo ou acima do total distorce o restante)
   const effectiveDownPayment = Math.min(Math.max(0, Number(downPayment) || 0), total);
   const remainingAmount = Math.max(0, total - effectiveDownPayment);
+
+  // Edição: o pago vem dos lançamentos e não muda; a diferença vai para o saldo.
+  const isEditing = !!editingSaleId && !!editedSale;
+  const paidAmount = payments && editedSale ? paidForSale(payments, editedSale) : 0;
+  const openAmount = openBalance(total, paidAmount);
+  // Cobrança nova (o total subiu e não há parcela em aberto): o vencimento é escolhido aqui. Parcela que já existe mantém o dela.
+  const financialEnabled = useStore().isModuleEnabled('financial');
+  const newBalance = isEditing && !!payments && !payments.hasOpen && openAmount > 0 && money(total) > money(editedSale!.total)
+    && (payments.hasIncome || financialEnabled);
+  const dueDate = openAmount <= 0 ? '' : newBalance ? balanceDueDate || deliveryDate || formatISO(new Date()) : payments?.dueDate || '';
+  const balanceMethod = remainingPaymentMethod || (newBalance ? 'Dinheiro' : '');
+  const editProblem = isEditing && payments ? belowPaidProblem(total, paidAmount) : null;
+  const editBlocked = isEditing && (!payments || !!editProblem || cart.length === 0);
+  const editLimit = (line: CartItem, lines: CartItem[] = cart) => editQuantityLimit(line, lines, editedSale?.items || [], products);
+  /** Variação disponível no seletor: na edição conta também o que já está na venda. */
+  const variantAvailable = (productId: string, variant: { id: string; quantity: number }) =>
+    Math.max(0, variant.quantity) + (isEditing ? quantityInSale({ productId, variantId: variant.id }, editedSale!.items) : 0);
 
   const calculateFeeAmount = (amount: number, method: string, inst: number) => {
     if (!method.toLowerCase().includes('cartão')) return 0;
@@ -466,6 +531,7 @@ export const Sales: React.FC = () => {
       const exists = prev.find(item => item.productId === product.id && item.variantId === variantId && !item.serviceType);
       // Respeita o estoque disponível (mesma regra do botão +); sem estoque cadastrado, segue como encomenda
       const stock = variant ? variant.quantity : product.quantity;
+      if (exists && isEditing) return prev.map(item => item.id === exists.id ? { ...item, cartQty: nextEditQuantity(item.cartQty, 1, editLimit(item, prev)) } : item);
       if (exists) return prev.map(item => item.productId === product.id && item.variantId === variantId && !item.serviceType ? { ...item, cartQty: stock > 0 ? Math.min(item.cartQty + 1, stock) : item.cartQty + 1 } : item);
       return [...prev, { ...product, price: variant?.price ?? product.price, cartQty: 1, productId: product.id, id: getUUID(), variantId, variantName: variant?.name }];
     });
@@ -474,7 +540,7 @@ export const Sales: React.FC = () => {
   const addToCart = (product: Product) => {
     if (product.hasVariations && product.variants?.length) {
       setVariantProduct(product);
-      setSelectedVariantId(product.variants.find(v => v.quantity > 0)?.id || product.variants[0].id);
+      setSelectedVariantId(product.variants.find(v => variantAvailable(product.id, v) > 0)?.id || product.variants[0].id);
       return;
     }
     addProductToCart(product);
@@ -483,6 +549,7 @@ export const Sales: React.FC = () => {
   const removeFromCart = (id: string) => setCart(prev => prev.filter(item => item.id !== id));
   const updateQuantity = (id: string, delta: number) => setCart(prev => prev.map(item => {
     if (item.id !== id) return item;
+    if (isEditing) return { ...item, cartQty: nextEditQuantity(item.cartQty, delta, editLimit(item, prev)) };
     const available = item.variantId ? item.variants?.find(v => v.id === item.variantId)?.quantity : item.quantity;
     return { ...item, cartQty: Math.min(available && available > 0 ? available : item.cartQty + delta, Math.max(1, item.cartQty + delta)) };
   }));
@@ -499,8 +566,10 @@ export const Sales: React.FC = () => {
   // Fluxo único: carrinho (só produtos) → dados, entrega e pagamento → revisão → finalizar.
   // O carrinho não tem atalho para a revisão: todo pedido passa pela tela de preenchimento.
   const afterServicesStep = React.useRef<SalesStep>('CHECKOUT');
+  // Serviço que já estava na venda em edição mantém a configuração: só os novos passam pelo formulário.
+  const needsServiceConfig = (i: CartItem) => i.category === 'Serviços' && !(isEditing && i.recordId);
   const startFinalize = () => {
-    const services = cart.filter(i => i.category === 'Serviços');
+    const services = cart.filter(needsServiceConfig);
     if (!customerName && deliveryType === 'PICKUP') setCustomerName('Cliente Balcão');
     afterServicesStep.current = 'CHECKOUT';
     if (services.length > 0) { setTempCartWithServices(cart); setCurrentServiceIndex(0); setShowServiceModal(true); } else setStep('CHECKOUT');
@@ -513,7 +582,7 @@ export const Sales: React.FC = () => {
   };
 
   const updateServiceDetails = (type: 'INTERNAL' | 'OUTSOURCED', specs: string) => {
-    const serviceItemsIndices = tempCartWithServices.map((item, index) => item.category === 'Serviços' ? index : -1).filter(i => i !== -1);
+    const serviceItemsIndices = tempCartWithServices.map((item, index) => needsServiceConfig(item) ? index : -1).filter(i => i !== -1);
     const updatedCart = [...tempCartWithServices];
     updatedCart[serviceItemsIndices[currentServiceIndex]] = { ...updatedCart[serviceItemsIndices[currentServiceIndex]], serviceType: type, serviceSpecs: specs };
     setTempCartWithServices(updatedCart);
@@ -523,16 +592,20 @@ export const Sales: React.FC = () => {
 
   const processSale = async (finalCart: CartItem[]) => {
     if (savingRef.current) return;
+    // Edição sem a venda ou os pagamentos lidos não grava (nem vira uma venda nova).
+    if (editingSaleId && (!editedSale || !payments)) return;
     savingRef.current = true;
     setIsLoading(true);
+    setEditError('');
 
     const saleData = {
-      id: editingSaleId || getUUID(),
+      id: getUUID(),
       customerName: customerName || 'Cliente Balcão',
       customerPhone,
-      customerAddress: deliveryType === 'DELIVERY' ? customerAddress : undefined,
+      // Na edição o endereço já gravado não se perde quando a venda é para retirada.
+      customerAddress: deliveryType === 'DELIVERY' || isEditing ? customerAddress : undefined,
       deliveryType,
-      date: editingSaleId ? (sales.find(s => s.id === editingSaleId)?.date || formatBrazilDateTime()) : formatBrazilDateTime(),
+      date: formatBrazilDateTime(),
       items: finalCart.map(item => {
         return {
           // Item avulso não tem produto: o id da linha do carrinho não pode ir como produto (o create_sale recusa a venda).
@@ -546,6 +619,8 @@ export const Sales: React.FC = () => {
           variantName: item.variantName,
           serviceType: item.serviceType,
           serviceSpecs: item.serviceSpecs,
+          color: item.color,
+          byOrder: item.byOrder, // item novo sem estoque vira encomenda no servidor
           id: item.recordId // If editing, preserve the original sale item ID (optional, but good for reference)
         };
       }),
@@ -572,16 +647,52 @@ export const Sales: React.FC = () => {
 
     let success = false;
     try {
-      if (editingSaleId) {
-        success = await updateSale(saleData);
-        if (success) setEditingSaleId(null);
+      if (isEditing) {
+        const edited: Sale = {
+          ...editedSale!,
+          customerName: saleData.customerName, customerPhone, customerAddress, deliveryType, deliveryDate: saleData.deliveryDate,
+          items: saleData.items, total: money(total), discount: money(effectiveDiscount), paymentMethod, observations,
+          remainingPaymentMethod: openAmount > 0 ? balanceMethod : editedSale!.remainingPaymentMethod,
+        };
+        // Forma de pagamento só vai quando mudou ou quando o saldo está sendo criado agora.
+        const methodChanged = paymentMethod !== (editedSale!.paymentMethod || 'Dinheiro');
+        const balanceMethodChanged = openAmount > 0 && balanceMethod !== (editedSale!.remainingPaymentMethod || '');
+        const outcome = await updateSale({
+          ...edited,
+          paymentMethod: methodChanged ? paymentMethod : undefined,
+          remainingPaymentMethod: newBalance || balanceMethodChanged ? balanceMethod : undefined,
+        }, { total: editedSale!.total, paid: paidAmount }, newBalance ? dueDate : null);
+        if (outcome.ok === false) {
+          setEditError(outcome.message);
+          if (outcome.code === 'SALE_CHANGED') {
+            // Recarrega o formulário com a venda atual (a store já buscou os dados).
+            loadedSaleIdRef.current = null;
+            setEditReload(n => n + 1);
+          }
+          return;
+        }
+        // O comprovante usa os valores que o servidor gravou.
+        const paid = Number(outcome.result?.paid ?? paidAmount);
+        const open = Number(outcome.result?.open ?? openAmount);
+        setLastSale({
+          ...edited,
+          paymentType: open > 0 ? 'PARTIAL' : edited.paymentType,
+          downPayment: paid, remainingAmount: open, remainingStatus: open > 0 ? 'PENDING' : 'PAID',
+          downPaymentMethod: edited.downPaymentMethod || edited.paymentMethod,
+          edit: { paid, open, dueDate },
+        });
+        setIsSuccess(true);
+        setCart([]);
+        setEditedSale(null);
+        setEditingSaleId(null);
+        return;
       } else {
         success = await addSale(saleData);
       }
 
       if (success) {
         // Venda criada a partir de um orçamento: grava o vínculo orçamento → venda
-        if (!editingSaleId && sourceQuoteId) {
+        if (sourceQuoteId) {
           await linkQuoteToSale(sourceQuoteId, saleData.id);
           setSourceQuoteId(null);
         }
@@ -599,7 +710,7 @@ export const Sales: React.FC = () => {
 
   const resetSalesFlow = () => {
     setStep('POS'); setCart([]); setDiscount(0); setCustomerName(''); setCustomerDoc(''); setCustomerPhone(''); setCustomerAddress(''); setDeliveryType('PICKUP'); setDeliveryDate(''); setIsPartialPayment(false); setDownPayment(0); setObservations(''); setIsSuccess(false); setLastSale(null);
-    setEditingSaleId(null); setSourceQuoteId(null);
+    setEditingSaleId(null); setSourceQuoteId(null); setEditedSale(null); setPayments(null); setPaymentsFailed(false); setBalanceDueDate(''); setRemainingPaymentMethod('Cartão Crédito'); setEditError('');
   };
 
   const handleSaveNewCustomer = () => {
@@ -623,13 +734,13 @@ export const Sales: React.FC = () => {
     setNewCustomerForm({ name: '', doc: '', phone: '', address: '' });
   };
 
-  const serviceItems = tempCartWithServices.filter(item => item.category === 'Serviços');
+  const serviceItems = tempCartWithServices.filter(needsServiceConfig);
 
   // Revisão: carrinho ao vivo. Sucesso: a venda gravada (o carrinho já foi limpado).
   const liveView: ConfirmView = {
     customer: { name: customerName, phone: customerPhone, address: customerAddress, doc: customerDoc },
     items: cart,
-    payment: { method: paymentMethod, downMethod: downPaymentMethod, remainingMethod: remainingPaymentMethod, type: isPartialPayment ? 'PARTIAL' : 'FULL', discount: effectiveDiscount, downPayment, total, remainingAmount },
+    payment: { method: paymentMethod, downMethod: downPaymentMethod, remainingMethod: remainingPaymentMethod, type: isPartialPayment ? 'PARTIAL' : 'FULL', discount: effectiveDiscount, downPayment, total, remainingAmount, edit: isEditing ? { paid: paidAmount, open: openAmount, dueDate } : undefined },
     deliveryType,
   };
   const confirmView = isSuccess && lastSale ? summaryFromSale(lastSale, customerDoc) : liveView;
@@ -641,10 +752,10 @@ export const Sales: React.FC = () => {
           <div className="space-y-4">
             <p className="font-bold text-wine-900 dark:text-white">{variantProduct.name}</p>
             <Select label="Variação" value={selectedVariantId} onChange={e => setSelectedVariantId(e.target.value)}>
-              {variantProduct.variants?.map(v => <option key={v.id} value={v.id} disabled={v.quantity <= 0}>{v.name} — {v.quantity} disponível(is)</option>)}
+              {variantProduct.variants?.map(v => <option key={v.id} value={v.id} disabled={variantAvailable(variantProduct.id, v) <= 0}>{v.name} — {variantAvailable(variantProduct.id, v)} disponível(is)</option>)}
             </Select>
-            <p className="text-sm text-wine-ink dark:text-wine-300">Estoque disponível: {variantProduct.variants?.find(v => v.id === selectedVariantId)?.quantity || 0} unidade(s)</p>
-            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setVariantProduct(null)}>Cancelar</Button><Button disabled={!variantProduct.variants?.find(v => v.id === selectedVariantId && v.quantity > 0)} onClick={() => { addProductToCart(variantProduct, selectedVariantId); setVariantProduct(null); }}>Adicionar</Button></div>
+            <p className="text-sm text-wine-ink dark:text-wine-300">Estoque disponível: {variantProduct.variants?.filter(v => v.id === selectedVariantId).map(v => variantAvailable(variantProduct.id, v))[0] || 0} unidade(s)</p>
+            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setVariantProduct(null)}>Cancelar</Button><Button disabled={!variantProduct.variants?.find(v => v.id === selectedVariantId && variantAvailable(variantProduct.id, v) > 0)} onClick={() => { addProductToCart(variantProduct, selectedVariantId); setVariantProduct(null); }}>Adicionar</Button></div>
           </div>
         )}
       </Modal>
@@ -723,7 +834,7 @@ export const Sales: React.FC = () => {
       </Modal>
 
       {step === 'CONFIRM' ? (
-        <ConfirmationView customer={confirmView.customer} items={confirmView.items} payment={confirmView.payment} deliveryType={confirmView.deliveryType} observations={observations} isSuccess={isSuccess} isLoading={isLoading} onBack={() => setStep('CHECKOUT')} onConfirm={() => processSale(cart)} onReset={resetSalesFlow} />
+        <ConfirmationView customer={confirmView.customer} items={confirmView.items} payment={confirmView.payment} deliveryType={confirmView.deliveryType} observations={observations} isSuccess={isSuccess} isLoading={isLoading} onBack={() => setStep('CHECKOUT')} onConfirm={() => processSale(cart)} onReset={resetSalesFlow} error={editError} />
       ) : step === 'CHECKOUT' ? (
         <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-fade-in text-black dark:text-white">
           <div className="flex justify-between items-center">
@@ -736,6 +847,7 @@ export const Sales: React.FC = () => {
               </Button>
             )}
           </div>
+          {editError && <EditError message={editError} />}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
             <div className="md:col-span-7 space-y-6">
               <Card title="1. Dados do Cliente">
@@ -773,6 +885,36 @@ export const Sales: React.FC = () => {
               </Card>
               <Card title="2. Pagamento & Obs">
                 <div className="space-y-4">
+                  {isEditing ? (
+                    <>
+                        <div className="grid grid-cols-2 gap-4 p-4 bg-wine-50 dark:bg-slate-700/50 rounded-lg border border-wine-100 dark:border-slate-600" data-testid="edit-payments">
+                          <div><p className="text-xs font-bold text-wine-ink dark:text-slate-300">Já pago</p><p className="text-lg font-black text-emerald-700 dark:text-emerald-400">{payments ? `R$ ${formatCurrency(paidAmount)}` : paymentsFailed ? '—' : 'Conferindo…'}</p></div>
+                          <div><p className="text-xs font-bold text-wine-ink dark:text-slate-300">A receber</p><p className="text-lg font-black text-amber-800 dark:text-amber-300">{payments ? `R$ ${formatCurrency(openAmount)}` : paymentsFailed ? '—' : 'Conferindo…'}</p></div>
+                          <p className="col-span-2 text-xs text-wine-ink dark:text-slate-300">O valor já pago não muda. A diferença vai para o saldo a receber.</p>
+                          {paymentsFailed && (
+                            <div className="col-span-2 space-y-2">
+                              <EditError message="Não foi possível conferir o que já foi pago. Sem isso a venda não pode ser salva." />
+                              <Button variant="outline" onClick={() => readPayments(editedSale!.id)}>Conferir de novo</Button>
+                            </div>
+                          )}
+                        </div>
+                      {editedSale!.paymentType !== 'PARTIAL' && (
+                        <Select label="Método de Pagamento" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
+                          {editPaymentOptions(paymentMethod).map(m => <option key={m} value={m}>{m}</option>)}
+                        </Select>
+                      )}
+                      {payments && openAmount > 0 && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <Select label="Método do saldo" value={balanceMethod} onChange={e => setRemainingPaymentMethod(e.target.value)}>
+                            {!balanceMethod && <option value="">Não informado</option>}
+                            {editPaymentOptions(balanceMethod).map(m => <option key={m} value={m}>{m}</option>)}
+                          </Select>
+                          {newBalance && <Input label="Vencimento do saldo" type="date" value={dueDate} onChange={e => setBalanceDueDate(e.target.value)} />}
+                          {payments.hasOpen && <p className="text-sm text-wine-ink dark:text-slate-300 self-end">{dueDate ? `Vencimento do saldo: ${formatDisplayDate(dueDate)}. ` : ''}Para mudar a data, use o Financeiro.</p>}
+                        </div>
+                      )}
+                    </>
+                  ) : (<>
                   <div className="flex items-center gap-4 mb-2">
                     <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-wine-700">
                       <input type="checkbox" className="rounded text-wine-900" checked={isPartialPayment} onChange={e => setIsPartialPayment(e.target.checked)} />
@@ -849,8 +991,10 @@ export const Sales: React.FC = () => {
                       )}
                     </div>
                   )}
+                  </>)}
                   <Input label="Desconto" type="number" min={0} max={subtotal} value={discount} onChange={e => setDiscount(Math.min(Math.max(0, Number(e.target.value) || 0), subtotal))} />
                   {discountAlert}
+                  {editProblem && <EditError message={editProblem} />}
                   <textarea className="w-full p-2 border rounded h-24" placeholder="Obs..." value={observations} onChange={e => setObservations(e.target.value)} />
                 </div>
               </Card>
@@ -860,12 +1004,13 @@ export const Sales: React.FC = () => {
                 <div className="space-y-4">
                   {cart.map(item => (
                     <div key={item.id} className="flex justify-between border-b pb-2">
-                      <span>{item.cartQty}x {item.name}</span>
+                      <span>{item.cartQty}x {item.name}{item.variantName && !item.name.includes(item.variantName) ? ` (${item.variantName})` : ''}</span>
                       <span>R$ {formatCurrency(item.price * item.cartQty)}</span>
                     </div>
                   ))}
                   <div className="flex justify-between font-bold text-xl pt-4"><span>Total</span><span>R$ {formatCurrency(total)}</span></div>
-                  <Button className="w-full h-14 text-lg font-bold" disabled={!!discountProblem} onClick={() => {
+                  <Button className="w-full h-14 text-lg font-bold" disabled={!!discountProblem || editBlocked} onClick={() => {
+                    setEditError('');
                     if (editingSaleId) {
                       if (!customerName || (deliveryType === 'DELIVERY' && !customerAddress)) return alertDialog('Preencha os dados do cliente.');
                       // A venda é gravada só na confirmação (evita processar duas vezes)
@@ -972,6 +1117,7 @@ export const Sales: React.FC = () => {
                     <div className="flex-1">
                       <p className="font-bold text-sm truncate">{item.name}</p>
                       {itemModelLabel(item.serviceSpecs) && <p className="text-xs text-wine-ink dark:text-slate-300 truncate">Modelo: {itemModelLabel(item.serviceSpecs)}</p>}
+                      {isEditing && item.variantName && <p className="text-xs text-wine-ink dark:text-slate-300 truncate">{item.variantName}</p>}
                       <div className="flex items-center gap-1 mt-1">
                         <span className="text-xs text-gray-500">R$</span>
                         <input
@@ -990,6 +1136,9 @@ export const Sales: React.FC = () => {
                       <button aria-label={`Remover ${item.name} do carrinho`} title="Remover do carrinho" onClick={() => removeFromCart(item.id)} className="inline-flex items-center justify-center w-8 h-8 text-red-600 dark:text-red-500"><Trash size={16} /></button>
                     </div>
                   </div>
+                  {isEditing && editLimit(item) !== null && item.cartQty >= editLimit(item)! && (
+                    <p role="status" className="text-xs text-amber-800 dark:text-amber-300">Máximo disponível: {editLimit(item)} (estoque + o que já está nesta venda).</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -1118,7 +1267,7 @@ export const Sales: React.FC = () => {
                   <>
                     <div><span className="font-bold">Entrada:</span> R$ {formatCurrency(lastSale.downPayment || 0)} ({lastSale.downPaymentMethod})</div>
                     <div>
-                      <span className="font-bold">Restante:</span> R$ {formatCurrency(lastSale.remainingAmount || 0)} ({lastSale.remainingPaymentMethod})
+                      <span className="font-bold">Restante:</span> R$ {formatCurrency(lastSale.remainingAmount || 0)}{lastSale.remainingPaymentMethod ? ` (${lastSale.remainingPaymentMethod})` : ''}
                       <span className="ml-1 font-bold italic">[{lastSale.remainingStatus === 'PAID' ? 'PAGO' : 'PENDENTE'}]</span>
                     </div>
                   </>

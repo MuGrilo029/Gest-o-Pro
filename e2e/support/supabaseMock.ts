@@ -506,7 +506,52 @@ const RPC: Record<string, RpcHandler> = {
     db.tables.sales = db.table('sales').filter(x => x.id !== sale.id);
     return { body: { sale_id: sale.id, estoque_devolvido: estoque, lancamentos: before - db.table('transactions').length, itens: items.length, ordens_producao: 0, entregas: 0, encomendas: 0 } };
   },
-  edit_sale_items: () => ({ body: null }),
+  // edit_sale (100), simplificada: diferença de estoque por produto/variação e saldo; o pago não muda.
+  edit_sale: (a, db) => {
+    const fail = (message: string, hint?: string, code = 'P0001', status = 400) => ({ status, body: { code, message, hint: hint ?? null } });
+    const uid = db.currentUserId!;
+    const role = db.members.find(m => m.storeId === db.activeStore[uid] && m.userId === uid)?.role;
+    if (!db.user()?.isPlatformAdmin && role !== 'OWNER' && role !== 'MANAGER') return fail('Apenas dono ou gerente pode editar a venda.', undefined, '42501', 403);
+    const sale = db.table('sales').find(x => x.id === a.p_sale);
+    if (!sale) return fail('Venda não encontrada.', undefined, 'P0002', 404);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const items: Row[] = a.p_items;
+    const data: Row = a.p_sale_data;
+    const income = db.table('transactions').filter(t => t.sale_id === sale.id && t.type === 'INCOME');
+    const paid = r2(income.filter(t => t.status === 'PAID').reduce((acc, t) => acc + Number(t.amount), 0));
+    if (Math.abs(a.p_expected.total - Number(sale.total)) > 0.01 || Math.abs(a.p_expected.paid - paid) > 0.01) {
+      return fail('A venda ou os pagamentos mudaram. Recarregue e edite de novo.', 'SALE_CHANGED');
+    }
+    const total = r2(items.reduce((acc, i) => acc + Number(i.quantity) * Number(i.unit_price), 0) - Number(data.discount || 0));
+    if (Math.abs(total - Number(data.total)) > 0.01) return fail(`O total da venda não confere com os itens (calculado: ${total}).`);
+    if (total < paid) return fail(`O novo total (${total}) fica abaixo do que já foi pago (${paid}).`, 'TOTAL_BELOW_PAID');
+    const deltas = new Map<string, number>();
+    const add = (list: Row[], sign: number) => list.filter(i => i.product_id && !i.by_order && i.category !== 'Serviços')
+      .forEach(i => { const k = `${i.product_id}/${i.variant_id || ''}`; deltas.set(k, (deltas.get(k) || 0) + sign * Number(i.quantity)); });
+    add(sale.sale_items || [], -1);
+    add(items, 1);
+    const changes = [...deltas].filter(([, delta]) => delta !== 0).map(([k, delta]) => {
+      const [productId, variantId] = k.split('/');
+      const product = db.table('products').find(p => p.id === productId)!;
+      return { product, variant: (product.variants || []).find((v: Row) => v.id === variantId), variantId, delta };
+    });
+    const short = changes.find(c => Number((c.variant ?? c.product).quantity) < c.delta);
+    if (short) return fail(`Estoque insuficiente para ${short.product.name}: disponível ${(short.variant ?? short.product).quantity}, necessário ${short.delta}.`, 'NO_STOCK');
+    for (const c of changes) {
+      c.product.quantity = Number(c.product.quantity) - c.delta;
+      if (c.variant) c.variant.quantity = Number(c.variant.quantity) - c.delta;
+    }
+    const open = r2(total - paid);
+    const pending = income.find(t => t.status !== 'PAID');
+    if (pending && open > 0) pending.amount = open;
+    else if (pending) db.tables.transactions = db.table('transactions').filter(t => t !== pending);
+    else if (open > 0 && income.length) {
+      db.table('transactions').push({ id: uuid(), sale_id: sale.id, description: 'Restante', amount: open, type: 'INCOME', status: 'PENDING', date: sale.date, due_date: data.due_date, payment_method: data.remaining_payment_method });
+    }
+    const { due_date: _due, ...header } = data;
+    Object.assign(sale, header, { total, sale_items: items.map(i => ({ id: uuid(), sale_id: sale.id, ...i })), ...(open > 0 ? { payment_type: 'PARTIAL', down_payment: paid, remaining_amount: open, remaining_status: 'PENDING' } : {}) });
+    return { body: { sale_id: sale.id, total, paid, open, stock: changes.map(c => ({ product_id: c.product.id, variant_id: c.variantId || null, name: c.product.name, delta: c.delta })), warnings: [] } };
+  },
   start_self_trial: (a, db) => {
     const uid = db.currentUserId;
     if (!uid) return { status: 400, body: { message: 'Faça login para enviar o cadastro.' } };
