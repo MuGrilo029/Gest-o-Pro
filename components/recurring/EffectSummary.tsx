@@ -14,7 +14,7 @@ const REASONS: Record<KeptReason, string> = {
 const bills = (n: number) => (n === 1 ? '1 conta' : `${n} contas`);
 
 /** O que a mudança faz em cada conta, antes de confirmar. */
-export const EffectSummary: React.FC<{ effect: ChangeEffect; action: 'UPDATE' | 'END'; nextYear: number; keepsDate?: boolean; mobile?: boolean }> = ({ effect, action, nextYear, keepsDate, mobile }) => {
+export const EffectSummary: React.FC<{ effect: ChangeEffect; action: 'UPDATE' | 'END' | 'DELETE'; nextYear: number; keepsDate?: boolean; mobile?: boolean }> = ({ effect, action, nextYear, keepsDate, mobile }) => {
   const nothingNow = !effect.updated && !effect.removed && !effect.created;
   const born = effect.nextYear > 0;
   return (
@@ -22,6 +22,7 @@ export const EffectSummary: React.FC<{ effect: ChangeEffect; action: 'UPDATE' | 
       <Notice kind="info" mobile={mobile}>
         {action === 'UPDATE' && nothingNow && <p className="font-semibold">{`0 contas agora${born ? `; as de ${nextYear} nascem com o novo valor.` : '.'}`}</p>}
         {action === 'END' && nothingNow && <p className="font-semibold">Nenhuma conta muda agora.</p>}
+        {action === 'DELETE' && nothingNow && <p className="font-semibold">Nenhum lançamento será apagado.</p>}
         {effect.updated > 0 && <p className="font-semibold">{`${bills(effect.updated)} em aberto ${effect.updated === 1 ? 'muda' : 'mudam'}${effect.effectiveMonth ? `, a partir de ${monthLabel(effect.effectiveMonth)}` : ''}.`}</p>}
         {effect.removed > 0 && <p className="font-semibold">{`${bills(effect.removed)} em aberto ${effect.removed === 1 ? 'será removida' : 'serão removidas'}.`}</p>}
         {effect.created > 0 && <p className="font-semibold">{`${bills(effect.created)} ${effect.created === 1 ? 'será criada' : 'serão criadas'} agora.`}</p>}

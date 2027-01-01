@@ -542,7 +542,7 @@ export const MobileFinancial: React.FC<MobileFinancialProps> = ({ type }) => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-3">
-              <BillRuleNotice link={billRule} mobile disabled={isSaving || isUploading} onChangeNext={openRuleEdit} onDeleteFuture={openRuleDelete} />
+              <BillRuleNotice link={billRule} mobile disabled={isSaving || isUploading} onChangeNext={openRuleEdit} onDeleteRule={openRuleDelete} />
               <label className="block text-xs text-slate-300 space-y-1">
                 <span>Descrição *</span>
                 <input

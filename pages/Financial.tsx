@@ -1217,7 +1217,7 @@ export const Financial: React.FC<{ type: 'PAYABLES' | 'RECEIVABLES' | 'BOLETOS' 
 
           {billRule && (
             <div className="md:col-span-2">
-              <BillRuleNotice link={billRule} disabled={isSaving || isUploading} onChangeNext={openRuleEdit} onDeleteFuture={openRuleDelete} />
+              <BillRuleNotice link={billRule} disabled={isSaving || isUploading} onChangeNext={openRuleEdit} onDeleteRule={openRuleDelete} />
             </div>
           )}
 
