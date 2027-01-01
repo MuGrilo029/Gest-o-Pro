@@ -167,7 +167,7 @@ const MobileAppInner: React.FC<MobileAppProps> = ({
         downPaymentMethod: saleData.downPaymentMethod,
         remainingAmount: saleData.remainingAmount,
         remainingPaymentMethod: saleData.remainingPaymentMethod,
-        remainingStatus: saleData.remainingStatus || 'PAID',
+        remainingStatus: saleData.remainingStatus,
         status: 'COMPLETED',
         observations: saleData.observations || '',
         deliveryDate: saleData.deliveryDate,

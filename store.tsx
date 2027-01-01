@@ -1298,6 +1298,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       total,
       downPayment: partial ? downPayment : s.downPayment,
       remainingAmount: partial ? roundMoney(total - downPayment) : 0,
+      // Sem a situação do restante, o create_sale grava o cabeçalho PAID e o lançamento PENDING: a edição trava.
+      remainingStatus: partial ? s.remainingStatus || 'PENDING' : s.remainingStatus,
       cardFeeAmount: roundMoney(Number(s.cardFeeAmount) || 0),
     };
 
