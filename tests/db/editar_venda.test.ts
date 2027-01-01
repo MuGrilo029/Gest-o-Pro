@@ -368,3 +368,226 @@ describe('prévia e registros ligados', () => {
     expect(fee.map(f => Number(f.amount))).toEqual([3]);
   });
 });
+
+const orders = async (id: string) => (await t.sql(`SELECT quantity, status FROM orders WHERE sale_id = $1 ORDER BY quantity`, [id])).map(o => `${o.status}:${o.quantity}`);
+const flags = async (id: string) => (await t.sql(`SELECT quantity, by_order FROM sale_items WHERE sale_id = $1 ORDER BY by_order, quantity`, [id]))
+  .map(i => `${i.by_order ? 'enc' : 'est'}:${i.quantity}`);
+
+describe('by_order não é confiado ao cliente', () => {
+  it('forjado em item novo e em item existente com estoque: vira falso, baixa estoque e não gera encomenda', async () => {
+    const a = await product(10), b = await product(10);
+    const id = await sale([line(a, 1)]);
+    await edit(ownerA, id, [line(a, 3, 100, { by_order: true }), line(b, 2, 100, { by_order: true })]);
+    expect([await stock(a), await stock(b)]).toEqual([[7], [8]]);
+    expect(await orders(id)).toEqual([]);
+    expect(await flags(id)).toEqual(['est:2', 'est:3']);
+  });
+
+  it('item novo sem saldo vira encomenda mesmo com a flag falsa; encomenda que vira estoque baixa o saldo', async () => {
+    const a = await product(10), b = await product(0);
+    const id = await sale([line(a, 1)]);
+    await edit(ownerA, id, [line(a, 1), line(b, 2, 100, { by_order: false })]);
+    expect(await orders(id)).toEqual(['PENDING:2']);
+    await t.sql(`UPDATE products SET quantity = 5 WHERE id = $1`, [b]);
+    await edit(ownerA, id, [line(a, 1), line(b, 2, 100, { by_order: false })]);
+    expect([await stock(b), await orders(id)]).toEqual([[3], []]);
+  });
+
+  it('linhas repetidas: cada uma mantém a sua flag e não dá para converter estoque em encomenda', async () => {
+    const pid = await product(2);
+    const id = await sale([line(pid, 2), line(pid, 1)]);
+    expect(await flags(id)).toEqual(['est:2', 'enc:1']);
+    for (const items of [[line(pid, 2), line(pid, 1)], [line(pid, 2, 100, { by_order: false }), line(pid, 1, 100, { by_order: true })]]) {
+      await edit(ownerA, id, items);
+      expect([await flags(id), await stock(pid), await orders(id)]).toEqual([['est:2', 'enc:1'], [0], ['PENDING:1']]);
+    }
+    const e = await error(edit(ownerA, id, [line(pid, 3, 100, { by_order: true })]));
+    expect(e.message).toMatch(/estoque em encomenda/);
+  });
+
+  it('reduzir e remover encomenda pendente', async () => {
+    const pid = await product(0), other = await product();
+    const id = await sale([line(pid, 3), line(other, 1)], { down_payment: 10 });
+    await edit(ownerA, id, [line(pid, 1), line(other, 1)]);
+    expect(await orders(id)).toEqual(['PENDING:1']);
+    await edit(ownerA, id, [line(other, 1)]);
+    expect([await orders(id), await stock(pid)]).toEqual([[], [0]]);
+  });
+
+  it('módulo de Encomendas desligado: avisa que não registrou a encomenda', async () => {
+    const pid = await product(0);
+    const id = await sale([line(pid, 1)]);
+    await t.sql(`DELETE FROM orders WHERE sale_id = $1`, [id]);
+    await t.sql(`INSERT INTO store_module_overrides (store_id, module_key, action, reason) VALUES ($1, 'orders', 'revoke', 'teste')`, [storeA]);
+    try {
+      const r = await edit(ownerA, id, [line(pid, 2)]);
+      expect(r.warnings.join()).toMatch(/encomenda de Sofá não foi registrada/);
+      expect(await orders(id)).toEqual([]);
+    } finally {
+      await t.sql(`DELETE FROM store_module_overrides WHERE store_id = $1`, [storeA]);
+    }
+  });
+});
+
+describe('variação e produto inválidos', () => {
+  const FOREIGN = '33333333-3333-4333-8333-333333333333';
+
+  it('variação de outro produto ou loja é recusada, mesmo sem diferença de estoque', async () => {
+    const pid = await product(0), base = await product();
+    const id = await sale([line(base, 1)]);
+    const e = await error(edit(ownerA, id, [line(base, 1), line(pid, 1, 100, { variant_id: FOREIGN })]));
+    expect(e.message).toMatch(/não pertence ao produto/);
+  });
+
+  it('variação removida do produto: devolve ao total, mantém [] e não deixa aumentar', async () => {
+    const pid = await product(10, [6, 4]);
+    const id = await sale([azul(pid, 2)], { down_payment: 10 });
+    await t.sql(`UPDATE products SET variants = '[]'::jsonb WHERE id = $1`, [pid]);
+    expect((await error(edit(ownerA, id, [azul(pid, 3)]))).hint).toBe('NO_STOCK');
+    const r = await edit(ownerA, id, [azul(pid, 1)]);
+    expect(r.warnings.join()).toMatch(/não existe mais/);
+    const [p] = await t.sql(`SELECT quantity, variants FROM products WHERE id = $1`, [pid]);
+    expect([p.quantity, p.variants]).toEqual([9, []]);
+  });
+
+  it('produto com variações exige a variação para item novo ou aumento; item antigo sem ela segue editável', async () => {
+    const pid = await product(10), base = await product();
+    const id = await sale([line(pid, 2)], { down_payment: 10 });
+    await t.sql(`UPDATE products SET variants = $2::jsonb WHERE id = $1`, [pid, JSON.stringify([{ id: V1, name: 'Azul', quantity: 8 }])]);
+    await edit(ownerA, id, [line(pid, 2, 150)]);
+    expect((await error(edit(ownerA, id, [line(pid, 3, 150)]))).message).toMatch(/Escolha a variação/);
+    const other = await sale([line(base, 1)]);
+    expect((await error(edit(ownerA, other, [line(base, 1), line(pid, 1)]))).message).toMatch(/Escolha a variação/);
+    await edit(ownerA, id, [line(pid, 1, 150)]);
+    expect(await stock(pid)).toEqual([9, 8]);
+  });
+
+  it('produto que saiu da loja: recusa em vez de pular o estoque', async () => {
+    const pid = await product();
+    const id = await sale([line(pid, 2), line(await product(), 1)], { down_payment: 10 });
+    await t.sql(`UPDATE products SET store_id = $2 WHERE id = $1`, [pid, storeB]);
+    expect((await error(edit(ownerA, id, [line(null, 1)]))).hint).toBe('NO_STOCK');
+  });
+
+  it('anônimo não tem EXECUTE', async () => {
+    const [r] = await t.sql(`SELECT has_function_privilege('anon', 'public.edit_sale(uuid,jsonb,jsonb,jsonb,boolean)', 'EXECUTE') a,
+                                    has_function_privilege('authenticated', 'public.edit_sale(uuid,jsonb,jsonb,jsonb,boolean)', 'EXECUTE') u`);
+    expect([r.a, r.u]).toEqual([false, true]);
+  });
+
+  it('dry_run não altera as variações', async () => {
+    const pid = await product(10, [6, 4]);
+    const id = await sale([azul(pid, 2)]);
+    const before = await snapshot(id, pid);
+    const r = await edit(ownerA, id, [preto(pid, 3)], {}, { dry: true });
+    expect(r.stock.map((x: any) => x.delta).sort()).toEqual([-2, 3]);
+    expect(await snapshot(id, pid)).toBe(before);
+  });
+
+  it('troca a especificação e reduz a OS pendente, na mesma linha', async () => {
+    const svc = (q: number, specs: string) => ({ product_name: 'Estofado', quantity: q, unit_price: 100, category: 'Serviços', service_specs: specs });
+    const id = await sale([svc(3, 'couro')], { down_payment: 10 });
+    const po = async () => await t.sql(`SELECT id, quantity, specs FROM production_orders WHERE sale_id = $1`, [id]);
+    const [first] = await po();
+    await edit(ownerA, id, [svc(3, 'linho')]);
+    expect(await po()).toEqual([{ id: first.id, quantity: 3, specs: 'linho' }]);
+    await edit(ownerA, id, [svc(1, 'linho')]);
+    expect(await po()).toEqual([{ id: first.id, quantity: 1, specs: 'linho' }]);
+  });
+});
+
+describe('dinheiro', () => {
+  it('centavos e desconto', async () => {
+    const pid = await product();
+    const id = await sale([line(pid, 3, 33.33)], { down_payment: 0.01 });
+    const r = await edit(ownerA, id, [line(pid, 3, 33.37)], { discount: 0.1, total: 100.01 });
+    expect([r.total, r.paid, r.open]).toEqual([100.01, 0.01, 100]);
+    expect(await amounts(id)).toEqual(['PAID:0.01', 'PENDING:100']);
+    expect((await error(edit(ownerA, id, [line(pid, 1, 10)], { discount: 10.5 }))).message).toMatch(/desconto/);
+  });
+
+  it('parcela vencida (LATE) é aberta; cancelada não é tocada nem recobrada', async () => {
+    const pid = await product();
+    const id = await sale([line(pid, 2)], { down_payment: 50 });
+    await t.sql(`UPDATE transactions SET status = 'LATE' WHERE sale_id = $1 AND status = 'PENDING'`, [id]);
+    await edit(ownerA, id, [line(pid, 3)]);
+    expect(await amounts(id)).toEqual(['LATE:250', 'PAID:50']);
+    await t.sql(`UPDATE transactions SET status = 'CANCELED' WHERE sale_id = $1 AND status = 'LATE'`, [id]);
+    await edit(ownerA, id, [line(pid, 3)], { customer_name: 'Ana' });
+    expect(await amounts(id)).toEqual(['CANCELED:250', 'PAID:50']);
+    await edit(ownerA, id, [line(pid, 4)]);
+    expect(await amounts(id)).toEqual(['CANCELED:250', 'PAID:50', 'PENDING:100']);
+    const r = await edit(ownerA, id, [line(pid, 2)]);
+    expect(await amounts(id)).toEqual(['CANCELED:250', 'PAID:50']);
+    expect(r.warnings.join()).toMatch(/Parte da redução/);
+  });
+
+  it('baixa parcial (linha paga + restante aberto): a paga fica', async () => {
+    const pid = await product();
+    const id = await sale([line(pid, 3)], { down_payment: 100 });
+    await t.sql(`INSERT INTO transactions (store_id, sale_id, description, amount, type, category, status)
+                 VALUES ($1, $2, 'Restante', 80, 'INCOME', 'Vendas', 'PAID')`, [storeA, id]);
+    await t.sql(`UPDATE transactions SET amount = 120 WHERE sale_id = $1 AND status = 'PENDING'`, [id]);
+    const r = await edit(ownerA, id, [line(pid, 2)]);
+    expect([r.paid, r.open]).toEqual([180, 20]);
+    expect(await amounts(id)).toEqual(['PAID:80', 'PAID:100', 'PENDING:20']);
+  });
+
+  it('sem due_date usa hoje; com data de entrega usa a entrega', async () => {
+    const pid = await product();
+    const a = await sale([line(pid, 1)]), b = await sale([line(pid, 1)]);
+    await edit(ownerA, a, [line(pid, 2)]);
+    await edit(ownerA, b, [line(pid, 2)], { delivery_date: '2027-03-15' });
+    const due = async (id: string) => (await txs(id)).find(x => x[1] === 'PENDING')![2];
+    expect(await due(a)).toBe((await t.sql(`SELECT CURRENT_DATE::text d`))[0].d);
+    expect(await due(b)).toBe('2027-03-15');
+  });
+
+  it('venda antiga sem lançamento: cobra só o acréscimo, sem recobrar o restante antigo em edições seguidas', async () => {
+    const pid = await product();
+    const id = await sale([line(pid, 3)], { down_payment: 100 });
+    await t.sql(`DELETE FROM transactions WHERE sale_id = $1`, [id]);
+    // A prévia dispensa p_expected e devolve o 'paid' que a gravação confere.
+    const preview = await edit(ownerA, id, [line(pid, 4)], {}, { dry: true, expected: {} });
+    expect([preview.paid, preview.open]).toEqual([100, 300]);
+    expect((await error(edit(ownerA, id, [line(pid, 4)], {}, { expected: { total: 300, paid: 0 } }))).hint).toBe('SALE_CHANGED');
+    const r = await edit(ownerA, id, [line(pid, 4)], {}, { expected: { total: 300, paid: preview.paid } });
+    expect(r.warnings.join()).toMatch(/só da diferença/);
+    expect(await amounts(id)).toEqual(['PENDING:100']);
+    expect(await header(id)).toEqual([400, 'PARTIAL', 100, 300, 'PENDING']);
+
+    await edit(ownerA, id, [line(pid, 5)], {}, { expected: { total: 400, paid: 100 } });
+    expect(await amounts(id)).toEqual(['PENDING:200']);
+    await t.sql(`UPDATE transactions SET status = 'PAID' WHERE sale_id = $1`, [id]);
+    const e = await error(edit(ownerA, id, [line(pid, 2)], {}, { expected: { total: 500, paid: 300 } }));
+    expect(e.hint).toBe('TOTAL_BELOW_PAID');
+    await edit(ownerA, id, [line(pid, 6)], {}, { expected: { total: 500, paid: 300 } });
+    expect(await amounts(id)).toEqual(['PAID:200', 'PENDING:100']);
+    expect(await header(id)).toEqual([600, 'PARTIAL', 100, 500, 'PENDING']);
+  });
+
+  it('venda antiga sem lançamento: redução só avisa', async () => {
+    const pid = await product();
+    const id = await sale([line(pid, 3)], { down_payment: 100 });
+    await t.sql(`DELETE FROM transactions WHERE sale_id = $1`, [id]);
+    const r = await edit(ownerA, id, [line(pid, 2)], {}, { expected: { total: 300, paid: 100 } });
+    expect(r.warnings.join()).toMatch(/Financeiro não foi alterado/);
+    expect(await amounts(id)).toEqual([]);
+    expect(await header(id)).toEqual([200, 'PARTIAL', 100, 100, 'PENDING']);
+  });
+
+  it.each([['DELETE', 2], ['INSERT', 4]] as const)('falha no %s da cobrança desfaz tudo', async (op, qty) => {
+    const pid = await product();
+    const id = await sale([line(pid, 3)], op === 'DELETE' ? { down_payment: 200 } : {});
+    await t.sql(`CREATE FUNCTION public.tg_boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$`);
+    await t.sql(`CREATE TRIGGER boom BEFORE ${op} ON transactions FOR EACH ROW EXECUTE FUNCTION public.tg_boom()`);
+    try {
+      const before = await snapshot(id, pid);
+      expect((await error(edit(ownerA, id, [line(pid, qty)]))).message).toMatch(/boom/);
+      expect(await snapshot(id, pid)).toBe(before);
+    } finally {
+      await t.sql(`DROP TRIGGER boom ON transactions`);
+      await t.sql(`DROP FUNCTION public.tg_boom()`);
+    }
+  });
+});
