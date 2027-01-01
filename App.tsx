@@ -1,8 +1,8 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppProvider, useAppStore } from './store';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { readClosedSections, writeClosedSections, toggleClosed } from './lib/sidebarSections';
-import { DESKTOP_QUERY, initialMobileMode } from './lib/viewMode';
+import { initialMobileMode, isComputer, subscribeComputer } from './lib/viewMode';
 import { StoreProvider, useStore } from './contexts/StoreContext';
 import { PushNotificationProvider } from './components/PushNotificationProvider';
 import { AppView } from './types';
@@ -229,8 +229,10 @@ const AppContent: React.FC = () => {
 
   const [isMobileMode, setIsMobileMode] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return initialMobileMode(localStorage.getItem('COM_STILLO_VIEW_MODE'), window.innerWidth, !!window.matchMedia?.(DESKTOP_QUERY).matches);
+    return initialMobileMode(localStorage.getItem('COM_STILLO_VIEW_MODE'), window.innerWidth, isComputer());
   });
+
+  const computer = useSyncExternalStore(subscribeComputer, isComputer, () => false);
 
   const handleToggleMobileMode = (val: boolean) => {
     setIsMobileMode(val);
@@ -590,15 +592,17 @@ const AppContent: React.FC = () => {
               </button>
             )}
             {!isSuperAdminMode && <SupportButton />}
-            {/* Só celular, tablet e janela estreita: no computador não há modo mobile (mesma regra de DESKTOP_QUERY). */}
-            <button
-              onClick={() => handleToggleMobileMode(true)}
-              className="[@media(min-width:768px)_and_(pointer:fine)]:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-red-950 via-wine-900 to-rose-900 text-white hover:from-red-900 hover:to-rose-800 text-xs font-bold shadow-md shadow-red-950/40 transition-all active:scale-95 border border-rose-700/40"
-              title="Alternar para visualização Mobile-First"
-            >
-              <Smartphone size={15} />
-              <span className="hidden sm:inline">Modo Mobile</span>
-            </button>
+            {/* Só celular, tablet e janela estreita: no computador não há modo mobile (isComputer). */}
+            {!computer && (
+              <button
+                onClick={() => handleToggleMobileMode(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-red-950 via-wine-900 to-rose-900 text-white hover:from-red-900 hover:to-rose-800 text-xs font-bold shadow-md shadow-red-950/40 transition-all active:scale-95 border border-rose-700/40"
+                title="Alternar para visualização Mobile-First"
+              >
+                <Smartphone size={15} />
+                <span className="hidden sm:inline">Modo Mobile</span>
+              </button>
+            )}
 
             <button
               onClick={() => {

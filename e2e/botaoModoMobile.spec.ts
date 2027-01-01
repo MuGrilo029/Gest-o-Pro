@@ -61,3 +61,40 @@ test.describe('celular deitado (toque, mais de 768px)', () => {
     await expect(navMobile(page)).toBeVisible();
   });
 });
+
+// Tablet com mouse/trackpad: tela larga e ponteiro fino, mas segue como antes.
+const tablets = [
+  { nome: 'Android', userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/140.0 Safari/537.36' },
+  { nome: 'iPadOS (Macintosh)', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15' },
+];
+for (const { nome, userAgent } of tablets) {
+  test.describe(`tablet ${nome} com mouse`, () => {
+    test.use({ userAgent, viewport: { width: 1180, height: 820 } });
+    test.beforeEach(({ page }) =>
+      page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 })));
+
+    test('mostra o botão e ele leva ao mobile', async ({ page }) => {
+      await login(page, 'owner');
+      await botao(page).click();
+      await expect(navMobile(page)).toBeVisible();
+    });
+
+    test('"mobile" gravado continua valendo', async ({ page }) => {
+      await gravar(page, 'mobile');
+      await login(page, 'owner');
+      await expect(navMobile(page)).toBeVisible();
+    });
+  });
+}
+
+test.describe('notebook Windows com tela de toque', () => {
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 10 })));
+
+  test('continua sendo computador: sem botão, ignora "mobile" gravado', async ({ page }) => {
+    await gravar(page, 'mobile');
+    await login(page, 'owner');
+    await expect(page.getByTitle('Sincronizar Dados')).toBeVisible();
+    await expect(botao(page)).toHaveCount(0);
+  });
+});
