@@ -31,7 +31,7 @@ import { useStore } from '../contexts/StoreContext';
 
 
 export const SalesHistory: React.FC = () => {
-    const { sales, products, transactions, updateSale, deleteSale, companySettings, setEditingSaleId, navigateTo } = useAppStore();
+    const { sales, products, transactions, deleteSale, companySettings, setEditingSaleId, navigateTo } = useAppStore();
 
     const { canAccessView } = useStore();
 
@@ -268,7 +268,7 @@ export const SalesHistory: React.FC = () => {
                                             >
                                                 <Eye size={16} />
                                             </button>
-                                            {/* Editar venda: só dono/gerente (edit_sale_items e o gatilho da 059 recusam o vendedor). */}
+                                            {/* Editar venda: só dono/gerente (o edit_sale recusa o vendedor). */}
                                             <ManagerOnly>
                                             <button
                                                 onClick={() => handleEditSale(sale)}
