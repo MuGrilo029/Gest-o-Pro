@@ -8,7 +8,9 @@
 --   * financeiro: receita PAGA não muda. Só a diferença (total novo - anterior) vai para a última parcela em aberto
 --     (PENDING ou LATE; redução maior que ela segue para a anterior; parcela zerada é apagada). Sem parcela em
 --     aberto, cria uma pendente. Não consolida. Outros status não são tocados;
---   * venda antiga sem lançamento: aumento cria 'Diferença Venda #' só do acréscimo; redução só avisa;
+--   * itens e valor só mudam se o Financeiro confere com a venda: lançamentos PENDING/LATE/PAID somam o total e o
+--     cabeçalho não indica mais pago do que eles. Senão (venda sem lançamento, lançamento apagado, criado à mão,
+--     outro status), LOCKED: só nome e dados do cliente mudam;
 --   * novo total abaixo do já pago: recusado;
 --   * taxa de cartão já lançada fica como está;
 --   * item entregue (ou em rota) e OS concluída ou em produção não são removidos nem reduzidos; encomenda já pedida
@@ -31,17 +33,17 @@ DECLARE
   s public.sales%ROWTYPE;
   n public.sales%ROWTYPE;
   v_short text;
-  m_orders boolean; m_financial boolean; m_production boolean; m_deliveries boolean;
+  m_orders boolean; m_production boolean; m_deliveries boolean;
   v_old jsonb; v_new jsonb := '[]'::jsonb;
   it jsonb; v_pid uuid; v_vid uuid; v_service boolean; v_by_order boolean; v_qty numeric; v_price numeric; v_key text;
   v_prod record;
   v_subtotal numeric := 0; v_total numeric; v_discount numeric;
-  v_has_tx boolean; v_paid numeric; v_open_sum numeric; v_paid_ref numeric; v_open numeric; v_diff numeric; v_cut numeric;
+  v_has_tx boolean; v_paid numeric; v_paid_ref numeric; v_open numeric; v_diff numeric; v_cut numeric;
   r record; d record; v_po uuid; v_left int; v_cut_qty int; v_delivery uuid;
   v_delivered boolean; v_ready text; v_ready_changed boolean; v_delivery_switched_on boolean;
   v_names text;
   v_used int[] := '{}'; v_ord int; v_flag boolean; v_old_flag boolean; v_new_key boolean;
-  v_legacy boolean; v_diff_rows boolean;
+  v_header_paid numeric; v_covered numeric; v_fin_ok boolean; v_changed boolean;
   v_due date;
   v_stock jsonb := '[]'::jsonb;
   v_warn text[] := '{}';
@@ -67,7 +69,6 @@ BEGIN
 
   v_short := left(p_sale::text, 4);
   m_orders := public._store_module_on(s.store_id, 'orders');
-  m_financial := public._store_module_on(s.store_id, 'financial');
   m_production := public._store_module_on(s.store_id, 'production');
   m_deliveries := public._store_module_on(s.store_id, 'deliveries');
 
@@ -75,7 +76,7 @@ BEGIN
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
            'product_id', si.product_id, 'variant_id', si.variant_id, 'variant_name', si.variant_name,
            'product_name', si.product_name, 'quantity', si.quantity, 'by_order', COALESCE(si.by_order, false),
-           'specs', COALESCE(si.service_specs, ''), 'svc', x.svc,
+           'specs', COALESCE(si.service_specs, ''), 'unit_price', si.unit_price, 'svc', x.svc,
            'k', COALESCE(si.product_id::text || '/' || COALESCE(si.variant_id::text, ''), 'n:' || si.product_name))), '[]'::jsonb)
     INTO v_old
     FROM public.sale_items si
@@ -96,20 +97,24 @@ BEGIN
     v_pid := NULLIF(it->>'product_id', '')::uuid;
     -- Serviço guarda o produto de origem, se for desta loja; nunca mexe em estoque.
     IF v_service AND NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = v_pid AND p.store_id = s.store_id) THEN v_pid := NULL; END IF;
-    v_vid := CASE WHEN v_pid IS NULL THEN NULL ELSE NULLIF(it->>'variant_id', '')::uuid END;
+    v_vid := NULLIF(it->>'variant_id', '')::uuid;
     v_key := COALESCE(v_pid::text || '/' || COALESCE(v_vid::text, ''), 'n:' || COALESCE(NULLIF(it->>'product_name', ''), 'Item sem nome'));
+    -- Variação que ainda não estava neste item tem de ser do produto desta loja (serviço também, com ou sem estoque).
+    IF v_vid IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_old) o WHERE o->>'k' = v_key AND o->>'variant_id' = v_vid::text)
+       AND NOT EXISTS (
+         SELECT 1 FROM public.products p
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.variants) = 'array' THEN p.variants ELSE '[]'::jsonb END) v
+          WHERE p.id = v_pid AND p.store_id = s.store_id AND v->>'id' = v_vid::text) THEN
+      RAISE EXCEPTION 'A variação escolhida não pertence ao produto.';
+    END IF;
+    IF v_pid IS NULL THEN v_vid := NULL; END IF;
+
     v_by_order := false;
     IF v_pid IS NOT NULL AND NOT v_service THEN
-      SELECT p.quantity, p.variants INTO v_prod FROM public.products p WHERE p.id = v_pid AND p.store_id = s.store_id;
+      SELECT p.quantity INTO v_prod FROM public.products p WHERE p.id = v_pid AND p.store_id = s.store_id;
       IF NOT FOUND THEN RAISE EXCEPTION 'Produto não pertence a esta loja.' USING ERRCODE = '42501'; END IF;
       v_new_key := NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_old) o WHERE o->>'k' = v_key);
-      -- Variação nova na venda tem de ser do produto (mesmo sem diferença de estoque).
-      IF v_vid IS NOT NULL AND v_new_key AND NOT EXISTS (
-           SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_prod.variants) = 'array' THEN v_prod.variants ELSE '[]'::jsonb END) v
-            WHERE v->>'id' = v_vid::text) THEN
-        RAISE EXCEPTION 'A variação escolhida não pertence ao produto.';
-      END IF;
-
       IF v_new_key THEN
         -- Inclusão: encomenda só com o módulo e sem saldo; o pedido do cliente não vale.
         v_by_order := m_orders AND COALESCE(v_prod.quantity, 0) <= 0;
@@ -173,20 +178,18 @@ BEGIN
   PERFORM 1 FROM public.transactions t WHERE t.sale_id = p_sale AND t.store_id = s.store_id FOR UPDATE;
   SELECT count(*) > 0,
          COALESCE(sum(t.amount) FILTER (WHERE upper(COALESCE(t.status, '')) = 'PAID'), 0),
-         COALESCE(sum(t.amount) FILTER (WHERE upper(COALESCE(t.status, '')) IN ('PENDING', 'LATE')), 0)
-    INTO v_has_tx, v_paid, v_open_sum
+         COALESCE(sum(t.amount) FILTER (WHERE upper(COALESCE(t.status, '')) IN ('PENDING', 'LATE', 'PAID')), 0)
+    INTO v_has_tx, v_paid, v_covered
     FROM public.transactions t WHERE t.sale_id = p_sale AND t.store_id = s.store_id AND t.type = 'INCOME';
 
-  -- Venda antiga: nenhum lançamento, ou só as diferenças criadas por esta função. O pago antigo está no cabeçalho.
-  SELECT NOT EXISTS (SELECT 1 FROM public.transactions t WHERE t.sale_id = p_sale AND t.store_id = s.store_id
-                      AND t.type = 'INCOME' AND t.description NOT LIKE 'Diferença Venda #%') INTO v_legacy;
-  v_paid_ref := CASE
-    WHEN NOT v_legacy THEN v_paid
-    WHEN v_has_tx THEN v_paid + COALESCE(s.down_payment, 0)
+  -- Pago de referência: o maior entre os lançamentos pagos e o que o cabeçalho indica (recusa a mais, nunca a menos).
+  v_header_paid := CASE
     WHEN s.payment_type = 'PARTIAL' THEN COALESCE(s.down_payment, 0)
          + CASE WHEN s.remaining_status = 'PAID' THEN COALESCE(s.remaining_amount, 0) ELSE 0 END
     ELSE CASE WHEN s.remaining_status = 'PENDING' THEN 0 ELSE s.total END
   END;
+  v_paid_ref := GREATEST(v_paid, v_header_paid);
+  v_fin_ok := v_has_tx AND abs(v_covered - s.total) <= 0.01 AND v_header_paid <= v_paid + 0.01;
 
   IF NOT COALESCE(p_dry_run, false) AND (
        NOT COALESCE(abs((p_expected->>'total')::numeric - s.total) <= 0.01, false)
@@ -194,7 +197,24 @@ BEGIN
     RAISE EXCEPTION 'A venda ou os pagamentos mudaram. Recarregue e edite de novo.' USING HINT = 'SALE_CHANGED';
   END IF;
 
-  IF v_total < v_paid_ref - 0.005 THEN
+  -- Itens ou desconto mudaram? Sem mudança, o valor gravado fica como está.
+  v_changed := abs(v_discount - COALESCE(s.discount, 0)) > 0.005 OR
+    (SELECT jsonb_agg(x ORDER BY x) FROM (SELECT jsonb_build_array(o->>'k', o->'quantity', o->'unit_price', o->>'specs', o->'by_order') AS x
+                                            FROM jsonb_array_elements(v_old) o) a)
+    IS DISTINCT FROM
+    (SELECT jsonb_agg(x ORDER BY x) FROM (SELECT jsonb_build_array(e->>'k', e->'quantity', e->'unit_price', e->>'specs', e->'by_order') AS x
+                                            FROM jsonb_array_elements(v_new) e) b);
+  IF NOT v_changed THEN
+    v_total := s.total;
+    v_discount := COALESCE(s.discount, 0);
+  ELSIF NOT v_fin_ok THEN
+    RAISE EXCEPTION '%: só nome e dados do cliente podem ser editados.',
+      CASE WHEN v_has_tx THEN 'O Financeiro desta venda não confere com ela' ELSE 'Esta venda não tem lançamento no Financeiro' END
+      USING HINT = 'LOCKED';
+  END IF;
+  IF NOT v_fin_ok THEN v_warn := v_warn || 'Nesta venda só nome e dados do cliente podem ser editados.'::text; END IF;
+
+  IF v_changed AND v_total < v_paid_ref - 0.005 THEN
     RAISE EXCEPTION 'O novo total (%) fica abaixo do que já foi pago (%).', v_total, round(v_paid_ref, 2)
       USING HINT = 'TOTAL_BELOW_PAID';
   END IF;
@@ -515,8 +535,7 @@ BEGIN
 
   -- Financeiro: parcelas pagas intactas; só a diferença do total mexe nas abertas, da última para a primeira.
   v_diff := round(v_total - s.total, 2);
-  v_diff_rows := v_legacy AND v_has_tx;
-  IF v_diff <> 0 AND (v_has_tx OR (m_financial AND v_diff > 0)) THEN
+  IF v_diff <> 0 THEN
     IF EXISTS (SELECT 1 FROM public.transactions t WHERE t.sale_id = p_sale AND t.store_id = s.store_id AND t.type = 'INCOME'
                 AND upper(COALESCE(t.status, '')) IN ('PENDING', 'LATE')
                 AND (COALESCE(t.paid_amount, 0) > 0
@@ -549,17 +568,9 @@ BEGIN
     IF v_diff > 0 AND v_cut > 0 THEN
       v_due := COALESCE(NULLIF(v_data->>'due_date', '')::date, n.delivery_date, CURRENT_DATE);
       INSERT INTO public.transactions (store_id, sale_id, description, amount, type, category, date, due_date, status, payment_method)
-      VALUES (s.store_id, p_sale, CASE WHEN v_legacy THEN 'Diferença' ELSE 'Restante' END || ' Venda #' || v_short || ' - ' || n.customer_name,
+      VALUES (s.store_id, p_sale, 'Restante Venda #' || v_short || ' - ' || n.customer_name,
               v_diff, 'INCOME', 'Vendas', s.date::date, v_due, 'PENDING', COALESCE(n.remaining_payment_method, n.payment_method));
-      IF v_legacy THEN
-        v_diff_rows := true;
-        v_warn := v_warn || 'Venda sem lançamento no Financeiro: foi criada cobrança só da diferença.'::text;
-      END IF;
-    ELSIF v_diff < 0 AND v_cut > 0.005 THEN
-      v_warn := v_warn || 'Parte da redução não tinha cobrança em aberto: confira o Financeiro.'::text;
     END IF;
-  ELSIF v_diff < 0 AND m_financial THEN
-    v_warn := v_warn || 'Venda sem lançamento vinculado: o Financeiro não foi alterado.'::text;
   END IF;
 
   IF n.remaining_payment_method IS DISTINCT FROM s.remaining_payment_method THEN
@@ -572,12 +583,8 @@ BEGIN
   END IF;
 
   -- Cabeçalho da venda.
-  IF v_diff_rows THEN
-    n.payment_type := 'PARTIAL';
-    n.down_payment_method := COALESCE(s.down_payment_method, s.payment_method);
-    n.down_payment := round(v_paid_ref - v_paid, 2);
-    n.remaining_amount := round(v_total - n.down_payment, 2);
-    n.remaining_status := CASE WHEN v_open > 0.005 THEN 'PENDING' ELSE 'PAID' END;
+  IF NOT v_fin_ok THEN
+    NULL; -- Financeiro não confere: os campos de pagamento ficam como estão.
   ELSIF v_open > 0.005 THEN
     IF s.payment_type IS DISTINCT FROM 'PARTIAL' THEN
       n.down_payment_method := COALESCE(s.down_payment_method, s.payment_method);
