@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ supabase: { rpc: db.rpc, from: db.from } }));
 
 import {
-  createRecurringBill, findSimilarBill, generateMissingBills, monthCell, rulesInYear, updateRecurringBill,
+  createRecurringBill, deleteRecurringBill, findSimilarBill, generateMissingBills, monthCell, previewRuleDelete, rulesInYear, updateRecurringBill,
   type BillMonth, type RecurringBill,
 } from '../lib/recurringBills';
 import {
@@ -17,6 +17,7 @@ import { loadOpenTransactions, loadPaidTransactions, mergeTransactionHalves } fr
 import { createCoalescer } from '../lib/coalesce';
 import { changeMonthOptions } from '../components/recurring/RuleEditDialog';
 import { typedFields } from '../components/recurring/BillRuleNotice';
+import { deleteMessage } from '../components/recurring/RuleDeleteDialog';
 import type { Transaction } from '../types';
 
 const casos = JSON.parse(readFileSync('tests/fixtures/contasFixasDatas.json', 'utf8'));
@@ -139,6 +140,65 @@ describe('chamadas ao banco', () => {
     db.rpc.mockResolvedValue({ data: { created: 2, failed: 0, more: true }, error: null, status: 200 });
     expect(await generateMissingBills()).toEqual({ ok: true, data: { created: 10, failed: 0 } });
     expect(db.rpc).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('apagar conta fixa', () => {
+  const HOJE = '2027-03-10';
+  const falha = (code: string, message = 'x', status = 400) => ({ data: null, error: { code, message }, status });
+  const semFuncao = falha('PGRST202', 'Could not find the function', 404);
+  const nomes = () => db.rpc.mock.calls.map(c => c[0]);
+
+  it('chama a função nova e conta o que saiu', async () => {
+    db.rpc.mockResolvedValue({ data: { removed: 9, kept: [{ month: '2027-01-01', transaction_id: 't1', due_date: '2027-01-10', reason: 'PAGA' }] }, error: null, status: 200 });
+    const res = await deleteRecurringBill(regra({ version: 4 }), HOJE, 'p1');
+    expect(db.rpc.mock.calls).toEqual([['delete_recurring_bill', { p_id: 'r1', p_request_id: 'p1', p_version: 4 }]]);
+    expect(res).toMatchObject({ ok: true, data: { outcome: 'deleted' } });
+    expect(res.ok && deleteMessage(res.data)).toBe('Conta fixa apagada. 9 lançamentos apagados.');
+  });
+
+  it('banco sem a função: cancela pelo caminho atual e avisa', async () => {
+    db.rpc.mockResolvedValueOnce(semFuncao).mockResolvedValueOnce({ data: { removed: 2, kept: [] }, error: null, status: 200 });
+    const res = await deleteRecurringBill(regra({ version: 4 }), HOJE, 'p1');
+    expect(db.rpc.mock.calls[1]).toEqual(['end_recurring_bill', { p_id: 'r1', p_request_id: 'p1', p_version: 4, p_end_month: '2027-02-01' }]);
+    expect(res.ok && deleteMessage(res.data)).toBe('A conta fixa foi só cancelada, porque a exclusão definitiva ainda não está ativada. 2 lançamentos apagados.');
+  });
+
+  it('banco sem a função e cancelamento recusado: devolve o erro, não o aviso', async () => {
+    db.rpc.mockResolvedValueOnce(semFuncao).mockResolvedValueOnce(falha('P0001', 'VERSAO_DIFERENTE: x'));
+    expect(await deleteRecurringBill(regra(), HOJE, 'p1')).toMatchObject({ ok: false, kind: 'version' });
+  });
+
+  it.each([['encerrada', { endMonth: '2027-02-01' }], ['cancelada', { startMonth: '2027-06-01', endMonth: '2027-05-01' }]])('%s: sem prévia do banco; sem a função, nada é gravado', async (_n, over) => {
+    expect(await previewRuleDelete(regra(over), HOJE)).toMatchObject({ ok: true, data: { removed: 0, kept: [] } });
+    expect(db.rpc).not.toHaveBeenCalled();
+    db.rpc.mockResolvedValue(semFuncao);
+    const res = await deleteRecurringBill(regra(over), HOJE, 'p1');
+    expect(nomes()).toEqual(['delete_recurring_bill']);
+    expect(res.ok && deleteMessage(res.data)).toMatch(/^Nada mudou: .*já estava cancelada/);
+  });
+
+  it.each([
+    ['42883', 'function x does not exist', 400, 'unavailable'], ['42P01', 'relation x', 404, 'unavailable'], ['PGRST205', 'table', 404, 'unavailable'],
+    ['PGRST203', 'ambígua', 300, 'refused'], ['42501', 'permission denied', 403, 'access'], ['P0001', 'VERSAO_DIFERENTE: x', 400, 'version'],
+    ['P0001', 'MODULO_DESLIGADO: x', 400, 'module_off'], ['23503', 'chave', 409, 'refused'], ['PGRST000', 'sem banco', 503, 'unknown'],
+  ])('erro %s (%s) não vira cancelamento', async (code, message, status, kind) => {
+    db.rpc.mockResolvedValue(falha(code, message, status));
+    expect(await deleteRecurringBill(regra(), HOJE, 'p1')).toMatchObject({ ok: false, kind });
+    expect(new Set(nomes())).toEqual(new Set(['delete_recurring_bill']));
+  });
+
+  it('sem rede não vira cancelamento', async () => {
+    db.rpc.mockRejectedValue(new Error('rede'));
+    expect(await deleteRecurringBill(regra(), HOJE, 'p1')).toMatchObject({ ok: false, kind: 'unknown' });
+    expect(nomes()).toEqual(['delete_recurring_bill', 'delete_recurring_bill']);
+  });
+
+  it('resposta perdida e conta já apagada: não diz que falhou', async () => {
+    db.rpc.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce(falha('P0001', 'REGRA_NAO_ENCONTRADA: x'));
+    const res = await deleteRecurringBill(regra(), HOJE, 'p1');
+    expect(res.ok && deleteMessage(res.data)).toBe('Esta conta fixa já não existe. A lista foi atualizada.');
+    expect(nomes()).not.toContain('end_recurring_bill');
   });
 });
 

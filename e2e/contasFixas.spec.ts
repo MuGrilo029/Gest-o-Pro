@@ -187,27 +187,80 @@ test.describe('contas fixas no computador', () => {
     expect(contas(mock, 'Seguro')).toHaveLength(0);
   });
 
-  test('apagar lançamentos: diz quantos saem e quais ficam, apaga e não volta', async ({ page, db }) => {
+  const pedirApagar = async (page: Page, text: string) => {
+    await linha(page, text).getByRole('button', { name: `Apagar conta fixa ${text}` }).click();
+    const apagar = page.getByRole('dialog', { name: 'Apagar conta fixa' });
+    await expect(apagar.getByText(/O que some:.*a conta fixa.*futuros ainda não pagos/)).toBeVisible();
+    await expect(apagar.getByText(/O que fica:.*pagos, os vencidos, os que vencem hoje e os alterados ou pagos em parte/)).toBeVisible();
+    return apagar;
+  };
+
+  test('apagar conta fixa: diz o que sai e o que fica, apaga e some da lista', async ({ page, db }) => {
     const mock = ligar(db);
-    const rule = semear(mock);
+    semear(mock);
     contas(mock, 'Aluguel')[5].status = 'PAID';
     contas(mock, 'Aluguel')[6].amount = 99;
     await abrir(page);
     await page.getByRole('button', { name: 'Contas fixas' }).click();
-    await linha(page, 'Aluguel').getByRole('button', { name: 'Apagar lançamentos de Aluguel' }).click();
-    const apagar = page.getByRole('dialog', { name: 'Apagar lançamentos da conta fixa' });
+    const apagar = await pedirApagar(page, 'Aluguel');
     await expect(apagar.getByText('8 contas em aberto serão removidas.')).toBeVisible();
     await expect(apagar.getByText('06/2026, vencimento 20/06/2026: paga')).toBeVisible();
     await expect(apagar.getByText('07/2026, vencimento 20/07/2026: valor, dados ou anexo alterados')).toBeVisible();
     expect(contas(mock, 'Aluguel')).toHaveLength(12);
     await page.screenshot({ path: test.info().outputPath('apagar-computador.png') });
-    await apagar.getByRole('button', { name: 'Apagar 8 lançamentos' }).click();
-    await expect(page.getByText('8 lançamentos apagados. 2 lançamentos ficaram. A conta fixa foi encerrada e não gera novos.')).toHaveCount(1);
+    await apagar.getByRole('button', { name: 'Apagar conta fixa' }).click();
+    await expect(page.getByText(/^Conta fixa apagada\. 8 lançamentos apagados\./)).toHaveCount(1);
     await expect(apagar).toHaveCount(0);
+    await expect(linha(page, 'Aluguel')).toHaveCount(0);
     expect(contas(mock, 'Aluguel').map(t => t.due_date.slice(5, 7))).toEqual(['01', '02', '06', '07']);
+    expect(mock.table('recurring_bills')).toHaveLength(0);
+    expect(chamadas(mock, 'end_recurring_bill')).toHaveLength(0);
+  });
+
+  test('apagar a já encerrada: some da lista e os pagos ficam', async ({ page, db }) => {
+    const mock = ligar(db);
+    semear(mock, { end_month: '2026-02-01' });
+    mock.tables.transactions = mock.table('transactions').filter(t => t.description !== 'Aluguel' || t.status === 'PAID');
+    await abrir(page);
+    await page.getByRole('button', { name: 'Contas fixas' }).click();
+    await expect(linha(page, 'Aluguel').getByText('Encerrada em 02/2026')).toBeVisible();
+    await expect(linha(page, 'Aluguel').getByRole('button', { name: /editar|encerrar/i })).toHaveCount(0);
+    const apagar = await pedirApagar(page, 'Aluguel');
+    await apagar.getByRole('button', { name: 'Apagar conta fixa' }).click();
+    await expect(page.getByText(/^Conta fixa apagada\./)).toHaveCount(1);
+    await expect(linha(page, 'Aluguel')).toHaveCount(0);
+    expect(contas(mock, 'Aluguel')).toHaveLength(2);
+  });
+
+  test('banco sem a 101: apagar só cancela e avisa; na já cancelada, nada muda', async ({ page, db }) => {
+    const mock = ligar(db);
+    mock.contasFixas!.semExcluir = true;
+    const rule = semear(mock);
+    await abrir(page);
+    await page.getByRole('button', { name: 'Contas fixas' }).click();
+    await (await pedirApagar(page, 'Aluguel')).getByRole('button', { name: 'Apagar conta fixa' }).click();
+    await expect(page.getByText(/foi só cancelada, porque a exclusão definitiva ainda não está ativada\. 10 lançamentos apagados\./)).toHaveCount(1);
     expect(rule.end_month).toBe('2026-02-01');
     await expect(linha(page, 'Aluguel').getByText('Encerrada em 02/2026')).toBeVisible();
-    await expect(linha(page, 'Aluguel').getByRole('button', { name: /apagar lançamentos/i })).toHaveCount(0);
+
+    await (await pedirApagar(page, 'Aluguel')).getByRole('button', { name: 'Apagar conta fixa' }).click();
+    await expect(page.getByText(/^Nada mudou: esta conta fixa já estava cancelada/)).toHaveCount(1);
+    await expect(linha(page, 'Aluguel')).toHaveCount(1);
+    expect(chamadas(mock, 'end_recurring_bill')).toHaveLength(1);
+  });
+
+  test('outro erro ao apagar: a janela mostra o erro e nada é cancelado', async ({ page, db }) => {
+    const mock = ligar(db);
+    mock.contasFixas!.erroExcluir = '42883';
+    const rule = semear(mock);
+    await abrir(page);
+    await page.getByRole('button', { name: 'Contas fixas' }).click();
+    const apagar = await pedirApagar(page, 'Aluguel');
+    await apagar.getByRole('button', { name: 'Apagar conta fixa' }).click();
+    await expect(apagar.getByText('As contas fixas ainda não estão disponíveis nesta loja.')).toBeVisible();
+    expect(rule.end_month).toBeNull();
+    expect(contas(mock, 'Aluguel')).toHaveLength(12);
+    expect(chamadas(mock, 'end_recurring_bill')).toHaveLength(0);
   });
 
   test('ao abrir uma conta da regra: salvar vale só para ela, e o valor digitado segue para as próximas', async ({ page, db }) => {
@@ -358,22 +411,23 @@ test.describe('contas fixas no celular', () => {
     expect(contas(mock, 'Aluguel').slice(1, 4).map(t => t.due_date)).toEqual(['2026-02-20', '2026-03-25', '2026-04-25']);
   });
 
-  test('abrir a conta no celular oferece apagar os lançamentos futuros', async ({ page, db }) => {
+  test('abrir a conta no celular oferece apagar a conta fixa', async ({ page, db }) => {
     const mock = ligar(db);
     semear(mock);
     await abrir(page, /contas a pagar/i);
     await page.getByRole('listitem').filter({ hasText: 'Aluguel' }).getByRole('button', { name: /aluguel/i }).first().click();
     const form = page.getByRole('dialog', { name: 'Editar Lançamento' });
-    await form.getByRole('button', { name: 'Apagar lançamentos futuros' }).click();
-    const apagar = page.getByRole('dialog', { name: 'Apagar lançamentos da conta fixa' });
-    await expect(apagar.getByRole('button', { name: 'Apagar 10 lançamentos' })).toBeVisible();
-    await assertTouchTargets44(page, 'apagar lançamentos', '[role="dialog"]');
-    await assertNoHorizontalOverflow(page, 'apagar lançamentos');
+    await form.getByRole('button', { name: 'Apagar conta fixa' }).click();
+    const apagar = page.getByRole('dialog', { name: 'Apagar conta fixa' });
+    await expect(apagar.getByText('10 contas em aberto serão removidas.')).toBeVisible();
+    await assertTouchTargets44(page, 'apagar conta fixa', '[role="dialog"]');
+    await assertNoHorizontalOverflow(page, 'apagar conta fixa');
     await page.waitForTimeout(400);
     await page.screenshot({ path: test.info().outputPath('apagar-celular.png') });
-    await apagar.getByRole('button', { name: 'Apagar 10 lançamentos' }).click();
+    await apagar.getByRole('button', { name: 'Apagar conta fixa' }).click();
     await expect(apagar).toHaveCount(0);
     expect(contas(mock, 'Aluguel')).toHaveLength(2);
+    expect(mock.table('recurring_bills')).toHaveLength(0);
   });
 
   test('Boletos abre no mês atual, mostra os atrasados e avisa dos outros meses', async ({ page, db }) => {

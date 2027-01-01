@@ -140,24 +140,24 @@ export const RecurringBillsView: React.FC<{ categories: string[]; allowBoleto: b
   };
 
   // Durante a recarga a lista é a anterior: abrir uma regra com a versão antiga acusaria mudança em outro aparelho.
-  const actions = (row: typeof rows[number]) => (row.state === 'active' || row.state === 'not_started') && (
-    <div className={`flex flex-wrap gap-2`}>
-      <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'edit', rule: row.rule })} aria-label={`Editar ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.secondary} flex-1` : 'text-xs font-semibold underline min-h-[24px] inline-flex items-center gap-1 text-wine-800 dark:text-wine-200'}`}>
-        <Pencil size={12} aria-hidden="true" /> Editar
-      </button>
-      <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'end', rule: row.rule })} aria-label={`Encerrar ou mudar o fim de ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.secondary} flex-1` : 'text-xs font-semibold underline min-h-[24px] text-wine-800 dark:text-wine-200'}`}>
-        {row.rule.endMonth ? 'Mudar fim' : 'Encerrar'}
-      </button>
+  const actions = (row: typeof rows[number]) => (
+    <div className="flex flex-wrap gap-2">
+      {(row.state === 'active' || row.state === 'not_started') && <>
+        <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'edit', rule: row.rule })} aria-label={`Editar ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.secondary} flex-1` : 'text-xs font-semibold underline min-h-[24px] inline-flex items-center gap-1 text-wine-800 dark:text-wine-200'}`}>
+          <Pencil size={12} aria-hidden="true" /> Editar
+        </button>
+        <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'end', rule: row.rule })} aria-label={`Encerrar ou mudar o fim de ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.secondary} flex-1` : 'text-xs font-semibold underline min-h-[24px] text-wine-800 dark:text-wine-200'}`}>
+          {row.rule.endMonth ? 'Mudar fim' : 'Encerrar'}
+        </button>
+      </>}
       {row.state === 'not_started' && (
         <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'cancel', rule: row.rule })} aria-label={`Cancelar ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.danger} flex-1` : 'text-xs font-semibold underline min-h-[24px] text-red-700 dark:text-red-300'}`}>
           Cancelar
         </button>
       )}
-      {row.state === 'active' && (
-        <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'delete', rule: row.rule })} aria-label={`Apagar lançamentos de ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.danger} w-full` : 'text-xs font-semibold underline min-h-[24px] text-red-700 dark:text-red-300'}`}>
-          Apagar lançamentos
-        </button>
-      )}
+      <button type="button" disabled={isLoading} onClick={() => setDialog({ kind: 'delete', rule: row.rule })} aria-label={`Apagar conta fixa ${row.rule.description}`} className={`${mobile ? `${t.button} ${t.danger} w-full` : 'text-xs font-semibold underline min-h-[24px] text-red-700 dark:text-red-300'}`}>
+        Apagar conta fixa
+      </button>
     </div>
   );
 

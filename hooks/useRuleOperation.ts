@@ -5,7 +5,7 @@ import { needsReload, type ChangeEffect, type RecurringBill, type RuleFailure, t
 import { getUUID } from '../lib/utils';
 
 /**
- * Editar ou encerrar uma conta fixa em dois passos: prévia do banco e confirmação.
+ * Editar, encerrar ou apagar uma conta fixa em dois passos: prévia do banco e confirmação.
  * Cada prévia abre uma operação nova; repetir a confirmação sem resposta usa o mesmo id.
  */
 export const useRuleOperation = (rule: RecurringBill, onDone: () => void) => {
@@ -38,11 +38,11 @@ export const useRuleOperation = (rule: RecurringBill, onDone: () => void) => {
     setEffect(res.data);
   });
 
-  const confirm = (request: (id: string) => Promise<RuleResult<ChangeEffect>>, success: string | ((result: ChangeEffect) => string)) => run(async () => {
+  const confirm = <T extends ChangeEffect>(request: (id: string) => Promise<RuleResult<T>>, success: string | ((result: T) => string), type: (result: T) => 'success' | 'info' = () => 'success') => run(async () => {
     setError('');
     const res = await request(requestId.current);
     if (res.ok === false) return fail(res);
-    addNotification(typeof success === 'string' ? success : success(res.data), 'success');
+    addNotification(typeof success === 'string' ? success : success(res.data), type(res.data));
     await refreshData(true);
     onDone();
   });

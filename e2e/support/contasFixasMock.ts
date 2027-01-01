@@ -15,6 +15,10 @@ export interface ContasFixasMock {
   today: string;
   /** Próximas chamadas que gravam e perdem a resposta, por função. */
   semResposta: Record<string, number>;
+  /** Banco sem a migração 101: delete_recurring_bill não existe (PGRST202). */
+  semExcluir?: boolean;
+  /** Próxima exclusão é recusada com este código do PostgREST. */
+  erroExcluir?: string;
 }
 
 export const ligarContasFixas = (db: MockDb, today: string): ContasFixasMock => (db.contasFixas = { today, semResposta: {} });
@@ -142,6 +146,19 @@ const RPC_099: Record<string, (a: Row, db: MockDb) => Reply> = {
     Object.assign(rule, { end_month: a.p_end_month ?? null, version: rule.version + 1, last_request_id: a.p_request_id });
     return { body: { bill: rule, replayed: false, removed: change.length, created: gerar(db, rule), next_year: 0, kept } };
   },
+  // Migração 101: vale também para a encerrada ou cancelada. Os vínculos somem; os lançamentos que ficam viram contas comuns.
+  delete_recurring_bill: (a, db) => {
+    if (db.contasFixas!.erroExcluir) return { status: 400, body: { code: db.contasFixas!.erroExcluir, message: 'falha no banco' } };
+    const rule = rules(db).find(r => r.id === a.p_id);
+    if (!rule) return erro('REGRA_NAO_ENCONTRADA');
+    if (rule.version !== a.p_version) return erro('VERSAO_DIFERENTE');
+    const { change, kept } = separar(db, rule, rule.start_month, 'END');
+    const gone = new Set(change.map(c => c.bill.id));
+    db.tables.transactions = db.table('transactions').filter(t => !gone.has(t.id));
+    db.tables.recurring_bill_months = db.table('recurring_bill_months').filter(l => l.recurring_bill_id !== rule.id);
+    db.tables.recurring_bills = rules(db).filter(r => r.id !== rule.id);
+    return { body: { bill: rule, replayed: false, removed: change.length, created: 0, next_year: 0, kept } };
+  },
   generate_my_recurring_bills: (_a, db) => {
     const open = rules(db).filter(r => !encerrada(db, r));
     return { body: { created: open.reduce((n, r) => n + gerar(db, r), 0), processed: open.length, failed: 0, more: false } };
@@ -159,7 +176,7 @@ const RPC_099: Record<string, (a: Row, db: MockDb) => Reply> = {
 /** null = não é função da 099, ou o banco não tem a migração. 'perdida' = gravou e a resposta não chegou. */
 export const rpcContasFixas = (name: string, args: Row, db: MockDb): Reply | 'perdida' | null => {
   const fn = RPC_099[name];
-  if (!fn || !db.contasFixas) return null;
+  if (!fn || !db.contasFixas || (name === 'delete_recurring_bill' && db.contasFixas.semExcluir)) return null;
   const reply = fn(args, db);
   if (!db.contasFixas.semResposta[name]) return reply;
   db.contasFixas.semResposta[name]--;

@@ -1,6 +1,6 @@
 import type { Transaction } from '../types';
 import { supabase } from './supabase';
-import { dueDateInMonth, monthOf, monthsBetween } from './recurringDates';
+import { dueDateInMonth, endMonthToDeleteFuture, monthOf, monthsBetween, ruleState } from './recurringDates';
 
 /** Contas fixas por regra (migração 099). Toda chamada às funções do banco passa por este arquivo. Contrato: docs/contratos/099-contas-fixas.md. */
 
@@ -50,7 +50,8 @@ export interface ChangeEffect {
 type Row = Record<string, any>;
 
 export type RuleErrorKind = 'unavailable' | 'unknown' | 'version' | 'past_month' | 'ended' | 'limit' | 'access' | 'module_off' | 'repeated_id' | 'gone' | 'busy' | 'invalid' | 'refused';
-export type RuleFailure = { ok: false; kind: RuleErrorKind; message: string };
+/** `missingFunction`: o banco não tem a função chamada (só PGRST202). */
+export type RuleFailure = { ok: false; kind: RuleErrorKind; message: string; missingFunction?: boolean };
 export type RuleResult<T> = { ok: true; data: T } | RuleFailure;
 
 /** Tabela ou função que o banco ainda não tem: a migração 099 não foi aplicada. */
@@ -100,6 +101,7 @@ type Reply = { data: any; error: { code?: string; message?: string } | null; sta
 const failure = ({ error, status }: Reply): RuleFailure => {
   const fail = (kind: RuleErrorKind, message = MESSAGES[kind]): RuleFailure => ({ ok: false, kind, message });
   if (!status || status > 500 || (status === 500 && !error?.code)) return fail('unknown');
+  if (error?.code === 'PGRST202') return { ...fail('unavailable'), missingFunction: true };
   if (error?.code && MISSING.has(error.code)) return fail('unavailable');
   const [, code, text] = /^([A-Z_]+):\s*(.*)$/s.exec(error?.message ?? '') ?? [];
   const kind = KINDS[code];
@@ -166,6 +168,32 @@ export const previewRuleEnd = (rule: RecurringBill, endMonth: string | null) =>
 
 export const endRecurringBill = (rule: RecurringBill, endMonth: string | null, requestId: string) =>
   call('end_recurring_bill', { p_id: rule.id, p_request_id: requestId, p_version: rule.version, p_end_month: endMonth }, effectFromReply);
+
+const NO_EFFECT: ChangeEffect = { replayed: false, version: null, effectiveMonth: null, shifted: false, updated: 0, removed: 0, created: 0, nextYear: 0, kept: [] };
+const isOver = (rule: RecurringBill, today: string) => ['ended', 'cancelled'].includes(ruleState(rule, today));
+
+/** O que sai e o que fica ao apagar. A encerrada já não tem futuros intactos, e a prévia do banco a recusaria. */
+export const previewRuleDelete = async (rule: RecurringBill, today: string): Promise<RuleResult<ChangeEffect>> =>
+  isOver(rule, today) ? { ok: true, data: NO_EFFECT } : previewRuleEnd(rule, endMonthToDeleteFuture(rule.startMonth, today));
+
+/**
+ * deleted: apagada. already_gone: não existia mais (ex.: a resposta anterior se perdeu).
+ * only_cancelled / already_over: o banco ainda não tem a exclusão (migração 101); foi só cancelada, ou já estava e nada mudou.
+ */
+export type DeleteOutcome = 'deleted' | 'already_gone' | 'only_cancelled' | 'already_over';
+export type DeleteResult = ChangeEffect & { outcome: DeleteOutcome };
+
+/** Apaga a conta fixa de verdade. Só a falta da função no banco leva ao cancelamento; qualquer outro erro é devolvido. */
+export const deleteRecurringBill = async (rule: RecurringBill, today: string, requestId: string): Promise<RuleResult<DeleteResult>> => {
+  const as = (outcome: DeleteOutcome) => (effect: ChangeEffect): DeleteResult => ({ ...effect, outcome });
+  const res = await call('delete_recurring_bill', { p_id: rule.id, p_request_id: requestId, p_version: rule.version }, r => as('deleted')(effectFromReply(r)));
+  if (res.ok === true) return res;
+  if (res.kind === 'gone') return { ok: true, data: as('already_gone')(NO_EFFECT) };
+  if (!res.missingFunction) return res;
+  if (isOver(rule, today)) return { ok: true, data: as('already_over')(NO_EFFECT) };
+  const ended = await endRecurringBill(rule, endMonthToDeleteFuture(rule.startMonth, today), requestId);
+  return ended.ok === true ? { ok: true, data: as('only_cancelled')(ended.data) } : ended;
+};
 
 export const createRecurringBillMonth = (ruleId: string, month: string) =>
   call('create_recurring_bill_month', { p_id: ruleId, p_month: month }, r => ({ created: r.status === 'created' }));
